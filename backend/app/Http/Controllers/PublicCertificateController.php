@@ -62,8 +62,7 @@ final class PublicCertificateController extends Controller
     {
         $certificate = Certificate::query()
             ->where('public_id', $publicId)
-            ->where('status', 'active')
-            ->whereNull('revoked_at')
+            ->activeCredential()
             ->first();
         abort_unless(
             $certificate
@@ -106,8 +105,7 @@ final class PublicCertificateController extends Controller
     ): Response {
         $certificate = Certificate::query()
             ->where('public_id', $publicId)
-            ->where('status', 'active')
-            ->whereNull('revoked_at')
+            ->activeCredential()
             ->first();
         abort_unless(
             $certificate

@@ -396,6 +396,7 @@ final readonly class FinancialProvenanceService
             ->select(['course_order_id', 'entitlement_scope'])
             ->distinct()
             ->get();
+
         return [
             'recovered' => $recoverable,
             'unrecovered' => max(0, (int) $lot->original_amount - $recoverable),
@@ -556,7 +557,7 @@ final readonly class FinancialProvenanceService
             return;
         }
         $allowed = $this->courseAccess->enrollmentHasCertificateAccess($enrollment);
-        if (! $allowed && $certificate->status === 'active' && ! $certificate->revoked_at) {
+        if (! $allowed && $certificate->isActiveCredential()) {
             $certificate->forceFill(['status' => 'revoked', 'revoked_at' => now()])->save();
             $hold->forceFill([
                 'certificate_id' => $certificate->id,
@@ -749,5 +750,4 @@ final readonly class FinancialProvenanceService
 
         return $restoredCoins;
     }
-
 }

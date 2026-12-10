@@ -250,8 +250,7 @@ class CertificateService
         $committed = Certificate::query()
             ->whereKey($certificate->id)
             ->where('generation_lease_id', $leaseId)
-            ->where('status', 'active')
-            ->whereNull('revoked_at')
+            ->activeCredential()
             ->whereHas('user')
             ->update($updateAttributes);
         if ($committed !== 1) {

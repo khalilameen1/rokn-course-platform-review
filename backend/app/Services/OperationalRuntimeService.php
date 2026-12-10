@@ -296,13 +296,11 @@ final class OperationalRuntimeService
         }
 
         $staleBefore = Certificate::artifactStaleBefore();
-        $active = static fn ($query) => $query
-            ->where(fn ($status) => $status->whereNull('status')->orWhere('status', 'active'));
-        $pending = $active(DB::table('certificates'))
+        $pending = Certificate::query()->activeCredential()
             ->where('image_path', 'pending')
             ->whereNull('recovery_failed_at')
             ->where('updated_at', '<=', $staleBefore);
-        $failed = $active(DB::table('certificates'))
+        $failed = Certificate::query()->activeCredential()
             ->whereNotNull('recovery_failed_at');
 
         return [

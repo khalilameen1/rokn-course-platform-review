@@ -56,7 +56,7 @@ final readonly class CertificateEligibilityService
             ->flip();
         $revokedCourseIds = Certificate::query()->forUser((int) $user->id)
             ->whereIntegerInRaw('course_id', $courses->keys())
-            ->where(fn ($query) => $query->where('status', 'revoked')->orWhereNotNull('revoked_at'))
+            ->revokedCredential()
             ->pluck('course_id')->flip();
 
         $result = [];

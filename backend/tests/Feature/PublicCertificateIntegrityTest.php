@@ -7,18 +7,24 @@ namespace Tests\Feature;
 use App\Http\Middleware\AppFrontNameSpace;
 use App\Http\Requests\Admin\CourseRequest;
 use App\Http\Resources\CertificateResource;
+use App\Jobs\RecoverPendingCertificate;
 use App\Models\Certificate;
 use App\Models\Course;
 use App\Models\User;
+use App\Services\AdminProductOperationsReadService;
 use App\Services\CertificateQrDestinationService;
+use App\Services\OperationalRuntimeService;
 use App\Services\PublicPortfolioService;
 use App\Support\RoknAppLink;
 use App\Support\RoknPublicUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 final class PublicCertificateIntegrityTest extends TestCase
@@ -130,7 +136,7 @@ final class PublicCertificateIntegrityTest extends TestCase
         Storage::disk('public')->put($certificate->image_path, $bytes);
 
         $pdf = $this->get('/c/'.$certificate->public_id.'/download')->assertOk()->getContent();
-        $info = new \Symfony\Component\Process\Process(['pdfinfo', '-enc', 'UTF-8', '-'], env: ['LC_ALL' => 'C'], input: $pdf);
+        $info = new Process(['pdfinfo', '-enc', 'UTF-8', '-'], env: ['LC_ALL' => 'C'], input: $pdf);
         $info->mustRun();
         self::assertMatchesRegularExpression('/Pages:\s+1\b/', $info->getOutput());
         self::assertMatchesRegularExpression('/Page size:\s+850\.39 x 1275\.59 pts/', $info->getOutput());
@@ -147,6 +153,47 @@ final class PublicCertificateIntegrityTest extends TestCase
 
         $this->get('/c/'.$certificate->public_id.'/artifact')->assertNotFound();
         $this->get('/c/'.$certificate->public_id.'/download')->assertNotFound();
+    }
+
+    public function test_recovery_dashboard_and_delivery_agree_on_each_revocation_marker(): void
+    {
+        $this->freezeTime();
+        Http::preventStrayRequests();
+        [$user, $course, $certificate] = $this->credential();
+        foreach ([['active', null, true], ['active', now(), false], ['revoked', null, false], ['revoked', now(), false]] as [$status, $revokedAt, $active]) {
+            Queue::fake();
+            DB::table('certificates')->where('id', $certificate->id)->update([
+                'status' => $status, 'revoked_at' => $revokedAt,
+                'image_path' => 'pending', 'updated_at' => now()->subMinutes(10),
+                'recovery_failed_at' => null, 'recovery_next_attempt_at' => null,
+            ]);
+            $certificate->refresh();
+            self::assertSame($active, $certificate->isActiveCredential());
+            self::assertSame(! $active, $certificate->isRevokedCredential());
+            $report = app(AdminProductOperationsReadService::class)->report();
+            self::assertSame((int) $active, $report['counts']['certificates_pending']);
+            self::assertSame((int) ! $active, $report['counts']['certificates_revoked']);
+            self::assertSame((int) $active, $report['runtime']['certificates']['pending_certificates']);
+            self::assertSame((int) $active, $report['runtime']['certificates']['pending_certificates_affected']);
+            $this->artisan('certificates:recover-pending')->assertSuccessful();
+            Queue::assertPushed(RecoverPendingCertificate::class, (int) $active);
+            $this->actingAs($user, 'api')->getJson('/api/v1/certificates/'.$course->id)
+                ->assertStatus($active ? 202 : 410);
+
+            DB::table('certificates')->where('id', $certificate->id)
+                ->update(['recovery_failed_at' => now()]);
+            $runtime = app(OperationalRuntimeService::class)->snapshot()['certificates'];
+            self::assertSame(0, $runtime['pending_certificates']);
+            self::assertSame((int) $active, $runtime['failed_certificates']);
+            self::assertSame((int) $active, $runtime['failed_certificates_affected']);
+
+            DB::table('certificates')->where('id', $certificate->id)
+                ->update(['image_path' => 'certificates/issued.png', 'recovery_failed_at' => null]);
+            $this->get('/c/'.$certificate->public_id)->assertOk()
+                ->assertSee($active ? 'شهادة سارية' : 'شهادة ملغاة');
+            $this->get('/c/'.$certificate->public_id.'/artifact')->assertStatus($active ? 200 : 404);
+            $this->get('/c/'.$certificate->public_id.'/download')->assertStatus($active ? 200 : 404);
+        }
     }
 
     public function test_certificate_tab_is_a_supported_internal_notification_destination(): void

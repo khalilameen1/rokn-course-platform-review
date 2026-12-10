@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Services\CertificateArtworkRenderer;
 use App\Services\CertificateTextTemplateService;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Storage;
@@ -116,6 +117,25 @@ class Certificate extends Model
     public function scopeForCourse($query, int $courseId)
     {
         return $query->where('course_id', $courseId);
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeActiveCredential(Builder $query): Builder
+    {
+        return $query->where('status', 'active')->whereNull('revoked_at');
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeRevokedCredential(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $state) => $state
+            ->where('status', 'revoked')->orWhereNotNull('revoked_at'));
     }
 
     public function hasStoredArtifact(): bool

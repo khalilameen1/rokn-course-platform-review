@@ -134,23 +134,15 @@ final class AdminProductOperationsReadService
         $mediaAttention = $media['lessons'];
 
         $issuedCertificates = Certificate::query()
-            ->where(function ($query): void {
-                $query->whereNull('status')->orWhere('status', 'active');
-            })
-            ->whereNull('revoked_at')
+            ->activeCredential()
             ->whereNotNull('image_path')
             ->where('image_path', '<>', '')
             ->where('image_path', '<>', 'pending');
         $pendingCertificates = Certificate::query()
-            ->where(function ($query): void {
-                $query->whereNull('status')->orWhere('status', 'active');
-            })
-            ->whereNull('revoked_at')
+            ->activeCredential()
             ->where('image_path', 'pending');
         $revokedCertificates = Certificate::query()
-            ->where(function ($query): void {
-                $query->where('status', 'revoked')->orWhereNotNull('revoked_at');
-            });
+            ->revokedCredential();
 
         $catalogueCounts = $this->inventory->courses()->toBase()
             ->selectRaw('COUNT(*) AS courses')
