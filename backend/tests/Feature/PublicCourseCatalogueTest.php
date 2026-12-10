@@ -6,7 +6,9 @@ namespace Tests\Feature;
 
 use App\Models\Classification;
 use App\Models\Course;
+use App\Models\CourseEnrollment;
 use App\Models\Lesson;
+use App\Services\AdminCourseLifecycleService;
 use App\Services\CourseCatalogueRevisionService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -80,6 +82,47 @@ final class PublicCourseCatalogueTest extends LearnerCourseApiTestCase
         self::assertTrue($ids->contains($published->id));
         self::assertTrue($ids->contains($announced->id));
         self::assertFalse($ids->contains($hiddenDraft->id));
+    }
+
+    public function test_course_details_follow_live_catalogue_visibility_with_the_same_learner_revision(): void
+    {
+        $course = $this->course([
+            'name_ar' => 'كورس متاح في الكتالوج',
+            'is_coming_soon' => false,
+            'authoring_version' => 4,
+            'last_published_authoring_version' => 4,
+            'published_at' => now(),
+        ]);
+        $this->addLesson($course);
+        $student = $this->user();
+        $enrollment = CourseEnrollment::query()->forceCreate([
+            'tenant_id' => 1,
+            'course_id' => $course->id,
+            'user_id' => $student->id,
+            'is_active' => true,
+            'enrolled_at' => now(),
+            'access_granted_at' => now(),
+        ]);
+        $details = "/api/v1/courses/{$course->id}/details";
+        $this->getJson($details)->assertOk()->assertJsonPath('data.published_revision', 4);
+
+        $unlisted = false;
+        Course::retrieved(function (Course $loaded) use ($course, &$unlisted): void {
+            if ($unlisted || ! $loaded->is($course) || ! array_key_exists('sections_count', $loaded->getAttributes())) {
+                return;
+            }
+
+            $unlisted = true;
+            app(AdminCourseLifecycleService::class)->archive($course, (int) $course->authoring_version);
+        });
+
+        $this->getJson($details)->assertNotFound();
+        self::assertTrue($unlisted);
+        self::assertFalse($course->refresh()->is_catalog_visible);
+        self::assertSame(4, $course->publishedRevision());
+        $this->actingAs($student, 'api')->getJson($details)->assertOk()
+            ->assertJsonPath('data.published_revision', 4)
+            ->assertJsonPath('data.enrollment.id', $enrollment->id);
     }
 
     public function test_catalogue_fallback_revision_reads_current_cards_and_rows(): void

@@ -82,18 +82,18 @@ final readonly class CourseReadService
     public function readStablePublishedPayload(int $courseId, Closure $read): array
     {
         for ($attempt = 0; $attempt < 2; $attempt++) {
-            $revision = $this->publishedRevision($courseId);
+            $publication = $this->publishedCourseState($courseId);
             $payload = $read();
-            $finalRevision = $this->publishedRevision($courseId);
+            $current = $this->publishedCourseState($courseId);
 
             if (
-                $revision !== null
-                && $revision === $finalRevision
-                && (int) ($payload['published_revision'] ?? -1) === $finalRevision
+                $current !== null
+                && $publication === $current
+                && (int) ($payload['published_revision'] ?? -1) === $current['revision']
             ) {
                 return [
                     'changed' => false,
-                    'revision' => $finalRevision,
+                    'revision' => $current['revision'],
                     'data' => $payload,
                 ];
             }
@@ -101,23 +101,31 @@ final readonly class CourseReadService
 
         return [
             'changed' => true,
-            'revision' => $this->publishedRevision($courseId),
+            'revision' => $this->publishedCourseState($courseId)['revision'] ?? null,
             'data' => null,
         ];
     }
 
-    private function publishedRevision(int $courseId): ?int
+    /** @return array{revision: int, listed: bool, coming_soon: bool}|null */
+    private function publishedCourseState(int $courseId): ?array
     {
         $course = Course::query()->find($courseId, [
             'id',
             'authoring_version',
             'last_published_authoring_version',
+            'is_catalog_visible',
+            'is_coming_soon',
         ]);
         if (! $course) {
             return null;
         }
 
-        return max(0, $course->publishedRevision());
+        // Unlisting changes discovery while retaining the learner revision.
+        return [
+            'revision' => max(0, $course->publishedRevision()),
+            'listed' => (bool) $course->is_catalog_visible,
+            'coming_soon' => (bool) $course->is_coming_soon,
+        ];
     }
 
     private function loadDetailedCourse(
