@@ -3,8 +3,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
 } from '../accountStorage';
-import type {CoinPackage} from './coinPackageMapper';
-import {mapFinancialPackages, numericCourseId} from './courseAccessValidation';
+import {numericCourseId} from './courseAccessValidation';
 import {
   firstBoolean,
   payload,
@@ -26,7 +25,6 @@ type CourseUpgradeQuoteDto = {
   spendable_balance?: unknown;
   deficit?: unknown;
   reward_contribution_cap_per_course?: unknown;
-  recommended_packages?: unknown;
   target_plan_code?: unknown;
   target_plan_name?: unknown;
   target_message_limit?: unknown;
@@ -47,7 +45,6 @@ export type CourseChatUpgradeQuote = {
   spendableBalance: number;
   deficit: number;
   rewardContributionCap: number;
-  packages: CoinPackage[];
   targetPlanCode?: string;
   targetPlanName?: string;
   targetMessageLimit?: number;
@@ -99,7 +96,6 @@ const mapCourseChatUpgradeQuote = (
       spendableBalance: 0,
       deficit: 0,
       rewardContributionCap: 0,
-      packages: [],
       upgradeAvailable,
       availablePlanCodes,
       targetPlanCode: data.target_plan_code
@@ -163,7 +159,6 @@ const mapCourseChatUpgradeQuote = (
     spendableBalance,
     deficit,
     rewardContributionCap,
-    packages: mapFinancialPackages(data.recommended_packages),
     targetPlanCode: data.target_plan_code
       ? String(data.target_plan_code)
       : undefined,

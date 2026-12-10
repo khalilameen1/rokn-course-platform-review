@@ -30,66 +30,14 @@ jest.mock('../src/constants/api', () => ({
 }));
 
 import {publicRequest} from '../src/constants/api';
-import {mapCoinPackages} from '../src/services/api/coinPackageMapper';
 import {getCoinTasks} from '../src/services/api/economy';
 
 const mockGet = publicRequest.get as jest.Mock;
-
-const directPackage = (overrides: Record<string, unknown> = {}) => ({
-  id: 4,
-  coins: 4200,
-  price: 249,
-  direct_price: 224.1,
-  name: '٤٢٠٠ عملة',
-  name_ar: '٤٢٠٠ عملة',
-  name_en: '4200 coins',
-  channels: {direct: true, google: false, apple: false},
-  store_products: {google: null, apple: null},
-  ...overrides,
-});
 
 describe('wallet economy reliability', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockAccountEpoch = 1;
-  });
-
-  it('maps only the canonical direct package price and dashboard label', () => {
-    expect(
-      mapCoinPackages(
-        [directPackage({coins: '4200', direct_price: '224.1'})],
-        'INVALID',
-      ),
-    ).toEqual([
-      expect.objectContaining({
-        id: '4',
-        coins: 4200,
-        price: 224.1,
-        label: '٤٢٠٠ عملة',
-      }),
-    ]);
-  });
-
-  it('uses the first non-empty localized package label', () => {
-    expect(
-      mapCoinPackages(
-        [directPackage({name_ar: '   ', name_en: '4200 coins'})],
-        'INVALID',
-      ),
-    ).toEqual([expect.objectContaining({label: '4200 coins'})]);
-  });
-
-  it.each([
-    ['boolean price', {direct_price: true}],
-    ['boolean coin amount', {coins: true}],
-    ['missing direct price', {direct_price: null}],
-    ['fractional coin amount', {coins: 4200.5}],
-    ['missing package label', {name: '', name_ar: '', name_en: ''}],
-    ['missing channel contract', {channels: undefined}],
-  ])('rejects %s instead of hiding or inventing a package', (_case, patch) => {
-    expect(() =>
-      mapCoinPackages([directPackage(patch)], 'INVALID_COIN_PACKAGES'),
-    ).toThrow('INVALID_COIN_PACKAGES');
   });
 
   it('renders the canonical dashboard task title without client rewriting', async () => {

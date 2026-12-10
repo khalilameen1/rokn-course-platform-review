@@ -54,7 +54,7 @@ final readonly class CourseCashQuote
             'reward_opportunity_coins' => $capacity - $coins,
             'reward_balance' => $balances['reward'], 'remaining_reward_balance' => $balances['reward'] - $coins,
             'purchased_balance' => $balances['paid'], 'remaining_purchased_balance' => $balances['paid'],
-            'deficit' => 0, 'selected_package' => null, 'recommended_packages' => [],
+            'deficit' => 0,
         ];
     }
 

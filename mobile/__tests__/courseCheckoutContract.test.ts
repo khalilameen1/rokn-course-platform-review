@@ -289,7 +289,6 @@ describe('authoritative course checkout contract', () => {
       allocation: {paid_coins: 0, reward_coins: 600},
       deficit: 0,
       reward_balance: 800,
-      recommended_packages: [],
     };
     expect(mapCourseCheckout(terms)).toMatchObject({
       finalPrice: 24000,

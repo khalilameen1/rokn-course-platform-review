@@ -198,7 +198,7 @@ final readonly class CourseCheckoutService
     private function payload(CourseCheckout $checkout): array
     {
         $terms = $checkout->terms;
-        unset($terms['plan_contract'], $terms['enrollment_order_id']);
+        unset($terms['plan_contract'], $terms['enrollment_order_id'], $terms['selected_package'], $terms['recommended_packages']);
         $order = $checkout->course_order_id ? Order::find($checkout->course_order_id) : null;
 
         return array_merge($terms, ['id' => $checkout->public_id, 'status' => $checkout->status,

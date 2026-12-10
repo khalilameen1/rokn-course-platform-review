@@ -1,6 +1,3 @@
-import type {CoinPackage} from './coinPackageMapper';
-import {mapCoinPackages} from './coinPackageMapper';
-
 export type CourseCheckoutFeature =
   | 'chat'
   | 'project_discussion'
@@ -32,6 +29,3 @@ export const canonicalAccessPlanCode = (accessPlanCode: string): string => {
   }
   return normalized;
 };
-
-export const mapFinancialPackages = (value: unknown): CoinPackage[] =>
-  mapCoinPackages(value, 'API_CONTRACT_INVALID_RECOMMENDED_PACKAGES');

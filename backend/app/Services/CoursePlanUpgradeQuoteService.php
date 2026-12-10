@@ -113,7 +113,7 @@ final readonly class CoursePlanUpgradeQuoteService
             'target_plan_code' => $targetPlan?->code, 'target_plan_name' => $targetPlan?->name_ar,
             'target_message_limit' => $targetPlan?->chat_message_limit, 'ai_included' => (bool) $targetPlan?->chat_enabled,
             'total_balance' => $balances['total'], 'spendable_balance' => 0, 'deficit' => 0,
-            'reward_contribution_cap_per_course' => 0, 'recommended_packages' => [],
+            'reward_contribution_cap_per_course' => 0,
         ];
     }
 }

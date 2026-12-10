@@ -167,12 +167,23 @@ describe('upgrade sheet accessibility ownership', () => {
   it.each([true, false])(
     'keeps unavailable upgrades explicit without reporting success when alreadyUpgraded=%s',
     async alreadyUpgraded => {
-      mockGet.mockResolvedValueOnce({data: {success: true, data: {
-        course_revision: 9, already_upgraded: alreadyUpgraded, currency: 'EGP',
-        upgrade_available: false, available_plan_codes: [], upgrade_price: 0,
-        total_balance: 100, spendable_balance: 0, deficit: 0,
-        reward_contribution_cap_per_course: 0, recommended_packages: [],
-      }}});
+      mockGet.mockResolvedValueOnce({
+        data: {
+          success: true,
+          data: {
+            course_revision: 9,
+            already_upgraded: alreadyUpgraded,
+            currency: 'EGP',
+            upgrade_available: false,
+            available_plan_codes: [],
+            upgrade_price: 0,
+            total_balance: 100,
+            spendable_balance: 0,
+            deficit: 0,
+            reward_contribution_cap_per_course: 0,
+          },
+        },
+      });
       mockUpgradeQuote.mockImplementationOnce(
         jest.requireActual('../src/services/api/courseUpgrade').getFullTrackUpgradeQuote,
       );

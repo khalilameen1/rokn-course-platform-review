@@ -273,7 +273,8 @@ final class CourseCheckoutServiceTest extends TestCase
         $this->actingAs($user, 'api')->getJson('/api/v1/courses/'.$course->id.'/full-track-upgrade')
             ->assertOk()->assertJsonPath('data.upgrade_available', true)
             ->assertJsonPath('data.available_plan_codes', ['mentor'])
-            ->assertJsonPath('data.target_plan_code', 'mentor');
+            ->assertJsonPath('data.target_plan_code', 'mentor')
+            ->assertJsonMissingPath('data.recommended_packages');
         self::assertSame($before, [(int) $user->fresh()->wallet_coins, WalletTransaction::query()->count(), Order::query()->count()]);
     }
 
@@ -532,7 +533,8 @@ final class CourseCheckoutServiceTest extends TestCase
             $input = ['channel' => 'direct', 'access_plan_code' => $code] + $this->input($course);
             foreach ([$input, $input + ['package_id' => $package->id]] as $payload) {
                 $quote = $this->actingAs($user, 'api')->postJson('/api/v1/course-checkouts', $payload)->assertOk();
-                $quote->assertJsonPath('data.selected_package', null)
+                $quote->assertJsonMissingPath('data.selected_package')
+                    ->assertJsonMissingPath('data.recommended_packages')
                     ->assertJsonPath('data.allocation.reward_coins', 30)
                     ->assertJsonPath('data.final_price', $price * 100 - 300);
                 $this->getJson('/api/v1/course-checkouts/'.$quote->json('data.id'))->assertOk()
@@ -743,7 +745,7 @@ final class CourseCheckoutServiceTest extends TestCase
         $quote->assertJsonPath('data.funding_mode', 'course_payment')
             ->assertJsonPath('data.allocation.reward_coins', 100)
             ->assertJsonPath('data.final_price', 4000)
-            ->assertJsonPath('data.selected_package', null);
+            ->assertJsonMissingPath('data.selected_package');
     }
 
     public function test_course_order_reserves_one_decimal_price_on_repeated_authorization(): void
@@ -1318,8 +1320,19 @@ final class CourseCheckoutServiceTest extends TestCase
         Http::preventStrayRequests();
         $input = $this->input($course);
         $quote = $service->create($user, $input);
-        $payment = $service->authorize($user, $quote['id'])['payment'];
-        $url = $payment['checkout_url'];
+        $checkout = CourseCheckout::query()->where('public_id', $quote['id'])->sole();
+        $terms = array_replace($checkout->terms, ['selected_package' => null, 'recommended_packages' => []]);
+        // A quote persisted by a previous release keeps its original commercial hash.
+        DB::table('course_checkouts')->where('id', $checkout->id)->update([
+            'terms' => json_encode($terms, JSON_THROW_ON_ERROR),
+        ]);
+
+        $authorization = $service->authorize($user, $quote['id']);
+        self::assertSame('pending_payment', $authorization['status']);
+        self::assertSame($quote['final_price'], $authorization['final_price']);
+        self::assertArrayNotHasKey('selected_package', $authorization);
+        self::assertArrayNotHasKey('recommended_packages', $authorization);
+        $url = $authorization['payment']['checkout_url'];
         $this->travel(16)->minutes();
         self::assertSame('pending_payment', $service->resume($user, $quote['id'])['status']);
         self::assertTrue($service->show($user, $quote['id'])['payment']['can_resume']);
@@ -1344,6 +1357,7 @@ final class CourseCheckoutServiceTest extends TestCase
         self::assertSame(1, CourseEnrollment::query()->where('user_id', $user->id)->count());
         self::assertSame(0, (int) $user->fresh()->wallet_purchased_coins);
         self::assertSame(120, (int) $user->fresh()->wallet_reward_coins);
+        self::assertSame($terms, $checkout->refresh()->terms);
         $this->travelBack();
     }
 

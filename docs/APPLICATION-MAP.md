@@ -406,6 +406,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 - [CoursePlanUpgradeQuoteService::quote](../backend/app/Services/CoursePlanUpgradeQuoteService.php) ← `GET /api/v1/courses/{course}/full-track-upgrade`
 
 `CoursePlanUpgradeQuoteService` يبني عرض الترقية من التحاق الطالب الحالي وعروض `CoursePlanUpgradeEligibilityService`. لو الطالب ما اختارش خطة، العرض بيختار أول خطة من نفس القائمة المعروضة. عند الشراء يتعاد التحقق من التحاقه والخطة في معاملة الـcheckout.
+عروض الشراء والترقية تخص دفع الكورس نفسه. الطلب المحفوظ يحتفظ بسعره ويمكن استكماله لو فيه حقول باقات من إصدار سابق.
 
 **خدمات مرتبطة بالرحلة**<br>
 [CourseEnrollmentWriter](../backend/app/Services/CourseEnrollmentWriter.php)
