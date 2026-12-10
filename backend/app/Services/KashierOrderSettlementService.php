@@ -63,6 +63,8 @@ final readonly class KashierOrderSettlementService
     }
 
     /**
+     * Returns false when the provider evidence names a different order.
+     *
      * @param  array<string, mixed>  $params
      */
     public function recordFinancialReversal(
@@ -71,7 +73,12 @@ final readonly class KashierOrderSettlementService
         string $paymentStatus,
         ?string $transactionId,
         array $params
-    ): void {
+    ): bool {
+        $reference = $this->evidence->paymentIdentity($params)['merchant_order_id'];
+        if (! $this->evidence->merchantOrderReferenceMatches($order, $reference)) {
+            return false;
+        }
+
         if (empty($params['_normalized_reversal_event'])) {
             $events = isset($params['reversal_events']) && is_array($params['reversal_events'])
                 ? $params['reversal_events']
@@ -114,7 +121,7 @@ final readonly class KashierOrderSettlementService
                     );
                 }
 
-                return;
+                return true;
             }
         }
 
@@ -158,7 +165,7 @@ final readonly class KashierOrderSettlementService
                 $this->evidence->sanitize($params)
             );
 
-            return;
+            return true;
         }
 
         DB::transaction(function () use (
@@ -195,6 +202,8 @@ final readonly class KashierOrderSettlementService
                 $this->evidence->sanitize($params)
             );
         }, 3);
+
+        return true;
     }
 
     /**

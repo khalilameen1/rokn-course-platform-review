@@ -24,6 +24,8 @@ class PaymentReconciliationFinding extends Model
 
     public const STATE_IGNORED = 'ignored';
 
+    public const KIND_REVERSAL_REFERENCE_MISMATCH = 'provider_reversal_reference_mismatch';
+
     public const REVIEW_TARGETS = [
         'resolve' => self::STATE_RESOLVED,
         'ignore' => self::STATE_IGNORED,

@@ -307,9 +307,9 @@ final readonly class KashierReconciliationService
 
         $reversalType = $this->evidence->reversalType($providerStatus);
         if ($reversalType !== null) {
-            $this->applyReversal($order, $reversalType, $providerStatus, $transactionId, $evidence);
-
-            return 'reversed';
+            return $this->applyReversal($order, $reversalType, $providerStatus, $transactionId, $evidence)
+                ? 'reversed'
+                : 'findings';
         }
 
         if ($providerStatus !== 'NOT_FOUND' && $this->evidence->isFailureStatus($providerStatus)) {
@@ -403,13 +403,8 @@ final readonly class KashierReconciliationService
 
         $transactionId = $this->evidence->transactionId($response);
         $evidence = $this->safeEvidence($response, $status, $transactionId);
-        if ($evidence['merchant_order_id'] !== null && (string) $evidence['merchant_order_id'] !== $order->order_ref) {
-            return false;
-        }
 
-        $this->applyReversal($order, $type, $status, $transactionId, $evidence);
-
-        return true;
+        return $this->applyReversal($order, $type, $status, $transactionId, $evidence);
     }
 
     /** @param array<string, mixed> $evidence */
@@ -419,14 +414,18 @@ final readonly class KashierReconciliationService
         string $providerStatus,
         ?string $transactionId,
         array $evidence
-    ): void {
-        $this->settlements->recordFinancialReversal(
-            $order,
-            $reversalType,
-            $providerStatus,
-            $transactionId,
-            $evidence
-        );
+    ): bool {
+        if (! $this->settlements->recordFinancialReversal($order, $reversalType, $providerStatus, $transactionId, $evidence)) {
+            $this->recordFinding(
+                $order,
+                PaymentReconciliationFinding::KIND_REVERSAL_REFERENCE_MISMATCH,
+                $providerStatus,
+                $transactionId,
+                $evidence
+            );
+
+            return false;
+        }
         $reconciled = $order->fresh();
         if ($reconciled->financial_status === Order::FINANCIAL_REVIEW_REQUIRED) {
             $this->recordFinding(
@@ -444,6 +443,8 @@ final readonly class KashierReconciliationService
         } else {
             $this->resolveRecheckedFindings($reconciled, hasFinalProviderOutcome: true);
         }
+
+        return true;
     }
 
     /** @return array<string, mixed> */

@@ -10,6 +10,7 @@ use App\Models\Package;
 use App\Models\PaymentReconciliationCheckpoint;
 use App\Models\PaymentReconciliationFinding;
 use App\Models\User;
+use App\Services\KashierCheckoutFlowService;
 use App\Services\KashierGatewayEvidenceService;
 use App\Services\KashierOrderSettlementService;
 use App\Services\KashierReconciliationService;
@@ -300,6 +301,42 @@ final class KashierReconciliationTest extends TestCase
         app(KashierReconciliationService::class)->reconcile(100, true);
         self::assertSame($paid, $order->refresh()->isFinanciallyEffective());
         self::assertSame(PaymentReconciliationFinding::STATE_RESOLVED, $finding->refresh()->state);
+    }
+
+    /** @param 'schedule'|'notification confirmation'|'payment status'|'checkout abandon' $entry */
+    #[TestWith(['schedule', 1, true])]
+    #[TestWith(['notification confirmation', false, true])]
+    #[TestWith(['payment status', 'pending_provider', false])]
+    #[TestWith(['checkout abandon', 'pending_provider', false])]
+    public function test_refund_evidence_for_another_order_leaves_this_payment_pending(
+        string $entry,
+        string|int|bool $expected,
+        bool $showsFinding
+    ): void {
+        $pending = $this->pendingOrder('PKG-OTHER-REFUND-TARGET');
+        $refunded = new Order(['order_ref' => 'PKG-ACTUALLY-REFUNDED']);
+        Http::fake($this->providerResponse($refunded, 'REFUNDED', 'TXN-ACTUAL-REFUND'));
+        $reconciliation = app(KashierReconciliationService::class);
+        $checkout = app(KashierCheckoutFlowService::class);
+
+        $observation = match ($entry) {
+            'schedule' => $reconciliation->reconcile(100)['findings'],
+            'notification confirmation' => $reconciliation->confirmReversal($pending),
+            'payment status' => $checkout->status($pending->order_ref, true, $this->user)->getData(true)['data']['checkout_state'],
+            'checkout abandon' => $checkout->abandon($pending->order_ref, $this->user)->getData(true)['data']['checkout_state'],
+        };
+
+        self::assertSame(Order::STATUS_PENDING, $pending->refresh()->status);
+        self::assertSame(Order::FINANCIAL_PENDING, $pending->financial_status);
+        self::assertSame(0, $pending->financialEvents()->count());
+        self::assertSame($expected, $observation);
+
+        if ($showsFinding) {
+            $this->assertDatabaseHas('payment_reconciliation_findings', [
+                'order_id' => $pending->id, 'provider' => 'kashier',
+                'kind' => PaymentReconciliationFinding::KIND_REVERSAL_REFERENCE_MISMATCH, 'state' => PaymentReconciliationFinding::STATE_OPEN,
+            ]);
+        }
     }
 
     public function test_provider_reversal_recovers_paid_coins_idempotently(): void

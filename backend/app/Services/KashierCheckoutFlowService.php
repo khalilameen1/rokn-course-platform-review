@@ -122,14 +122,15 @@ final readonly class KashierCheckoutFlowService
         } elseif ($provider !== null) {
             $providerStatus = $this->evidence->status($provider);
             if ($reversalType = $this->evidence->reversalType((string) $providerStatus)) {
-                $this->settlements->recordFinancialReversal(
+                if (! $this->settlements->recordFinancialReversal(
                     $order,
                     $reversalType,
                     (string) $providerStatus,
                     $this->evidence->transactionId($provider),
                     $provider
-                );
-                $order = $order->fresh(['package']);
+                )) {
+                    $runtimeState = 'pending_provider';
+                }
             } elseif (! $this->evidence->mayCaptureWithoutLearner($providerStatus)) {
                 $order = $this->settlements->cancelPendingOrder($order, [
                     'verified_via' => 'kashier_api_checkout_abandon',
@@ -188,15 +189,16 @@ final readonly class KashierCheckoutFlowService
 
         $providerStatus = $this->evidence->status($apiResponse);
         if ($reversalType = $this->evidence->reversalType((string) $providerStatus)) {
-            $this->settlements->recordFinancialReversal(
+            $confirmed = $this->settlements->recordFinancialReversal(
                 $order,
                 $reversalType,
                 (string) $providerStatus,
                 $this->evidence->transactionId($apiResponse),
                 $apiResponse ?? []
             );
+            $fresh = $order->fresh(['package']);
 
-            return $order->fresh(['package']);
+            return $confirmed ? $fresh : $this->withCheckoutState($fresh, 'pending_provider');
         }
         if ($order->isCheckoutExpired() && $apiResponse === null) {
             // The local checkout window is the ownership lease for an HPP

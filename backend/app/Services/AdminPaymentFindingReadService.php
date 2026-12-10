@@ -46,6 +46,7 @@ final class AdminPaymentFindingReadService
     ];
 
     public const KINDS = [
+        PaymentReconciliationFinding::KIND_REVERSAL_REFERENCE_MISMATCH => 'دليل الاسترداد يخص طلبًا آخر',
         'provider_missing_local_review_required' => 'العملية غير موجودة لدى المزود والطلب قيد المراجعة',
         'provider_missing_local_order' => 'للطلب سجل محلي ولا يوجد لدى المزود',
         'provider_failed_local_review_required' => 'تعثر الدفع والطلب قيد المراجعة',
@@ -59,6 +60,7 @@ final class AdminPaymentFindingReadService
     ];
 
     public const NEXT_STEPS = [
+        PaymentReconciliationFinding::KIND_REVERSAL_REFERENCE_MISMATCH => 'طابق مرجع الطلب مع كشف المزود',
         'provider_missing_local_review_required' => 'طابق المرجع مع كشف المزود قبل حسم المراجعة',
         'provider_missing_local_order' => 'تحقق من مرجع الطلب لدى المزود',
         'provider_failed_local_review_required' => 'راجع سبب الرفض وأي تحصيل سابق',

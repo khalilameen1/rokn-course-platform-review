@@ -223,13 +223,10 @@ final readonly class KashierGatewayEvidenceService
     public function refundStatusForOrder(Order $order, array $event, array $envelope): string
     {
         $amount = $this->normalizeAmount($event['amount'] ?? null);
-        $reference = $this->firstValue($envelope, [
-            'merchant_order_id', 'merchantOrderId', 'response.merchantOrderId',
-            'response.order.merchantOrderId', 'data.merchantOrderId',
-        ]);
+        $reference = $this->paymentIdentity($envelope)['merchant_order_id'];
         $original = $event['original_transaction_id'] ?? null;
         $matchesOrder = $reference !== null
-            ? (string) $reference === (string) $order->order_ref
+            ? $this->merchantOrderReferenceMatches($order, $reference)
             : $original !== null && $original === $order->transaction_id;
 
         return $matchesOrder && ($event['currency'] ?? null) === 'EGP'
@@ -447,12 +444,17 @@ final readonly class KashierGatewayEvidenceService
         ];
     }
 
+    public function merchantOrderReferenceMatches(Order $order, mixed $reportedReference): bool
+    {
+        return $reportedReference === null
+            || hash_equals((string) $order->order_ref, trim((string) $reportedReference));
+    }
+
     /** @param array<string,mixed> $response */
     public function assertMatches(Order $order, array $response): void
     {
         $identity = $this->paymentIdentity($response);
-        $orderRef = $identity['merchant_order_id'];
-        if ($orderRef !== null && ! hash_equals((string) $order->order_ref, trim((string) $orderRef))) {
+        if (! $this->merchantOrderReferenceMatches($order, $identity['merchant_order_id'])) {
             throw new \RuntimeException('Kashier merchant order reference mismatch.');
         }
 

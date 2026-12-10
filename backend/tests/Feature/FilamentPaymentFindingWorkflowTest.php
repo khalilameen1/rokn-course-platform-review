@@ -51,9 +51,14 @@ final class FilamentPaymentFindingWorkflowTest extends TestCase
         $user = $this->user();
         $order = Order::query()->create(['user_id' => $user->id, 'order_ref' => 'DECISION-ONLY', 'amount' => 100, 'final_amount' => 100,
             'payment_method' => Order::PAYMENT_METHOD_WALLET_COINS, 'status' => Order::STATUS_PENDING, 'financial_status' => Order::FINANCIAL_PENDING]);
-        $finding = $this->finding($order->order_ref, ['order_id' => $order->id]);
+        $finding = $this->finding($order->order_ref, [
+            'order_id' => $order->id,
+            'kind' => PaymentReconciliationFinding::KIND_REVERSAL_REFERENCE_MISMATCH,
+        ]);
         $original = $order->fresh()->getRawOriginal();
         $page = Livewire::test(ListPaymentFindings::class)
+            ->assertSee('دليل الاسترداد يخص طلبًا آخر')
+            ->assertSee('طابق مرجع الطلب مع كشف المزود')
             ->assertTableActionVisible('resolve', $finding)
             ->assertTableActionHidden('reopen', $finding)
             ->callTableAction('resolve', $finding, ['note' => 'دليل مزود تم فحصه'])->assertHasNoTableActionErrors();
