@@ -51,7 +51,8 @@ final class BootstrapDirectAppRelease extends Command
             ['options' => ['min_range' => 1]]
         );
         $downloadUrl = trim((string) $this->option('download-url'));
-        if (preg_match('/^\d+(?:\.\d+){1,3}$/', $versionName) !== 1) {
+        if (strlen($versionName) > config('learner_contracts.app_release.version_name_length')
+            || preg_match(AppReleasePolicyService::VERSION_PATTERN, $versionName) !== 1) {
             $this->error('The version name must contain two to four numeric components, for example 1.0.0.');
 
             return self::INVALID;
