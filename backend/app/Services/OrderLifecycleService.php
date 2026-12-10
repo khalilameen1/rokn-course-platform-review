@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\FinancialEntitlementHold;
 use App\Models\Bill;
+use App\Models\CourseCheckout;
+use App\Models\FinancialEntitlementHold;
 use App\Models\Order;
 use App\Models\OrderFinancialEvent;
 use App\Models\User;
@@ -21,8 +22,7 @@ final readonly class OrderLifecycleService
 {
     public function __construct(
         private WalletService $wallet,
-        private FinancialProvenanceService $provenance,
-        private CourseEnrollmentWriter $enrollments
+        private FinancialProvenanceService $provenance
     ) {}
 
     public static function resolutionKey(int $orderId, string $resolution, string $note): string
@@ -55,6 +55,10 @@ final readonly class OrderLifecycleService
             $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
             $this->assertOrderShape($locked);
 
+            if ($locked->course_id && $locked->payment_method !== Order::PAYMENT_METHOD_KASHIER) {
+                throw new \DomainException('Course purchases require their verified Kashier checkout.');
+            }
+
             if ($locked->hasFinancialReversal()) {
                 throw new \DomainException('A financially reversed order cannot be approved again.');
             }
@@ -75,14 +79,6 @@ final readonly class OrderLifecycleService
                 ) {
                     throw new \DomainException(
                         'Provider-controlled orders require verified provider evidence.'
-                    );
-                }
-                if (
-                    $locked->course_id
-                    && $locked->payment_method === Order::PAYMENT_METHOD_WALLET_COINS
-                ) {
-                    throw new \DomainException(
-                        'Wallet course orders can only be created by the wallet purchase flow.'
                     );
                 }
 
@@ -191,7 +187,7 @@ final readonly class OrderLifecycleService
     private function closeCourseCheckout(Order $order): void
     {
         if ($order->payment_method === Order::PAYMENT_METHOD_KASHIER) {
-            \App\Models\CourseCheckout::query()->coursePayments()->where('course_order_id', $order->id)
+            CourseCheckout::query()->coursePayments()->where('course_order_id', $order->id)
                 ->where('user_id', $order->user_id)->where('status', 'pending_payment')
                 ->update(['status' => 'cancelled', 'error_code' => 'checkout_cancelled']);
         }
@@ -610,11 +606,7 @@ final readonly class OrderLifecycleService
             throw new \DomainException('Course order is incomplete and cannot be approved.');
         }
 
-        if ($order->payment_method === Order::PAYMENT_METHOD_KASHIER) {
-            app(CourseCashOrder::class)->grant($order);
-            return;
-        }
-        $this->enrollments->grantApprovedOrder($order);
+        app(CourseCashOrder::class)->grant($order);
     }
 
     private function syncBill(Order $order, string $status): Bill

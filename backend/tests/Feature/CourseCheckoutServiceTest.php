@@ -1427,6 +1427,37 @@ final class CourseCheckoutServiceTest extends TestCase
         $order->forceFill(['purpose' => 'something_else'])->save();
     }
 
+    #[DataProvider('unsupportedCourseApprovals')]
+    public function test_course_access_cannot_be_granted_through_a_retired_order_approval(string $method, string $status): void
+    {
+        [$user, $course] = $this->fixture(0, 0);
+        $order = Order::query()->create(['user_id' => $user->id, 'course_id' => $course->id,
+            'payment_method' => $method, 'amount' => 65, 'discount_amount' => 0, 'final_amount' => 65,
+            'status' => $status, 'financial_status' => Order::FINANCIAL_PENDING]);
+        $before = $order->fresh()->getAttributes();
+
+        try {
+            app(OrderLifecycleService::class)->approve($order, null, null, true);
+            self::fail('A retired course approval granted access.');
+        } catch (\DomainException $exception) {
+            self::assertSame('Course purchases require their verified Kashier checkout.', $exception->getMessage());
+        }
+        self::assertSame($before, $order->fresh()->getAttributes());
+        self::assertSame(0, CourseEnrollment::query()->where('user_id', $user->id)->count());
+        self::assertSame(0, WalletTransaction::query()->where('user_id', $user->id)->count());
+        self::assertSame(0, Bill::query()->where('order_id', $order->id)->count());
+    }
+
+    public static function unsupportedCourseApprovals(): iterable
+    {
+        foreach ([Order::PAYMENT_METHOD_ONLINE, Order::PAYMENT_METHOD_WALLET,
+            Order::PAYMENT_METHOD_WALLET_COINS, Order::PAYMENT_METHOD_COURSE_CODE] as $method) {
+            foreach ([Order::STATUS_PENDING, Order::STATUS_APPROVED] as $status) {
+                yield "$method $status" => [$method, $status];
+            }
+        }
+    }
+
     public function test_enrollment_writer_preserves_each_access_source_rule(): void
     {
         [$user, $course, $service] = $this->fixture(3000, 0);
@@ -1451,20 +1482,6 @@ final class CourseCheckoutServiceTest extends TestCase
         self::assertNotSame($baseOrderId, (int) $enrollment->access_plan_order_id);
         self::assertSame('guided', $enrollment->access_plan_snapshot['code']);
         self::assertTrue($usage->exists && AiEntitlementUsage::query()->whereKey($usage->id)->exists());
-        $planOrderId = (int) $enrollment->access_plan_order_id;
-        $grantedAt = $enrollment->access_granted_at->toIso8601String();
-
-        // Approved non-wallet course order: learning order only, first grant time kept.
-        $this->travel(5)->minutes();
-        $manual = Order::query()->create(['user_id' => $user->id, 'course_id' => $course->id,
-            'payment_method' => Order::PAYMENT_METHOD_ONLINE, 'amount' => 0, 'discount_amount' => 0,
-            'final_amount' => 0, 'status' => Order::STATUS_PENDING, 'financial_status' => Order::FINANCIAL_PENDING]);
-        app(OrderLifecycleService::class)->approve($manual);
-        $enrollment->refresh();
-        self::assertSame((int) $manual->id, (int) $enrollment->order_id);
-        self::assertSame($planOrderId, (int) $enrollment->access_plan_order_id);
-        self::assertSame('guided', $enrollment->access_plan_snapshot['code']);
-        self::assertSame($grantedAt, $enrollment->access_granted_at->toIso8601String());
 
         // Course code: free access on the lowest (basic) plan, paid plan never carried over, AI rows kept.
         $codeOrder = $this->basicGrantReceipt($user, $course);

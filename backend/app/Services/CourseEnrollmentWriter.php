@@ -10,17 +10,8 @@ use App\Models\Order;
 use DateTimeInterface;
 
 /**
- * The single writer for granting or re-sourcing course access.
- *
- * Every way a learner gains or loses access (wallet purchase, approved
- * course order, course code, paid plan upgrade, and the payment reversals
- * FinancialProvenanceService resolves) names its intent here instead of
- * writing enrollment columns itself, so the access rules for each source live
- * in one place. Callers own the transaction and hold the learner lock (the learner
- * is the financial aggregate); each method also locks the enrollment row.
- *
- * The per-source rules below intentionally reproduce the behaviour each flow
- * had before this writer existed. See the method docs for the differences.
+ * Writes course access for purchases, upgrades, grants and financial holds.
+ * Callers own the transaction and hold the learner lock before changing access.
  */
 final readonly class CourseEnrollmentWriter
 {
@@ -36,7 +27,7 @@ final readonly class CourseEnrollmentWriter
     }
 
     /**
-     * Wallet purchase. The purchased plan becomes the enrollment's plan and
+     * Course purchase. The purchased plan becomes the enrollment's plan and
      * order lineage; re-buying over an existing row starts a fresh AI
      * entitlement cycle and restarts access_granted_at.
      *
@@ -72,36 +63,12 @@ final readonly class CourseEnrollmentWriter
     }
 
     /**
-     * An approved course order outside the wallet flow (OrderLifecycleService
-     * approve). Only the learning order is re-sourced: plan fields and the AI
-     * budget are left as they are, and the first access_granted_at is kept.
-     */
-    public function grantApprovedOrder(Order $order): CourseEnrollment
-    {
-        $enrollment = $this->lockedFor((int) $order->user_id, (int) $order->course_id)
-            ?: new CourseEnrollment([
-                'user_id' => $order->user_id,
-                'course_id' => $order->course_id,
-                'enrolled_at' => now(),
-            ]);
-        $enrollment->forceFill([
-            'order_id' => $order->id,
-            'is_active' => true,
-            'access_granted_at' => $enrollment->access_granted_at ?: now(),
-            'expires_at' => null,
-        ])->save();
-
-        return $enrollment;
-    }
-
-    /**
-     * Free course-code access grants the course's lowest plan (owner decision,
-     * 2026-10-17): its terms are captured as a receipt exactly like a purchase,
+     * Course-code access captures the lowest published plan as a receipt,
      * so chat, projects and certificate follow what that plan allows. A paid
      * plan never carries over to a code grant; completion facts and consumed
      * AI usage are kept, while reservations leave the old entitlement before
      * its source changes. A course that publishes no plan is still opened,
-     * watch-only, as before.
+     * watch-only.
      *
      * @return array{enrollment: CourseEnrollment, created: bool}
      */
