@@ -383,11 +383,11 @@ const openCourseAttachmentInternal = async (
       }
       if (recovery === 'refresh') {
         try {
-          const refreshed = await usableAttachment(
-            currentAttachment,
-            () => assertAttachmentOwner(operation),
-            true,
-          );
+          // Android discarded a failed or missing cached file. The descriptor
+          // obtained for this tap can start the replacement transfer.
+          const refreshed = currentAttachment !== attachment
+            ? currentAttachment
+            : await usableAttachment(currentAttachment, () => assertAttachmentOwner(operation), true);
           if (!attachmentOwnerIsActive(operation)) {
             return emptyResult();
           }
@@ -414,10 +414,8 @@ const openCourseAttachmentInternal = async (
   // Only a public external link may fall back to another app; a signed course
   // URL must remain cancellable at an account boundary.
   if (Platform.OS === 'android') {
-    if (
-      !currentAttachment.temporary &&
-      (await openRemoteDownload(currentAttachment.url, operation))
-    ) {
+    if (currentAttachment.external) {
+      showExternalDownloadFallback(currentAttachment, operation);
       return emptyResult();
     }
     if (!attachmentOwnerIsActive(operation)) return emptyResult();
@@ -589,12 +587,6 @@ const openCourseAttachmentInternal = async (
     }
     if (currentAttachment.external) {
       showExternalDownloadFallback(currentAttachment, operation);
-      return emptyResult();
-    }
-    if (
-      !currentAttachment.temporary &&
-      (await openRemoteDownload(currentAttachment.url, operation))
-    ) {
       return emptyResult();
     }
     if (attachmentOwnerIsActive(operation)) {
