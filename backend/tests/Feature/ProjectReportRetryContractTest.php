@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\API\ProjectController;
 use App\Jobs\GenerateProjectFeedback;
 use App\Models\AiUsageEvent;
 use App\Models\Course;
@@ -108,6 +109,23 @@ final class ProjectReportRetryContractTest extends TestCase
         self::assertSame('تقرير بعد إعادة المحاولة', $submission->fresh()->feedbackThread?->messages()->first()?->body);
         self::assertSame($requestId, data_get($submission->fresh()->submission_metadata, 'ai_feedback.request_id'));
         Http::assertSentCount(1);
+    }
+
+    public function test_rejected_retry_returns_the_review_state_read_under_the_lock(): void
+    {
+        [$boundSubmission] = $this->failedReport();
+        $this->actingAs($boundSubmission->user, 'api');
+        $boundSubmission->fresh()->forceFill(['review_status' => ProjectSubmission::STATUS_PENDING])->save();
+
+        $response = app(ProjectController::class)->retryInitialReport($boundSubmission);
+        $payload = $response->getData(true);
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertSame('project_report_retry_unavailable', $payload['code']);
+        self::assertFalse($payload['data']['can_continue']);
+        self::assertFalse($payload['data']['can_retry_report']);
+        self::assertNull($payload['data']['report_retry_endpoint']);
+        Bus::assertNotDispatched(GenerateProjectFeedback::class);
     }
 
     #[DataProvider('unavailableReportAccess')]

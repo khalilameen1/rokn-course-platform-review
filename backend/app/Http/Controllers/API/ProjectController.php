@@ -525,7 +525,7 @@ final class ProjectController extends Controller
             return $this->responses->error(
                 'لا يمكن إعادة التقرير لهذه المحاولة',
                 409,
-                $this->submissions->present($submission),
+                $this->submissions->present($retry['submission']),
                 ['code' => 'project_report_retry_unavailable']
             );
         }
