@@ -91,7 +91,7 @@ describe('guest catalogue session boundary', () => {
           title: 'صناعة المحتوى',
           instructor: 'مدرب ركن',
           label: 'مختار لك',
-          coinPrice: 0,
+          isFree: true,
           image: {uri: 'https://example.test/preview.webp'},
           durationMinutes: 62,
           owned: false,

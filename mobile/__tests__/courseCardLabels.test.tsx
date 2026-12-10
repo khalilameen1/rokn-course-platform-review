@@ -58,7 +58,7 @@ const upcoming: Course = {
   category: 'skills',
   label: 'قريبًا',
   published: false,
-  coinPrice: 400,
+  isFree: false,
 };
 const onPress = jest.fn();
 
@@ -156,25 +156,25 @@ describe('course card labels', () => {
   );
 
   it.each([
-    {owned: false, coinPrice: 0, started: false, progress: 0, state: 'مجاني'},
-    {owned: true, coinPrice: 0, started: true, progress: 20, state: 'مجاني'},
+    {owned: false, isFree: true, started: false, progress: 0, state: 'مجاني'},
+    {owned: true, isFree: true, started: true, progress: 20, state: 'مجاني'},
     {
       owned: true,
-      coinPrice: 400,
+      isFree: false,
       started: false,
       progress: 0,
       state: 'جديد',
     },
     {
       owned: true,
-      coinPrice: 400,
+      isFree: false,
       started: true,
       progress: 20,
       state: 'جديد',
     },
     {
       owned: true,
-      coinPrice: 400,
+      isFree: false,
       started: true,
       progress: 100,
       state: 'جديد',
@@ -204,10 +204,10 @@ describe('course card labels', () => {
   );
 
   it.each([
-    {published: true, owned: false, coinPrice: 400, state: 'مختار لك'},
-    {published: true, owned: false, coinPrice: 0, state: 'مجاني'},
-    {published: true, owned: true, coinPrice: 400, state: 'مختار لك'},
-    {published: false, owned: false, coinPrice: 400, state: 'قريبًا'},
+    {published: true, owned: false, isFree: false, state: 'مختار لك'},
+    {published: true, owned: false, isFree: true, state: 'مجاني'},
+    {published: true, owned: true, isFree: false, state: 'مختار لك'},
+    {published: false, owned: false, isFree: false, state: 'قريبًا'},
   ])(
     'announces only the featured title without instructor or $state while keeping the details action',
     async ({state, ...availability}) => {
@@ -253,7 +253,7 @@ describe('course card labels', () => {
           {
             ...upcoming,
             published: true,
-            coinPrice: 0,
+            isFree: true,
             label: 'جديد',
             owned: true,
             progress: 40,

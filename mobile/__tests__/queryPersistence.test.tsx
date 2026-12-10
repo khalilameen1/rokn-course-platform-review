@@ -32,6 +32,7 @@ const coursePage = (ids: string[], page = 1, revision = 1, extra = {}) => ({
   courses: ids.map(id => ({
     id,
     title: `كورس ${id}`,
+    isFree: false,
     image: {uri: 'https://cdn.example.test/cover.jpg'},
     owned: true,
     progress: 70,
@@ -175,6 +176,28 @@ describe('device snapshot of reads (persistQueryClient)', () => {
     expect(client.getQueryData(other)).toBeUndefined();
     expect(persistedQueryPolicy(key)?.maxAgeMs).toBe(24 * HOUR);
     expect(persistedQueryPolicy(key)?.revive({...methods, providers: ['google']}, key)).toBeNull();
+  });
+
+  it('restores the server free status and discards catalogue pages that lack it', () => {
+    const key = publicQueryKeys.cataloguePages('');
+    const policy = persistedQueryPolicy(key)!;
+    const page = coursePage(['free', 'paid']);
+    page.courses[0].isFree = true;
+    const data = catalogueData([page]);
+    const revived = policy.revive(policy.dehydrate?.(data) ?? data, key) as typeof data;
+    expect(revived.pages[0].courses.map(course => course.isFree)).toEqual([
+      true,
+      false,
+    ]);
+
+    const {isFree, ...incomplete} = page.courses[0];
+    expect(isFree).toBe(true);
+    expect(
+      policy.revive(
+        {...data, pages: [{...page, courses: [{...incomplete, coinPrice: 0}]}]},
+        key,
+      ),
+    ).toBeNull();
   });
 
   it('restores the public catalogue and an account snapshot on cold start', async () => {

@@ -41,7 +41,7 @@ const featured: Course = {
   category: 'skills',
   label: 'كورس الأسبوع',
   published: true,
-  coinPrice: 400,
+  isFree: false,
 };
 
 describe('approved artwork-overlay home featured course', () => {
@@ -152,7 +152,7 @@ describe('approved artwork-overlay home featured course', () => {
         ...featured,
         published: false,
         label: 'قريبًا',
-        coinPrice: 0,
+        isFree: true,
         owned: true,
       },
       onButtonPress,
@@ -175,7 +175,7 @@ describe('approved artwork-overlay home featured course', () => {
   ])(
     'keeps the hero title-only even with $expected catalogue metadata',
     async ({label, expected}) => {
-      await render({...featured, label, coinPrice: 0});
+      await render({...featured, label, isFree: true});
       expect(visibleText()).not.toContain(expected);
       expect(visibleText()).not.toContain('كورس الأسبوع · مجاني');
       expect(visibleText()).not.toContain('مجاني');

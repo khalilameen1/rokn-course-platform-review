@@ -14,7 +14,7 @@ export interface Course {
   isMainCourse?: boolean;
   homeSortOrder?: number;
   homeRows?: Array<{id: string; title: string; order: number}>;
-  coinPrice?: number;
+  isFree?: boolean;
   durationMinutes?: number;
   ratingAverage?: number;
   ratingsCount?: number;

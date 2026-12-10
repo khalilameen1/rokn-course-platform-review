@@ -165,6 +165,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 افحص [اختيار نسخة الكورس للطالب](../backend/app/Services/CourseRevisionResolver.php) قبل ما تعتبر اختلاف المحتوى مشكلة كاش
 رقم النسخة المنشورة مصدره `Course::publishedRevision` في [موديل الكورس](../backend/app/Models/Course.php) وتستخدمه القراءة والتشغيل وسجل المشاهدة والشهادة والدفع
 السعر الأدنى وحالة المجانية وإتاحة الشات في الكتالوج ترجع إلى `CourseAccessPlanService::catalogueFacts` باستخدام بيانات الاستعلام أو الفئات المحمّلة من غير جلب إضافي لكل كارت
+الموبايل يعرض `is_free` في الكارت من خلال `isFree` ويحفظ نفس القيمة في كاش الكتالوج من غير استنتاجها من السعر
 فحص النسخة وقت التنفيذ يظل داخل قفل المعاملة ولا يعتمد على رقم أرسله العميل
 
 <a id="startup"></a>

@@ -24,7 +24,7 @@ type CatalogueCourseRecord = {
   isComingSoon: boolean;
   homeSortOrder: number;
   homeRows: Array<{id: string; title: string; order: number}>;
-  coinPrice?: number;
+  isFree: boolean;
   durationMinutes?: number;
   ratingAverage?: number;
   ratingsCount: number;
@@ -49,7 +49,6 @@ const publicCatalogueRecord = (item: CourseDto): CatalogueCourseRecord => {
   const metadata = isApiRecord(item.metadata) ? item.metadata : {};
   const badge = isApiRecord(item.catalog_badge) ? item.catalog_badge : {};
   const teachers = Array.isArray(item.teachers) ? item.teachers : [];
-  const price = catalogueMetric(item.price);
   const duration = catalogueMetric(metadata.duration_minutes);
   const ratingsCount = courseCount(item.ratings_count) ?? 0;
   const ratingAverage =
@@ -66,7 +65,7 @@ const publicCatalogueRecord = (item: CourseDto): CatalogueCourseRecord => {
     isComingSoon: valueAsBoolean(item.is_coming_soon),
     homeSortOrder: nonNegativeNumberOr(item.home_sort_order, 100),
     homeRows: catalogueHomeRows(tags),
-    ...(price === undefined ? {} : {coinPrice: price}),
+    isFree: valueAsBoolean(item.is_free),
     ...(duration === undefined ? {} : {durationMinutes: duration}),
     ...(ratingAverage === undefined ? {} : {ratingAverage}),
     ratingsCount,
@@ -92,7 +91,7 @@ const searchCatalogueRecord = (item: CourseDto): CatalogueCourseRecord => {
     isComingSoon: valueAsBoolean(item.is_coming_soon),
     homeSortOrder: 100,
     homeRows: [],
-    ...(valueAsBoolean(item.is_free) ? {coinPrice: 0} : {}),
+    isFree: valueAsBoolean(item.is_free),
     ...(duration === undefined ? {} : {durationMinutes: duration}),
     ...(ratingAverage === undefined ? {} : {ratingAverage}),
     ratingsCount,
@@ -124,7 +123,7 @@ const mapCourse = (item: CatalogueCourseRecord): Course => ({
   isMainCourse: item.isMainCourse,
   homeSortOrder: item.homeSortOrder,
   homeRows: item.homeRows,
-  coinPrice: item.coinPrice,
+  isFree: item.isFree,
   durationMinutes: item.durationMinutes,
   ratingAverage: item.ratingAverage,
   ratingsCount: item.ratingsCount,

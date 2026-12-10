@@ -114,7 +114,8 @@ const cataloguePolicy: PersistedQueryPolicy = {
           course =>
             isApiRecord(course) &&
             typeof course.id === 'string' &&
-            typeof course.title === 'string',
+            typeof course.title === 'string' &&
+            typeof course.isFree === 'boolean',
         )
       ) {
         break;
