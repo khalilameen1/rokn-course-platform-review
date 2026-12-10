@@ -16,7 +16,6 @@ use App\Support\LearningReminderSchedule;
 use App\Support\UnicodeText;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -55,17 +54,12 @@ final class ProfileController extends Controller
                 $request->merge([$field => UnicodeText::clean($request->input($field), false)]);
             }
         }
-        if (! $request->filled('client_request_id')) {
-            $candidate = trim((string) $request->header('Idempotency-Key'));
-            $request->merge([
-                'client_request_id' => Str::isUuid($candidate)
-                    ? $candidate
-                    : (string) Str::uuid(),
-            ]);
+        if (! $request->filled('client_request_id') && $request->hasHeader('Idempotency-Key')) {
+            $request->merge(['client_request_id' => $request->header('Idempotency-Key')]);
         }
 
         $validated = $request->validate([
-            'client_request_id' => 'required|uuid',
+            'client_request_id' => 'nullable|uuid',
             'expected_profile_revision' => 'nullable|integer|min:0',
             // Login providers own these identities. Editing them here would
             // desynchronise the account from its linked social credentials.
@@ -186,7 +180,7 @@ final class ProfileController extends Controller
 
         $result = $this->profiles->update(
             $user,
-            (string) $validated['client_request_id'],
+            $validated['client_request_id'] ?? null,
             $requestFingerprint,
             $updateData,
             isset($validated['expected_profile_revision']) ? (int) $validated['expected_profile_revision'] : null,

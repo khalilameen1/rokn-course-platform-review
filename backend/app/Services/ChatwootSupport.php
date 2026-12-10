@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Jobs\EraseChatwootContact;
 use App\Models\User;
+use Closure;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
@@ -56,6 +57,14 @@ final class ChatwootSupport
         return Cache::store($store === 'array' ? 'file' : $store);
     }
 
+    public function verifiedContactId(User $user): int
+    {
+        $this->prepareContact($user);
+
+        return (int) DB::table('chatwoot_contacts')->where('user_id', $user->id)
+            ->where('account', $this->account())->whereNotNull('verified_at')->soleValue('contact_id');
+    }
+
     private function prepareContact(User $user): void
     {
         $url = rtrim((string) config('services.chatwoot.url'), '/');
@@ -63,14 +72,16 @@ final class ChatwootSupport
         $secret = (string) config('services.chatwoot.identity_secret');
         abort_unless($url && $website && $secret && config('services.chatwoot.account_id') && config('services.chatwoot.api_token'), 503);
 
-        // If Chatwoot accepts the identity but its reply is lost, deletion can still find the remote contact.
-        DB::table('chatwoot_contacts')->insertOrIgnore(['user_id' => $user->id, 'account' => $this->account()]);
-        DB::transaction(function () use ($user, $url, $website, $secret): void {
-            // Deletion takes this same row lock. No contact can be attached after the account is erased.
-            $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-            $contact = DB::table('chatwoot_contacts')->where('user_id', $user->id)->first();
+        $this->withContactLock((int) $user->id, function () use ($user, $url, $website, $secret): void {
             $account = $this->account();
-            abort_if($contact && $contact->account !== $account, 503);
+            $contact = DB::transaction(function () use ($user, $account): object {
+                abort_unless(User::query()->whereKey($user->id)->lockForUpdate()->first(), 503);
+                // Keep an erasure receipt even if Chatwoot accepts the identity but loses its reply.
+                DB::table('chatwoot_contacts')->insertOrIgnore(['user_id' => $user->id, 'account' => $account]);
+
+                return DB::table('chatwoot_contacts')->where('user_id', $user->id)->first();
+            }, 3);
+            abort_unless($contact->account === $account, 503);
             $token = $contact?->widget_token ? Crypt::decryptString($contact->widget_token) : '';
             if (! $contact?->verified_at || now()->subDay()->greaterThan($contact->verified_at)) {
                 $inboxes = Http::withHeaders(['api_access_token' => config('services.chatwoot.api_token')])
@@ -81,9 +92,7 @@ final class ChatwootSupport
                 $query = '?'.http_build_query(['website_token' => $website]);
                 $config = $client->withHeaders(['X-Auth-Token' => $token])->post($url.'/api/v1/widget/config'.$query)->throw();
                 $token = $config->json('website_channel_config.auth_token');
-                if (! is_string($token) || $token === '') {
-                    throw new RuntimeException('Chatwoot did not issue a widget session.');
-                }
+                abort_unless(is_string($token) && $token !== '', 503);
                 $identifier = 'rokn-user-'.$user->id;
                 $identity = $client->replaceHeaders(['X-Auth-Token' => $token])
                     ->patch($url.'/api/v1/widget/contact/set_user'.$query, [
@@ -95,16 +104,26 @@ final class ChatwootSupport
                         ],
                     ])->throw();
                 $id = filter_var($identity->json('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-                if (! $id || ($contact?->contact_id && (int) $contact->contact_id !== $id)) {
-                    throw new RuntimeException('Chatwoot returned an unexpected contact.');
-                }
+                abort_unless($id && (! $contact->contact_id || (int) $contact->contact_id === $id), 503);
                 $token = $identity->json('widget_auth_token') ?: $token;
-                DB::table('chatwoot_contacts')->updateOrInsert(['user_id' => $user->id], [
-                    'contact_id' => $id, 'account' => $account, 'widget_token' => Crypt::encryptString($token), 'verified_at' => now(),
-                ]);
+                DB::transaction(function () use ($user, $account, $id, $token): void {
+                    // Deletion may finish during HTTP. Never publish a session for an erased account.
+                    abort_unless(User::query()->whereKey($user->id)->lockForUpdate()->first(), 503);
+                    DB::table('chatwoot_contacts')->where('user_id', $user->id)->where('account', $account)->update([
+                        'contact_id' => $id, 'widget_token' => Crypt::encryptString($token), 'verified_at' => now(),
+                    ]);
+                }, 3);
             }
-
         });
+    }
+
+    public function withContactLock(int $userId, Closure $operation): mixed
+    {
+        // Serialize provider work with erasure without blocking wallet or checkout row locks.
+        $result = Cache::lock('chatwoot:contact:'.$userId, 90)->get($operation);
+        abort_if($result === false, 503);
+
+        return $result;
     }
 
     private function deletedContacts(): \Illuminate\Database\Query\Builder
@@ -122,6 +141,11 @@ final class ChatwootSupport
     }
 
     public function eraseDeletedContact(int $userId): void
+    {
+        $this->withContactLock($userId, fn () => $this->eraseContact($userId));
+    }
+
+    private function eraseContact(int $userId): void
     {
         $contact = $this->deletedContacts()->where('c.user_id', $userId)->first();
         if (! $contact) {

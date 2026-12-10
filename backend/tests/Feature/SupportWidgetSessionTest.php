@@ -65,6 +65,40 @@ final class SupportWidgetSessionTest extends TestCase
         $this->assertDatabaseCount('chatwoot_contacts', 2);
     }
 
+    public function test_deletion_can_finish_during_identity_binding_without_leaving_a_live_session(): void
+    {
+        $learner = User::query()->forceCreate(['role' => 'client']);
+        $support = app(ChatwootSupport::class);
+        $level = DB::transactionLevel();
+        Http::fake(function (Request $request) use ($learner, $support, $level) {
+            self::assertSame($level, DB::transactionLevel());
+            if (str_ends_with($request->url(), '/inboxes')) {
+                return Http::response(['payload' => [['website_token' => 'website', 'hmac_mandatory' => true]]]);
+            }
+            if (str_contains($request->url(), '/widget/config')) {
+                return Http::response(['website_channel_config' => ['auth_token' => 'bootstrap']]);
+            }
+            if ($request->method() === 'PATCH') {
+                $learner->delete();
+                return Http::response(['id' => 19]);
+            }
+            if (str_ends_with($request->url(), '/contacts/filter')) {
+                return Http::response(['payload' => [['identifier' => 'rokn-user-'.$learner->id, 'id' => 19]]]);
+            }
+            self::assertSame('DELETE', $request->method());
+            self::assertSame($support->account().'/contacts/19', $request->url());
+
+            return Http::response(null, 204);
+        });
+
+        $this->actingAs($learner, 'api')->postJson(self::PATH)->assertServiceUnavailable();
+        self::assertNull($support->widgetSession($learner->id));
+        $this->assertDatabaseHas('chatwoot_contacts', ['user_id' => $learner->id, 'verified_at' => null]);
+        $support->eraseDeletedContact($learner->id);
+        $this->assertDatabaseMissing('chatwoot_contacts', ['user_id' => $learner->id]);
+        Http::assertSentCount(5);
+    }
+
     public function test_account_erasure_removes_only_the_deleted_contact_and_retries_provider_failure(): void
     {
         $active = User::query()->forceCreate(['role' => 'client']);

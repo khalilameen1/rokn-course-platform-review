@@ -19,7 +19,8 @@ final class AdminStudentAuthoringService
     public function __construct(
         private readonly StoredFileUploadService $uploads,
         private readonly StoredFileDeletionService $cleanup,
-        private readonly PortfolioShareIdentityService $shareIdentity
+        private readonly PortfolioShareIdentityService $shareIdentity,
+        private readonly PortfolioModerationService $publications
     ) {}
 
     /**
@@ -69,7 +70,7 @@ final class AdminStudentAuthoringService
         }
     }
 
-    /** @param array{name:string,email:string,phone:string} $data Validated profile fields. */
+    /** @param array{name:string,email:string,phone?:?string} $data Validated profile fields. */
     public function update(int $userId, array $data, string $editorVersion): void
     {
         DB::transaction(function () use ($userId, $data, $editorVersion): void {
@@ -81,9 +82,13 @@ final class AdminStudentAuthoringService
             }
             $email = strtolower(trim($data['email']));
             $updates = [
-                'email' => $email, 'phone' => trim($data['phone']),
+                'email' => $email,
                 'profile_revision' => (int) $user->profile_revision + 1,
             ];
+            if (array_key_exists('phone', $data)) {
+                $phone = trim((string) $data['phone']);
+                $updates['phone'] = $phone === '' ? null : $phone;
+            }
             if ($data['name'] !== $user->name) {
                 $updates += ['name' => $data['name'], 'name_ar' => null, 'name_en' => null];
             }
@@ -91,6 +96,7 @@ final class AdminStudentAuthoringService
                 $updates['email_verified_at'] = null;
             }
             $user->forceFill($updates)->save();
+            $this->publications->updatePublishedIdentity($user);
         }, 3);
     }
 }

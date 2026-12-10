@@ -223,6 +223,23 @@ class ProfileEndpointTest extends ApiTestCase
             ->value('holder_name'));
     }
 
+    public function test_changing_playback_speed_does_not_invalidate_an_open_profile_or_create_an_unusable_receipt(): void
+    {
+        $revision = (int) $this->user->profile_revision;
+        $this->actingAs($this->user, 'api')->putJson('/api/v1/user/profile', ['playback_speed' => 1.5])
+            ->assertOk()->assertJsonPath('data.profile_revision', $revision);
+        self::assertSame(1.5, (float) $this->user->fresh()->playback_speed);
+        $this->assertDatabaseCount('profile_update_receipts', 0);
+
+        $id = (string) Str::uuid();
+        $data = ['name' => 'اسم الطالب الجديد', 'expected_profile_revision' => $revision];
+        $this->postJson('/api/v1/user/profile', $data, ['Idempotency-Key' => $id])
+            ->assertOk()->assertJsonPath('data.profile_revision', $revision + 1);
+        $this->postJson('/api/v1/user/profile', $data, ['Idempotency-Key' => $id])
+            ->assertOk()->assertJsonPath('replayed', true);
+        $this->assertDatabaseCount('profile_update_receipts', 1);
+    }
+
     public function test_display_name_contract_matches_the_name_limit_used_for_new_certificates(): void
     {
         $original = $this->user->getRawOriginal('name');
