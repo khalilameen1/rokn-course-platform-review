@@ -180,7 +180,7 @@ final class PlaybackManifestService
                     ->lockForUpdate()
                     ->first()
                 : null;
-            $sessionExpired = $requested && $requested->started_at?->lt(now()->subHours(12));
+            $sessionExpired = $requested && $requested->hasExpired();
             if ($graceContext !== null && (! $requested || $sessionExpired)) {
                 $canonical = $graceContext['canonical_course'];
                 throw new CourseRevisionChangedException(

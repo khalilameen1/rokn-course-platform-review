@@ -28,8 +28,8 @@ final class PlaybackSessionService
                 return ['accepted' => false, 'reason' => 'invalid_session'];
             }
             $now = now();
-            $sessionAgeLimit = $session->started_at->copy()->addHours(12);
-            $expiredNow = $session->ended_at === null && $sessionAgeLimit->lt($now);
+            $sessionAgeLimit = $session->expiresAt();
+            $expiredNow = $session->ended_at === null && $session->hasExpired($now);
             if ($expiredNow) {
                 $session->forceFill([
                     'event_type' => 'stop',

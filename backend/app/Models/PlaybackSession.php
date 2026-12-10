@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Traits\RecordsStaffChanges;
-
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 final class PlaybackSession extends Model
 {
     use RecordsStaffChanges;
+
+    private const MAX_AGE_HOURS = 12;
 
     public $incrementing = false;
 
@@ -48,4 +51,22 @@ final class PlaybackSession extends Model
         'source_expires_at' => 'datetime',
         'metrics_rolled_up_at' => 'datetime',
     ];
+
+    public function expiresAt(): CarbonInterface
+    {
+        return $this->started_at->copy()->addHours(self::MAX_AGE_HOURS);
+    }
+
+    public function hasExpired(?CarbonInterface $at = null): bool
+    {
+        return $this->expiresAt()->lt($at ?? now());
+    }
+
+    /** @param Builder<self> $query @return Builder<self> */
+    public function scopeWithinLifetime(Builder $query, ?CarbonInterface $at = null): Builder
+    {
+        // Equality stays valid, matching heartbeat admission and manifest renewal.
+        return $query->where('started_at', '>=', ($at ?? now())->copy()->subHours(self::MAX_AGE_HOURS));
+    }
+
 }

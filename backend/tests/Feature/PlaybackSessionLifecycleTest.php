@@ -13,6 +13,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class PlaybackSessionLifecycleTest extends TestCase
 {
@@ -153,6 +154,37 @@ final class PlaybackSessionLifecycleTest extends TestCase
         self::assertSame(100.0, $summary['overall']['error_rate']);
         self::assertSame(800, $summary['overall']['average_startup_latency_ms']);
         self::assertSame(2100, $summary['overall']['average_effective_bitrate_kbps']);
+    }
+
+    public static function lifetimeBoundaries(): array
+    {
+        return [
+            'one second before the limit' => [-1, true],
+            'exactly at the limit' => [0, true],
+            'one second beyond the limit' => [1, false],
+        ];
+    }
+
+    #[DataProvider('lifetimeBoundaries')]
+    public function test_heartbeat_and_archive_selection_agree_at_the_lifetime_boundary(int $offsetSeconds, bool $accepted): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        $user = $this->user(61);
+        $startedAt = now()->subHours(12)->subSeconds($offsetSeconds);
+        $session = $this->playbackSession($user, 81, ['started_at' => $startedAt]);
+
+        self::assertSame($accepted, PlaybackSession::query()->whereKey($session->id)->withinLifetime()->exists());
+        self::assertSame(! $accepted, $session->hasExpired());
+        self::assertTrue($startedAt->equalTo($session->started_at));
+        $service = new PlaybackSessionService(new PlaybackCapabilityService);
+        $result = $service->accept($user, 81, [
+            'playback_session_id' => $session->id,
+            'sequence' => 1,
+            'event_type' => 'heartbeat',
+            'position_seconds' => 10,
+        ]);
+        self::assertSame($accepted, $result['accepted']);
+        self::assertSame($accepted ? null : 'session_expired', $session->fresh()->end_reason);
     }
 
     public function test_an_expired_session_cannot_be_replayed_with_a_higher_sequence(): void

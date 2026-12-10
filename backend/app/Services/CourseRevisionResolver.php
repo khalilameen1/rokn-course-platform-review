@@ -148,7 +148,7 @@ final class CourseRevisionResolver
             ->where('user_id', $user->id)
             ->where('lesson_id', $lesson->id)
             ->whereNull('ended_at')
-            ->where('started_at', '>=', now()->subHours(12))
+            ->withinLifetime()
             ->where('started_at', '<=', $revision->published_at)
             ->first();
         if (! $session) {

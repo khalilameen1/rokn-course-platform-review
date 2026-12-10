@@ -70,6 +70,25 @@ final class LearnerLockOrderTest extends ApiTestCase
             PlaybackSession::query()->value('id'),
             $manifest['playback_session_id']
         );
+
+        $session = PlaybackSession::query()->firstOrFail();
+        $session->forceFill(['started_at' => now()->subHours(12)])->save();
+        $renewed = app(PlaybackManifestService::class)->issue(
+            $this->user,
+            Lesson::query()->findOrFail(10),
+            ['playback_session_id' => $session->id]
+        );
+        self::assertSame($session->id, $renewed['playback_session_id']);
+        self::assertNull($session->fresh()->ended_at);
+
+        $session->forceFill(['started_at' => now()->subHours(12)->subSecond()])->save();
+        $replacement = app(PlaybackManifestService::class)->issue(
+            $this->user,
+            Lesson::query()->findOrFail(10),
+            ['playback_session_id' => $session->id]
+        );
+        self::assertNotSame($session->id, $replacement['playback_session_id']);
+        self::assertSame('session_expired', $session->fresh()->end_reason);
     }
 
     public function test_manifest_sideloads_the_reconciled_caption_tracks(): void
