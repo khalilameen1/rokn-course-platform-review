@@ -3,25 +3,40 @@ import {Image, StyleSheet} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppArtwork, levelArtworkKey} from '../src/components/ui/AppArtwork';
 import {AppArtworkProvider} from '../src/components/AppArtworkProvider';
-import {getPublicAppSettings} from '../src/services/publicAppSettings';
+import {
+  getPublicAppSettings,
+  type PublicAppSettings,
+} from '../src/services/publicAppSettings';
+import {queryClient} from '../src/services/query/queryClient';
 
 let mockActive = true;
 jest.mock('../src/hooks/useAppActiveState', () => ({
   useAppForegroundState: () => mockActive,
 }));
-jest.mock('../src/services/publicAppSettings', () => ({
-  getPublicAppSettings: jest.fn(),
+const mockGet = jest.fn();
+jest.mock('../src/constants/api', () => ({
+  publicRequest: {get: (...args: unknown[]) => mockGet(...args)},
 }));
-const settings = getPublicAppSettings as jest.Mock;
+const publishSettings = (settings: PublicAppSettings) =>
+  mockGet.mockResolvedValue({data: {data: settings}});
+const settleArtwork = () =>
+  act(async () => {
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+  });
 
 describe('Dashboard artwork delivery', () => {
   let renderer: TestRenderer.ReactTestRenderer;
+  let time: number;
   beforeEach(() => {
     mockActive = true;
-    settings.mockReset();
+    time = Date.now();
+    jest.spyOn(Date, 'now').mockImplementation(() => time);
+    mockGet.mockReset();
   });
   afterEach(() => {
     act(() => renderer?.unmount());
+    queryClient.clear();
+    jest.restoreAllMocks();
   });
   const render = async (uri?: string) => {
     await act(async () => {
@@ -32,16 +47,17 @@ describe('Dashboard artwork delivery', () => {
         </AppArtworkProvider>,
       );
     });
+    await settleArtwork();
   };
   it('uses one shared settings request and prefers a level upload over the default', async () => {
-    settings.mockResolvedValue({
+    publishSettings({
       artwork: {
         coin: 'https://rokn.test/coin.png',
         badge_senior: 'https://rokn.test/senior.png',
       },
     });
     await render('https://rokn.test/custom.png');
-    expect(settings).toHaveBeenCalledTimes(1);
+    expect(mockGet).toHaveBeenCalledTimes(1);
     const images = renderer.root.findAllByType(Image);
     expect(images.map(item => item.props.source)).toEqual([
       {uri: 'https://rokn.test/custom.png'},
@@ -61,14 +77,14 @@ describe('Dashboard artwork delivery', () => {
     );
   });
   it('keeps the approved offline images when settings cannot load', async () => {
-    settings.mockRejectedValue(new Error('offline'));
+    mockGet.mockRejectedValue(new Error('offline'));
     await render();
     expect(renderer.root.findAllByType(Image)[1].props.source).toBe(
       require('../src/assets/images/coins/rokn-coin-minted.png'),
     );
   });
   it('refreshes on foreground and recovers after a failed old URL', async () => {
-    settings.mockResolvedValue({artwork: {coin: 'https://rokn.test/old.png'}});
+    publishSettings({artwork: {coin: 'https://rokn.test/old.png'}});
     await render();
     act(() =>
       renderer.root
@@ -83,7 +99,8 @@ describe('Dashboard artwork delivery', () => {
         </AppArtworkProvider>,
       ),
     );
-    settings.mockResolvedValue({artwork: {coin: 'https://rokn.test/new.png'}});
+    time += 61_000;
+    publishSettings({artwork: {coin: 'https://rokn.test/new.png'}});
     mockActive = true;
     await act(async () =>
       renderer.update(
@@ -92,7 +109,8 @@ describe('Dashboard artwork delivery', () => {
         </AppArtworkProvider>,
       ),
     );
-    expect(settings).toHaveBeenCalledTimes(2);
+    await settleArtwork();
+    expect(mockGet).toHaveBeenCalledTimes(2);
     expect(renderer.root.findByType(Image).props.source).toEqual({
       uri: 'https://rokn.test/new.png',
     });
@@ -117,24 +135,28 @@ describe('Dashboard artwork delivery', () => {
         />
       </AppArtworkProvider>
     );
-    settings.mockResolvedValue({
+    publishSettings({
       artwork: {coin_stack: shipped},
       artwork_defaults: {coin_stack: shipped},
     });
     await act(async () => {
       renderer = TestRenderer.create(tree());
     });
+    await settleArtwork();
     expect(
       StyleSheet.flatten(renderer.root.findByType(Image).props.style).height,
     ).toBe(200);
-    mockActive = false;
-    await act(async () => renderer.update(tree()));
-    settings.mockResolvedValue({
+    time += 61_000;
+    publishSettings({
       artwork: {coin_stack: uploaded},
       artwork_defaults: {},
     });
-    mockActive = true;
-    await act(async () => renderer.update(tree()));
+    // The settings screen reads the new revision while artwork stays mounted.
+    await act(async () => {
+      await getPublicAppSettings();
+    });
+    await settleArtwork();
+    expect(mockGet).toHaveBeenCalledTimes(2);
     expect(renderer.root.findByType(Image).props.source).toEqual({
       uri: uploaded,
     });

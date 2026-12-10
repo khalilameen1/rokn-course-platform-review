@@ -1,28 +1,23 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useMemo} from 'react';
 import {useAppForegroundState} from '../hooks/useAppActiveState';
-import {getPublicAppSettings} from '../services/publicAppSettings';
-import {ArtworkContext, type AppArtworkState} from './ui/AppArtwork';
+import {
+  getPublicAppSettings,
+  usePublicAppSettingsSnapshot,
+} from '../services/publicAppSettings';
+import {ArtworkContext} from './ui/AppArtwork';
 
 /** Network lifecycle belongs to the app root, not individual images. */
 export const AppArtworkProvider = ({children}: React.PropsWithChildren) => {
   const active = useAppForegroundState();
-  const [artwork, setArtwork] = useState<AppArtworkState>({urls: {}});
+  const settings = usePublicAppSettingsSnapshot();
+  const urls = settings?.artwork;
+  const defaults = settings?.artwork_defaults;
+  const artwork = useMemo(() => ({urls: urls ?? {}, defaults}), [urls, defaults]);
+
   useEffect(() => {
-    if (!active) return;
-    let mounted = true;
-    void getPublicAppSettings()
-      .then(settings => {
-        if (mounted)
-          setArtwork({
-            urls: settings.artwork || {},
-            defaults: settings.artwork_defaults,
-          });
-      })
-      .catch(() => undefined);
-    return () => {
-      mounted = false;
-    };
+    if (active) void getPublicAppSettings().catch(() => undefined);
   }, [active]);
+
   return (
     <ArtworkContext.Provider value={artwork}>
       {children}

@@ -36,6 +36,7 @@ import {revokeCurrentDeviceSession} from '../../services/deviceSessions';
 import {
   getPublicAppSettings,
   safeDashboardUrl,
+  usePublicAppSettingsSnapshot,
 } from '../../services/publicAppSettings';
 import {accountDeletionUrl} from './settingsData';
 import type {SettingsNavigation} from './types';
@@ -66,26 +67,14 @@ export const useAccountSettingsActions = ({
   // disabled state is painted. One boundary also prevents logout racing an
   // already-confirmed deletion and clearing its reauthentication state.
   const accountExitFlightRef = useRef<'delete' | 'logout' | null>(null);
-  const [storeRatingUrl, setStoreRatingUrl] = useState(() =>
-    Platform.OS === 'ios' ? safeDashboardUrl(configuredAppStoreUrl()) : '',
-  );
+  const settings = usePublicAppSettingsSnapshot();
+  const storeRatingUrl =
+    Platform.OS === 'android'
+      ? settings?.android_app_url
+      : settings?.ios_app_url || safeDashboardUrl(configuredAppStoreUrl());
 
   useEffect(() => {
-    let active = true;
-    void getPublicAppSettings()
-      .then(settings => {
-        if (!active) return;
-        const configuredUrl =
-          Platform.OS === 'android'
-            ? safeDashboardUrl(settings.android_app_url)
-            : safeDashboardUrl(settings.ios_app_url) ||
-              safeDashboardUrl(configuredAppStoreUrl());
-        setStoreRatingUrl(configuredUrl);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
+    void getPublicAppSettings().catch(() => undefined);
   }, []);
 
   const openAccountDeletionPage = async () => {

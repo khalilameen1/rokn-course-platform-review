@@ -1,3 +1,4 @@
+import {useQuery} from '@tanstack/react-query';
 import {
   normalizeSettings,
   safeHttpsUrl,
@@ -27,6 +28,36 @@ import {payload as apiPayload} from './api/responseDecoding';
 const CACHE_TTL_MS = 60 * 1000;
 const settingsQueryKey = publicQueryKeys.appSettings(roknApiUrl);
 
+const publicSettingsQuery = {
+  queryKey: settingsQueryKey,
+  gcTime: PUBLIC_SETTINGS_MAX_AGE,
+  queryFn: restoreBeforeFailing(async () => {
+    const response = await publicRequest.get('settings', {
+      skipAuthorization: true,
+    } as RoknRequestConfig);
+    const data = apiPayload<unknown>(response);
+    const settings = normalizeSettings(Array.isArray(data) ? data[0] : data);
+    if (!settings) throw new Error('PUBLIC_SETTINGS_CONTRACT_INVALID');
+
+    return {settings, savedAt: serverNowMs()};
+  }),
+};
+
+const usablePublicSettings = (snapshot?: StoredPublicAppSettings) =>
+  snapshot && isServerTimestampFresh(snapshot.savedAt, PUBLIC_SETTINGS_MAX_AGE)
+    ? snapshot.settings
+    : undefined;
+
+export const usePublicAppSettingsSnapshot = () =>
+  useQuery(
+    {
+      ...publicSettingsQuery,
+      enabled: false,
+      select: usablePublicSettings,
+    },
+    queryClient,
+  ).data;
+
 export const getPublicAppSettings = async (): Promise<PublicAppSettings> => {
   const snapshot = () =>
     queryClient.getQueryData<StoredPublicAppSettings>(settingsQueryKey);
@@ -42,32 +73,14 @@ export const getPublicAppSettings = async (): Promise<PublicAppSettings> => {
   const restoring = getQueryPersistence(queryClient)?.restorePublic();
   try {
     const result = await queryClient.fetchQuery({
-      queryKey: settingsQueryKey,
+      ...publicSettingsQuery,
       staleTime: 0,
-      gcTime: PUBLIC_SETTINGS_MAX_AGE,
-      queryFn: restoreBeforeFailing(async () => {
-        const response = await publicRequest.get('settings', {
-          skipAuthorization: true,
-        } as RoknRequestConfig);
-        const data = apiPayload<unknown>(response);
-        const settings = normalizeSettings(
-          Array.isArray(data) ? data[0] : data,
-        );
-        if (!settings) throw new Error('PUBLIC_SETTINGS_CONTRACT_INVALID');
-
-        return {settings, savedAt: serverNowMs()};
-      }),
     });
     return result.settings;
   } catch (error) {
     await restoring;
-    const fallback = snapshot();
-    if (
-      fallback &&
-      isServerTimestampFresh(fallback.savedAt, PUBLIC_SETTINGS_MAX_AGE)
-    ) {
-      return fallback.settings;
-    }
+    const fallback = usablePublicSettings(snapshot());
+    if (fallback) return fallback;
     throw error;
   }
 };

@@ -13,9 +13,9 @@ export type PublicAppSettings = {
   artwork_defaults?: AppArtworkUrls;
   contract_version?: number;
   revision?: string;
-  android_app_url?: unknown;
-  ios_app_url?: unknown;
-  direct_android_app_url?: unknown;
+  android_app_url?: string;
+  ios_app_url?: string;
+  direct_android_app_url?: string;
   support_whatsapp_url?: unknown;
   social_media?: Partial<Record<keyof typeof socialChannels, unknown>>;
 };
