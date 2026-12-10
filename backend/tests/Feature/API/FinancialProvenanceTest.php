@@ -27,7 +27,9 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\CertificateSnapshot;
 
 final class FinancialProvenanceTest extends ApiTestCase
 {
@@ -474,15 +476,47 @@ final class FinancialProvenanceTest extends ApiTestCase
         $funding = $this->paidPackage(100);
         $upgrade = $this->planUpgradeSpend(100, $enrollment);
         $this->setPurchasedPlan($upgrade, $enrollment, 'mentor', true);
-        $certificate = $this->certificate();
+        $publicId = (string) str()->uuid();
+        $certificate = $this->certificate([
+            'public_id' => $publicId,
+            'holder_name' => 'أحمد حسن علي',
+            'course_name' => 'دورة تجريبية',
+            'certificate_text_template_key' => 'completion',
+            ...CertificateSnapshot::attributes($publicId),
+        ]);
+        $disk = Storage::fake((string) config('certificate.disk', 'public'));
+        $disk->put($certificate->image_path, 'stored certificate');
+        $artifact = "/c/{$publicId}/artifact";
+        $status = "/api/v1/certificates/{$this->courseId}";
+        $details = "/api/v1/courses/{$this->courseId}/details";
+        $this->actingAs($this->user, 'api');
+        $this->getJson($status)->assertOk()->assertJsonPath('data.public_id', $publicId);
+        $this->get($artifact)->assertOk();
+
         $lifecycle = app(OrderLifecycleService::class);
         $review = $lifecycle->registerReversal($funding, Order::FINANCIAL_CHARGEBACK, 'Upgrade reversed', 'gateway:certificate-plan');
         self::assertSame($fallbackHasCertificate ? 'active' : 'revoked', $certificate->fresh()->status);
         self::assertSame($fallbackHasCertificate, app(CourseEntitlementService::class)->enrollmentHasCertificateAccess($enrollment->fresh()));
+        $this->getJson('/api/v1/certificates')->assertOk()
+            ->assertJsonPath('data.0.public_id', $publicId)
+            ->assertJsonPath('data.0.status', $fallbackHasCertificate ? 'active' : 'revoked');
+        $this->getJson($details)->assertOk()
+            ->assertJsonPath('data.certificate_included', $fallbackHasCertificate);
+        $this->get($artifact)->assertStatus($fallbackHasCertificate ? 200 : 404);
+        if (! $fallbackHasCertificate) {
+            $this->getJson($status)->assertGone()->assertJsonPath('code', 'certificate_revoked');
+            $this->get("/c/{$publicId}")->assertOk()->assertSee('شهادة ملغاة');
+        }
+
         $lifecycle->resolveFinancialReview($review, 'waived', 'finance:certificate-plan', null, 'Resolved');
         self::assertSame('active', $certificate->fresh()->status);
         self::assertNull($certificate->fresh()->revoked_at);
         self::assertSame($certificate->image_path, $certificate->fresh()->image_path);
+        $this->getJson($status)->assertOk()
+            ->assertJsonPath('data.public_id', $publicId)
+            ->assertJsonPath('data.holder_name', 'أحمد حسن علي');
+        $this->getJson($details)->assertOk()->assertJsonPath('data.certificate_included', true);
+        $this->get($artifact)->assertOk();
     }
 
     private function setPurchasedPlan(Order $order, CourseEnrollment $enrollment, string $code, bool $certificate): void
@@ -1111,7 +1145,7 @@ final class FinancialProvenanceTest extends ApiTestCase
         ]);
     }
 
-    private function certificate(): Certificate
+    private function certificate(array $attributes = []): Certificate
     {
         return Certificate::query()->firstOrCreate(
             ['user_id' => $this->user->id, 'course_id' => $this->courseId],
@@ -1120,6 +1154,7 @@ final class FinancialProvenanceTest extends ApiTestCase
                 'image_path' => 'certificates/test.png',
                 'status' => 'active',
                 'generated_at' => now(),
+                ...$attributes,
             ]
         );
     }
