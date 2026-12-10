@@ -127,12 +127,7 @@ final class ProjectSubmissionReviewService
                     'submission' => ['هذه محاولة قديمة. راجع أحدث محاولة للطالب قبل تسجيل القرار.'],
                 ]);
             }
-            $isGracefulFallback = $locked->review_status === ProjectSubmission::STATUS_PASSED
-                && $locked->review_source === 'graceful_fallback';
-            if (
-                $locked->review_status !== ProjectSubmission::STATUS_PENDING
-                && ! $isGracefulFallback
-            ) {
+            if (! $locked->canReceiveStaffDecision()) {
                 throw ValidationException::withMessages([
                     'submission' => ['تمت مراجعة هذه المحاولة بالفعل، لذلك لم يتغير القرار المسجل.'],
                 ]);
@@ -144,7 +139,7 @@ final class ProjectSubmissionReviewService
             );
             if (! $passed && $wasAlreadyPassed) {
                 throw ValidationException::withMessages([
-                    'submission' => ['لا يمكن سحب حق الطالب في الاستكمال بعد قبوله تلقائيًا. يمكن اعتماد جودة العمل يدويًا عند القبول.'],
+                    'submission' => ['لا يمكن رفض المشروع بعد اجتيازه في محاولة سابقة.'],
                 ]);
             }
 

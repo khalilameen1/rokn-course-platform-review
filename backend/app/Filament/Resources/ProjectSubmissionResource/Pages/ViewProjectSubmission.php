@@ -11,6 +11,7 @@ use App\Models\ProjectSubmission;
 use App\Services\AdminProjectSubmissionReviewReadService;
 use App\Services\ProjectSubmissionReviewService;
 use App\Support\BusinessClock;
+use App\Support\FileSize;
 use App\Support\ProjectReviewFeedback;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
@@ -41,8 +42,7 @@ final class ViewProjectSubmission extends ViewRecord
         $record = $this->getRecord();
 
         return ProjectSubmissionResource::allows($passed ? 'pass' : 'reject') && $this->details()['isLatestAttempt']
-            && ($record->review_status === ProjectSubmission::STATUS_PENDING
-                || ($passed && $record->review_status === ProjectSubmission::STATUS_PASSED && $record->review_source === 'graceful_fallback'));
+            && $record->canReceiveStaffDecision();
     }
 
     public function files(): array
@@ -72,7 +72,7 @@ final class ViewProjectSubmission extends ViewRecord
 
     private function attachment(AiInputAttachment $file): array
     {
-        return ['name' => $file->original_file_name, 'details' => $file->mime_type.' · '.\App\Support\FileSize::display((int) $file->size_bytes),
+        return ['name' => $file->original_file_name, 'details' => $file->mime_type.' · '.FileSize::display((int) $file->size_bytes),
             'url' => route('admin.project-submissions.attachments.download', [$this->getRecord(), $file])];
     }
 

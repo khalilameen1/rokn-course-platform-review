@@ -447,15 +447,15 @@ final class ProjectSubmissionEvaluationTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_existing_accepted_submission_is_not_reopened_by_the_new_gate(): void
+    public function test_accepted_submission_is_not_evaluated_again(): void
     {
         [$submission] = $this->submit();
-        $submission->forceFill(['review_status' => 'passed', 'review_source' => 'graceful_fallback',
+        $submission->forceFill(['review_status' => 'passed', 'review_source' => 'relevance_review',
             'feedback' => 'قبول سابق', 'reviewed_at' => now(), 'auto_pass_at' => now()->subDay()])->save();
         $result = app(ProjectSubmissionEvaluationScheduler::class)->dispatchIfDue($submission);
         app()->call([new EvaluateProjectSubmission($submission->id), 'handle']);
         self::assertSame('passed', $result->review_status);
-        self::assertSame('graceful_fallback', $result->review_source);
+        self::assertSame('relevance_review', $result->review_source);
         self::assertSame('قبول سابق', $submission->fresh()->feedback);
         self::assertSame(0, AiUsageEvent::query()->count());
         Http::assertNothingSent();

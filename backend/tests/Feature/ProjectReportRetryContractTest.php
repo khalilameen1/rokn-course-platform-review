@@ -147,7 +147,7 @@ final class ProjectReportRetryContractTest extends TestCase
                 'status' => 'unavailable', 'reason' => 'provider_unavailable', 'retry_count' => 0,
             ]],
             'evaluation_snapshot' => ProjectSubmissionEvaluationSnapshot::capture($project, $section, $enrollment, $terms),
-            'effort_status' => 'valid', 'review_status' => 'passed', 'review_source' => 'graceful_fallback',
+            'effort_status' => 'valid', 'review_status' => 'passed', 'review_source' => 'relevance_review',
             'feedback' => 'قبول للاستكمال وليس تقريرًا', 'submitted_at' => now()->subMinutes(10),
             'reviewed_at' => now()->subMinutes(5)]);
 

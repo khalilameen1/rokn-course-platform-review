@@ -197,7 +197,7 @@ final class ProjectFeedbackReplyPublicationRecoveryTest extends TestCase
             'user_id' => $user->id, 'project_id' => $project->id, 'idempotency_key' => (string) Str::uuid(),
             'submission_text' => 'محاولة مرتبطة بالشعار', 'submission_metadata' => [],
             'evaluation_snapshot' => ProjectSubmissionEvaluationSnapshot::capture($project, $section, $enrollment, $terms),
-            'effort_status' => 'valid', 'review_status' => 'passed', 'review_source' => 'graceful_fallback',
+            'effort_status' => 'valid', 'review_status' => 'passed', 'review_source' => 'relevance_review',
             'submitted_at' => now()->subMinutes(10), 'reviewed_at' => now()->subMinutes(5)]);
 
         return [$submission, $enrollment, $terms];

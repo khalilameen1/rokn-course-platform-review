@@ -17,6 +17,7 @@ use App\Models\ProjectFeedbackMessage;
 use App\Models\ProjectFeedbackThread;
 use App\Models\ProjectSubmission;
 use App\Models\User;
+use App\Services\ProjectSubmissionReviewService;
 use App\Support\ProjectSubmissionEvaluationSnapshot;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -24,7 +25,9 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class FilamentProjectReviewWorkflowTest extends TestCase
@@ -108,6 +111,40 @@ final class FilamentProjectReviewWorkflowTest extends TestCase
         self::assertSame(route('admin.project-submissions.attachments.download', [$submission, $file]), $page->instance()->files()[0]['url']);
         $this->get(route('admin.project-submissions.attachments.download', [$submission, $file]))->assertOk()->assertDownload('rokn-file.txt');
         Http::assertNothingSent();
+    }
+
+    #[DataProvider('finalDecisions')]
+    public function test_a_final_decision_cannot_be_changed_from_an_open_form_or_direct_request(string $status, string $source, bool $passed): void
+    {
+        $submission = $this->submission();
+        $page = Livewire::test(ViewProjectSubmission::class, ['record' => $submission->public_id])
+            ->assertActionVisible('pass')->assertActionVisible('reject')->mountAction($passed ? 'pass' : 'reject');
+        $submission->forceFill(['review_status' => $status, 'review_source' => $source,
+            'feedback' => 'القرار المسجل', 'reviewed_at' => now()])->save();
+        $final = $submission->fresh()->getAttributes();
+
+        $page->setActionData(['feedback' => 'قرار من شاشة قديمة'])->callMountedAction();
+        self::assertSame($final, $submission->fresh()->getAttributes());
+        Livewire::test(ViewProjectSubmission::class, ['record' => $submission->public_id])
+            ->assertActionHidden('pass')->assertActionHidden('reject')->assertSee('القرار المسجل');
+
+        try {
+            app(ProjectSubmissionReviewService::class)->reviewByStaff($submission, auth('web')->user(), $passed, 'قرار مباشر');
+            self::fail('A finalized review was overwritten.');
+        } catch (ValidationException $exception) {
+            self::assertArrayHasKey('submission', $exception->errors());
+        }
+        self::assertSame($final, $submission->fresh()->getAttributes());
+    }
+
+    public static function finalDecisions(): array
+    {
+        return [
+            'accept after AI acceptance' => ['passed', 'relevance_review', true],
+            'reject after AI acceptance' => ['passed', 'relevance_review', false],
+            'accept after staff rejection' => ['needs_resubmission', 'admin_manual', true],
+            'reject after staff rejection' => ['needs_resubmission', 'admin_manual', false],
+        ];
     }
 
     private function submission(): ProjectSubmission

@@ -843,6 +843,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 من [مراجعة المحاولة](../backend/app/Filament/Resources/ProjectSubmissionResource/Pages/ViewProjectSubmission.php) الإجراءين `pass` و`reject` بيتحققوا من صلاحية المراجع وأحدث محاولة
 القبول بيسجل التقدم وطلب إعادة التسليم بيظهر للطالب مع السبب
+`ProjectSubmission::canReceiveStaffDecision` owns the reviewable state for the dashboard and review service. The service rechecks it and the latest attempt under the learner transaction before saving. Final decisions cannot be reopened by a staff action.
+
 لتأكيد النتيجة اقرأ حالة نفس التسليم من الموبايل وراجع [اختبار القرار اليدوي](../backend/tests/Feature/ProjectSubmissionReviewTest.php)
 
 لو التعديل في رابط المرفق أو مدة صلاحيته فمكانه [ProjectAttachmentDownloadService](../backend/app/Services/ProjectAttachmentDownloadService.php) وبيستخدمه تقرير المشروع والشات وطلب تجديد الرابط

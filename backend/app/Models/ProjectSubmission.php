@@ -89,6 +89,11 @@ class ProjectSubmission extends Model
         return $this->hasOne(ProjectFeedbackThread::class, 'submission_id');
     }
 
+    public function canReceiveStaffDecision(): bool
+    {
+        return $this->review_status === self::STATUS_PENDING;
+    }
+
     public function awaitsHumanReview(): bool
     {
         return $this->review_status === self::STATUS_PENDING
