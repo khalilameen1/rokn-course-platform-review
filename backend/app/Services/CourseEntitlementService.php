@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\Course;
 use App\Models\CourseEnrollment;
 use App\Models\Order;
 use Illuminate\Database\Eloquent\Builder;
@@ -56,9 +55,7 @@ final class CourseEntitlementService
             return [];
         }
 
-        $publishedIds = Course::query()->publishedForLearning()
-            ->whereKey($courseIds->all())->pluck('id')->all();
-        $enrollments = $this->activeEnrollments($userId, $publishedIds)
+        $enrollments = $this->currentEnrollments($userId, $courseIds->all())
             ->with($this->enrollmentRelations())->get()->keyBy('course_id');
         $holds = $this->holds->activeForCourses($userId, $enrollments->keys());
 
@@ -148,15 +145,7 @@ final class CourseEntitlementService
 
     public function hasLearningAccess(int $userId, int $courseId): bool
     {
-        if (! $this->courseIsReady($courseId)) {
-            return false;
-        }
-
-        // Playback only needs the learning gate, not AI budgets or plan data.
-        $enrollment = $this->activeEnrollments($userId, [$courseId])->first();
-
-        return $enrollment !== null
-            && ! $this->holds->enrollmentHasActiveHold($enrollment, ['course']);
+        return $this->unheldEnrollment($this->currentEnrollments($userId, [$courseId])) !== null;
     }
 
     public function hasChatAccess(int $userId, int $courseId): bool
@@ -166,16 +155,9 @@ final class CourseEntitlementService
 
     public function activeEnrollmentFor(int $userId, int $courseId): ?CourseEnrollment
     {
-        if (! $this->courseIsReady($courseId)) {
-            return null;
-        }
-
-        $enrollment = $this->activeEnrollments($userId, [$courseId])
-            ->with($this->enrollmentRelations())->first();
-
-        return $enrollment && ! $this->holds->enrollmentHasActiveHold($enrollment, ['course'])
-            ? $enrollment
-            : null;
+        return $this->unheldEnrollment(
+            $this->currentEnrollments($userId, [$courseId])->with($this->enrollmentRelations())
+        );
     }
 
     /** Resolve the exact entitlement whose captured budget will fund chat. */
@@ -204,12 +186,10 @@ final class CourseEntitlementService
     /** Drafting a new course revision must not cancel already-submitted work. */
     public function activeCapturedEnrollmentFor(int $userId, int $courseId, int $enrollmentId): ?CourseEnrollment
     {
-        $enrollment = $this->activeEnrollments($userId, [$courseId])
-            ->whereKey($enrollmentId)->with($this->enrollmentRelations())->first();
-
-        return $enrollment && ! $this->holds->enrollmentHasActiveHold($enrollment, ['course'])
-            ? $enrollment
-            : null;
+        return $this->unheldEnrollment(
+            $this->enrollmentsFor($userId, [$courseId])->active()
+                ->whereKey($enrollmentId)->with($this->enrollmentRelations())
+        );
     }
 
     /** Shared financial boundary for every provider-billed course feature. */
@@ -258,17 +238,25 @@ final class CourseEntitlementService
     }
 
     /** @return Builder<CourseEnrollment> */
-    private function activeEnrollments(int $userId, array $courseIds): Builder
+    private function enrollmentsFor(int $userId, array $courseIds): Builder
     {
-        return CourseEnrollment::query()
-            ->where('user_id', $userId)
-            ->whereIn('course_id', $courseIds)
-            ->active();
+        return CourseEnrollment::query()->where('user_id', $userId)->whereIn('course_id', $courseIds);
     }
 
-    private function courseIsReady(int $courseId): bool
+    /** @return Builder<CourseEnrollment> */
+    private function currentEnrollments(int $userId, array $courseIds): Builder
     {
-        return Course::query()->publishedForLearning()->whereKey($courseId)->exists();
+        return $this->enrollmentsFor($userId, $courseIds)->availableForLearning();
+    }
+
+    /** @param Builder<CourseEnrollment> $query */
+    private function unheldEnrollment(Builder $query): ?CourseEnrollment
+    {
+        $enrollment = $query->first();
+
+        return $enrollment && ! $this->holds->enrollmentHasActiveHold($enrollment, ['course'])
+            ? $enrollment
+            : null;
     }
 
     /** @return list<string> */
