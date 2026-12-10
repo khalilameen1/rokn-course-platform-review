@@ -2,6 +2,7 @@ import React from 'react';
 import {Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import Lessons from '../src/screens/CourseDetails/Lessons';
+import FullTrackUpgradeSheet from '../src/components/FullTrackUpgradeSheet';
 import OutlineProjectCard from '../src/components/OutlineProjectCard';
 import {
   courseOutlineSteps,
@@ -10,14 +11,84 @@ import {
 import {mapCoursePayload} from '../src/components/VideoPlayer/courseLearning/mapping';
 
 jest.mock('../src/components/FullTrackUpgradeSheet', () => () => null);
+jest.mock('../src/components/view/Module', () => () => null);
+
+it.each(['paid', 'course_code', 'scholarship', 'free'])(
+  'uses the published certificate offer for %s enrollment',
+  async accessType => {
+    const details = (offered: boolean) =>
+      mapCoursePayload({
+        data: {
+          id: 42,
+          title: 'كورس',
+          access_type: accessType,
+          modules: [
+            {
+              id: 7,
+              order: 1,
+              sections: [
+                {
+                  id: 3,
+                  type: 'lesson',
+                  order: 1,
+                  title: 'الدرس',
+                  content_id: 3,
+                  content: {id: 3},
+                  is_locked: false,
+                  is_preview: false,
+                  lock_reason: null,
+                },
+              ],
+            },
+          ],
+          certificate_included: false,
+          certificate_available: false,
+          certificate_upgrade_available: offered,
+        },
+      });
+    const openCertificate = jest.fn();
+    const outline = (offered: boolean) => (
+      <Lessons
+        course={details(offered)}
+        loading={false}
+        loadError=""
+        openFullTrackUpgrade={false}
+        onFullTrackUpgradeHandled={jest.fn()}
+        onOpenCertificates={openCertificate}
+        onRetry={jest.fn()}
+      />
+    );
+    let tree!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = TestRenderer.create(outline(false));
+    });
+    expect(tree.root.findAllByProps({disabled: true}).length).toBeGreaterThan(
+      0,
+    );
+    await act(async () => tree.update(outline(true)));
+    const card = tree.root.findByProps({
+      accessibilityLabel: 'عرض الاشتراكات اللي تشمل الشهادة',
+    });
+    expect(card.props.disabled).toBe(false);
+    await act(async () => card.props.onPress());
+    expect(tree.root.findByType(FullTrackUpgradeSheet).props).toMatchObject({
+      courseId: '42',
+      visible: true,
+      requiredFeature: 'certificate',
+    });
+    expect(openCertificate).not.toHaveBeenCalled();
+    await act(async () => tree.unmount());
+  },
+);
 
 it.each([
-  [false, false, 'اشتراكك لا يشمل الشهادة'],
-  [true, false, 'تفتح بعد إكمال الكورس'],
-  [true, true, 'شهادتك جاهزة'],
+  [false, false, false, 'اشتراكك لا يشمل الشهادة'],
+  [true, false, false, 'تفتح بعد إكمال الكورس'],
+  [true, true, false, 'شهادتك جاهزة'],
+  [true, true, true, 'الشهادة اتلغت'],
 ] as const)(
   'renders the paid certificate entitlement %s and readiness %s',
-  async (included, ready, expected) => {
+  async (included, ready, revoked, expected) => {
     const noop = jest.fn();
     let tree!: TestRenderer.ReactTestRenderer;
     await act(async () => {
@@ -29,6 +100,7 @@ it.each([
             accessType: 'paid',
             certificateIncluded: included,
             certificateAvailable: ready,
+            certificateRevoked: revoked,
             modules: [],
             totalReels: 0,
             attachments: [],
@@ -42,8 +114,15 @@ it.each([
         />,
       );
     });
-    const labels = tree.root.findAllByType(Text).map(text => text.props.children);
+    const labels = tree.root
+      .findAllByType(Text)
+      .map(text => text.props.children);
     expect(labels).toContain(expected);
+    if (revoked) {
+      expect(
+        tree.root.findAllByProps({accessibilityLabel: 'فتح شهادتك'}),
+      ).toHaveLength(0);
+    }
     await act(async () => tree.unmount());
   },
 );

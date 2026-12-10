@@ -2,10 +2,12 @@ import {useFocusEffect, useIsFocused} from '@react-navigation/native';
 import {useCallback, useEffect, useId, useRef, useState} from 'react';
 import {Alert} from 'react-native';
 import {queryClient} from '../../../services/query/queryClient';
-import {useInfiniteQuery} from '@tanstack/react-query';
+import {accountQueryKeys} from '../../../services/query/queryKeys';
+import {QueryObserver, useInfiniteQuery} from '@tanstack/react-query';
 import {useSelector} from 'react-redux';
 import {
   getCertificates,
+  getCertificateStatus,
   getCachedCertificates,
   cacheCertificateInventory,
   getLearningCourses,
@@ -13,7 +15,6 @@ import {
   issueCertificate,
   recoverCertificate,
   type Certificate as CertificateDto,
-  type CertificateInventory,
   type CourseProgress,
 } from '../../../services/roknApi';
 import {openExternalUrlOnce, shareOnce} from '../../../services/systemActions';
@@ -61,7 +62,8 @@ export function useCertificatesController(
   const [certificatePending, setCertificatePending] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [certificates, setCertificates] = useState<CertificateDto[]>([]);
-  const [unavailableCertificateCount, setUnavailableCertificateCount] = useState(0);
+  const [unavailableCertificateCount, setUnavailableCertificateCount] =
+    useState(0);
   const [readyCourses, setReadyCourses] = useState<CourseProgress[]>([]);
   const shelfId = useId();
   const [shelf, setShelf] = useState<{
@@ -82,7 +84,9 @@ export function useCertificatesController(
   const retryableArtifacts = useRef<Map<string, string> | null>(null);
   const eligibilityReadReady = useRef(false);
   const certificateReadSettled = useRef(false);
-  const pendingPollAttempts = useRef(0);
+  const statusPoll = useRef(new Map<string, {due: number; attempts: number}>());
+  const [statusReads, setStatusReads] = useState(0);
+  const statusFlight = useRef<object | null>(null);
   const acceptedIssueCourseIds = useRef(new Set<string>());
   const identityOwnerRef = useRef(identityKey);
   const activeIdentityRef = useRef(identityKey);
@@ -134,7 +138,8 @@ export function useCertificatesController(
     eligibilityReadReady.current = false;
     certificateReadSettled.current = false;
     issueFlight.current = null;
-    pendingPollAttempts.current = 0;
+    statusPoll.current.clear();
+    statusFlight.current = null;
     acceptedIssueCourseIds.current.clear();
     setLoading(true);
     setEligibilityLoading(true);
@@ -160,6 +165,8 @@ export function useCertificatesController(
   const loadCertificates = useCallback(async () => {
     if (!ownsPresentation(identityKey)) return;
     const generation = ++loadGeneration.current;
+    statusFlight.current = null;
+    statusPoll.current.clear();
     retryableArtifacts.current = null;
     eligibilityReadReady.current = false;
     certificateReadSettled.current = false;
@@ -179,39 +186,67 @@ export function useCertificatesController(
       if (!isCurrent()) return;
       if (isCurrent()) setServerSession(sessionAvailable);
       if (sessionAvailable) {
-        const certificatesFlight = getCertificates(boundary, courseId);
-        let certificatesResult: PromiseSettledResult<CertificateInventory> | null =
-          null;
-        let learningResult: PromiseSettledResult<CourseProgress[]> | null =
-          null;
+        // Issuance needs fresh evidence for this visit even when the last visit
+        // left behind an eligible course or a retryable certificate.
+        const readKey = [
+          boundary.scope,
+          'certificate-overview',
+          boundary.epoch,
+          courseId ?? null,
+          shelfId,
+          generation,
+        ];
+        const inventory = new QueryObserver(queryClient, {
+          queryKey: [...readKey, 'issued'],
+          queryFn: () => getCertificates(boundary, courseId),
+          gcTime: 0,
+        });
+        const eligibility = new QueryObserver(queryClient, {
+          queryKey: [...readKey, 'eligibility'],
+          queryFn: ({signal}) =>
+            getLearningCourses({
+              includeEarnedCertificates: true,
+              courseId,
+              signal,
+            }),
+          gcTime: 0,
+        });
+        const certificatesFlight = inventory.refetch();
         let remoteCertificates: CertificateDto[] = [];
         const unavailable = new Set<string>();
         const deferredIssued = new Set<string>();
         const publishReadError = () => {
           if (!isCurrent()) return;
-          if (
-            certificatesResult?.status === 'rejected' &&
-            learningResult?.status === 'rejected'
-          ) {
+          const bothFailed =
+            inventory.getCurrentResult().isError &&
+            eligibility.getCurrentResult().isError;
+          if (bothFailed)
             setLoadError('تعذّر التحقق من شهاداتك الآن\nشهاداتك محفوظة');
-          } else if (
-            certificatesResult?.status === 'rejected' ||
-            learningResult?.status === 'rejected'
-          ) {
+          else if (
+            inventory.getCurrentResult().isError ||
+            eligibility.getCurrentResult().isError
+          )
             setLoadError('نعرض المتاح الآن وسنحدّث الباقي عند عودة الاتصال');
-          }
         };
         const publishEligibility = () => {
           if (!isCurrent()) return;
-          eligibilityReadReady.current = learningResult?.status === 'fulfilled';
-          if (learningResult?.status === 'fulfilled') {
+          const learningResult = eligibility.getCurrentResult();
+          const certificatesResult = inventory.getCurrentResult();
+          eligibilityReadReady.current = learningResult.isSuccess;
+          if (learningResult.isSuccess) {
             setGrantCourses(
-              learningResult.value.filter(
+              learningResult.data.filter(
                 course =>
                   (!courseId || course.id === courseId) &&
                   !deferredIssued.has(course.id) &&
                   !unavailable.has(course.id) &&
-                  course.accessType === 'scholarship' &&
+                  course.certificateIncluded === false &&
+                  (course.certificateUpgradeAvailable ??
+                    course.accessType === 'scholarship') &&
+                  !remoteCertificates.some(
+                    item => item.courseId === course.id,
+                  ) &&
+                  !acceptedIssueCourseIds.current.has(course.id) &&
                   !course.certificateAvailable &&
                   (course.progress >= 100 ||
                     (course.totalSections > 0 &&
@@ -219,14 +254,8 @@ export function useCertificatesController(
               ),
             );
           }
-          if (
-            certificatesResult?.status !== 'fulfilled' ||
-            learningResult?.status !== 'fulfilled'
-          ) {
-            if (
-              certificatesResult?.status === 'rejected' ||
-              learningResult?.status === 'rejected'
-            ) {
+          if (!certificatesResult.isSuccess || !learningResult.isSuccess) {
+            if (certificatesResult.isError || learningResult.isError) {
               setReadyCourses([]);
             }
             return;
@@ -236,7 +265,7 @@ export function useCertificatesController(
           );
           // A progress percentage is never an eligibility or issuance verdict.
           setReadyCourses(
-            learningResult.value
+            learningResult.data
               .filter(course => !courseId || course.id === courseId)
               .filter(course => course.certificateAvailable)
               .filter(
@@ -248,24 +277,16 @@ export function useCertificatesController(
               ),
           );
         };
-        const publishLearningResult = (
-          result: PromiseSettledResult<CourseProgress[]>,
-        ) => {
-          if (!isCurrent()) return;
-          assertAccountSessionBoundary(boundary);
-          learningResult = result;
-          setEligibilityLoading(false);
-          publishEligibility();
-          publishReadError();
-        };
         learningStarted = true;
-        // Eligibility enriches this visit independently. Its late result cannot
-        // mutate a newer visit, while existing artifacts need only their read.
-        void getLearningCourses({includeEarnedCertificates: true, courseId})
-          .then(
-            value => publishLearningResult({status: 'fulfilled', value}),
-            reason => publishLearningResult({status: 'rejected', reason}),
-          )
+        void eligibility
+          .refetch()
+          .then(() => {
+            if (!isCurrent()) return;
+            assertAccountSessionBoundary(boundary);
+            setEligibilityLoading(false);
+            publishEligibility();
+            publishReadError();
+          })
           .catch(() => {
             if (!isCurrent()) return;
             eligibilityReadReady.current = false;
@@ -286,23 +307,24 @@ export function useCertificatesController(
             );
           })
           .catch(() => undefined);
-        certificatesResult = await certificatesFlight.then(
-          value => ({status: 'fulfilled' as const, value}),
-          reason => ({status: 'rejected' as const, reason}),
-        );
+        const certificatesResult = await certificatesFlight;
         assertAccountSessionBoundary(boundary);
         if (!isCurrent()) return;
-        if (certificatesResult.status === 'fulfilled') {
-          const remaining = certificatesResult.value.remainingCourseIds ?? [];
+        if (certificatesResult.isSuccess) {
+          const remaining = certificatesResult.data.remainingCourseIds ?? [];
           setShelf({owner: identityKey, generation, ids: remaining});
           remaining.forEach(id => deferredIssued.add(id));
-          remoteCertificates = certificatesResult.value.certificates.filter(
+          remoteCertificates = certificatesResult.data.certificates.filter(
             item => !courseId || item.courseId === courseId,
           );
-          retryableArtifacts.current = new Map(remoteCertificates
-            .filter(item => item.status === 'pending' && item.canRetry === true)
-            .map(item => [item.publicId, item.courseId]));
-          for (const id of certificatesResult.value.unavailableCourseIds) {
+          retryableArtifacts.current = new Map(
+            remoteCertificates
+              .filter(
+                item => item.status === 'pending' && item.canRetry === true,
+              )
+              .map(item => [item.publicId, item.courseId]),
+          );
+          for (const id of certificatesResult.data.unavailableCourseIds) {
             if (!courseId || id === courseId) {
               unavailable.add(id);
               acceptedIssueCourseIds.current.delete(id);
@@ -317,7 +339,6 @@ export function useCertificatesController(
           if (isCurrent()) {
             setCertificatePending(hasPendingCertificate);
             setUnavailableCertificateCount(unavailable.size);
-            if (!hasPendingCertificate) pendingPollAttempts.current = 0;
             setCertificates(
               remoteCertificates.filter(item => item.status !== 'revoked'),
             );
@@ -352,7 +373,104 @@ export function useCertificatesController(
         setLoading(false);
       }
     }
-  }, [courseId, identityKey, ownsPresentation]);
+  }, [courseId, identityKey, ownsPresentation, shelfId]);
+
+  const applyCertificateStatus = useCallback((item: CertificateDto) => {
+    acceptedIssueCourseIds.current.delete(item.courseId);
+    if (item.status === 'pending' && item.canRetry) {
+      (retryableArtifacts.current ??= new Map()).set(
+        item.publicId,
+        item.courseId,
+      );
+    } else {
+      retryableArtifacts.current?.delete(item.publicId);
+    }
+    setCertificates(current =>
+      current.some(certificate => certificate.courseId === item.courseId)
+        ? current.map(certificate =>
+            certificate.courseId === item.courseId ? item : certificate,
+          )
+        : [item, ...current],
+    );
+    setReadyCourses(current =>
+      current.filter(course => course.id !== item.courseId),
+    );
+    setGrantCourses(current =>
+      current.filter(course => course.id !== item.courseId),
+    );
+    if (item.status !== 'active') {
+      setSelectedId(current => (current === item.publicId ? null : current));
+    }
+  }, []);
+
+  const refreshCertificateStatuses = useCallback(
+    async (ids: string[]) => {
+      if (!ownsPresentation(identityKey) || statusFlight.current || !ids.length)
+        return;
+      const flight = {};
+      statusFlight.current = flight;
+      const generation = loadGeneration.current;
+      const isCurrent = () =>
+        statusFlight.current === flight &&
+        loadGeneration.current === generation &&
+        ownsPresentation(identityKey);
+      try {
+        const boundary = await captureAccountSessionBoundary();
+        assertAccountSessionBoundary(boundary);
+        if (!isCurrent()) return;
+        const results = await Promise.allSettled(
+          ids.map(async id => {
+            const item = await queryClient.fetchQuery({
+              queryKey: accountQueryKeys(boundary.scope).certificateStatus(id),
+              queryFn: () => getCertificateStatus(boundary, id),
+              gcTime: 0,
+            });
+            if (item !== null) return {id, item};
+            // Older status responses lack the pending credential resource.
+            const inventory = await getCertificates(boundary, id);
+            return {
+              id,
+              item:
+                inventory.certificates.find(row => row.courseId === id) ?? null,
+            };
+          }),
+        );
+        assertAccountSessionBoundary(boundary);
+        if (!isCurrent()) return;
+        const failed = results.some(result => result.status === 'rejected');
+        setLoadError(failed ? 'تعذّر تحديث حالة الشهادة دلوقتي' : '');
+        for (const result of results) {
+          if (result.status !== 'fulfilled') continue;
+          const {id, item} = result.value;
+          if (item === 'revoked' || item === 'unavailable') {
+            acceptedIssueCourseIds.current.delete(id);
+            for (const [publicId, course] of retryableArtifacts.current ?? []) {
+              if (course === id) retryableArtifacts.current?.delete(publicId);
+            }
+            setCertificates(current =>
+              current.filter(certificate => certificate.courseId !== id),
+            );
+            if (item === 'unavailable')
+              setUnavailableCertificateCount(count => count + 1);
+          } else if (item && item !== 'not_issued') {
+            applyCertificateStatus(item);
+          }
+        }
+      } catch {
+        if (isCurrent()) setLoadError('تعذّر تحديث حالة الشهادة دلوقتي');
+      } finally {
+        if (statusFlight.current === flight) {
+          const publish = isCurrent();
+          statusFlight.current = null;
+          if (publish) setStatusReads(current => current + 1);
+        }
+      }
+    },
+    [applyCertificateStatus, identityKey, ownsPresentation],
+  );
+
+  const refreshCertificateStatus = (id: string) =>
+    refreshCertificateStatuses([id]);
 
   const finishIssueFlight = useCallback(
     async (flight: CertificateMutationFlight) => {
@@ -375,54 +493,104 @@ export function useCertificatesController(
     [identityKey, loadCertificates, ownsFlight, ownsIssue, ownsPresentation],
   );
 
-  const extraPages = useInfiniteQuery({
-    queryKey: ['certificate-shelf', identityKey, courseId ?? null, shelfId, shelf?.generation],
-    enabled: false,
-    gcTime: 0,
-    retry: false,
-    initialPageParam: 0,
-    queryFn: async ({pageParam}) => {
-      const generation = loadGeneration.current;
-      if (!shelf || shelf.owner !== identityKey || !ownsPresentation(identityKey)) throw new Error('Certificate shelf expired');
-      const boundary = await captureAccountSessionBoundary();
-      assertAccountSessionBoundary(boundary);
-      if (generation !== loadGeneration.current || !ownsPresentation(identityKey)) {
-        throw new Error('Certificate shelf expired');
-      }
-      const ids = shelf.ids.slice(pageParam, pageParam + certificateShelf.course_ids_per_request);
-      const inventory = await getCertificates(boundary, undefined, ids);
-      assertAccountSessionBoundary(boundary);
-      if (generation !== loadGeneration.current || !ownsPresentation(identityKey)) {
-        throw new Error('Certificate shelf expired');
-      }
-      return {boundary, inventory, generation, offset: pageParam + ids.length};
+  const extraPages = useInfiniteQuery(
+    {
+      queryKey: [
+        'certificate-shelf',
+        identityKey,
+        courseId ?? null,
+        shelfId,
+        shelf?.generation,
+      ],
+      enabled: false,
+      gcTime: 0,
+      retry: false,
+      initialPageParam: 0,
+      queryFn: async ({pageParam}) => {
+        const generation = loadGeneration.current;
+        if (
+          !shelf ||
+          shelf.owner !== identityKey ||
+          !ownsPresentation(identityKey)
+        )
+          throw new Error('Certificate shelf expired');
+        const boundary = await captureAccountSessionBoundary();
+        assertAccountSessionBoundary(boundary);
+        if (
+          generation !== loadGeneration.current ||
+          !ownsPresentation(identityKey)
+        ) {
+          throw new Error('Certificate shelf expired');
+        }
+        const ids = shelf.ids.slice(
+          pageParam,
+          pageParam + certificateShelf.course_ids_per_request,
+        );
+        const inventory = await getCertificates(boundary, undefined, ids);
+        assertAccountSessionBoundary(boundary);
+        if (
+          generation !== loadGeneration.current ||
+          !ownsPresentation(identityKey)
+        ) {
+          throw new Error('Certificate shelf expired');
+        }
+        return {
+          boundary,
+          inventory,
+          generation,
+          offset: pageParam + ids.length,
+        };
+      },
+      getNextPageParam: last =>
+        shelf && last.offset < shelf.ids.length ? last.offset : undefined,
     },
-    getNextPageParam: last => shelf && last.offset < shelf.ids.length ? last.offset : undefined,
-  }, queryClient);
+    queryClient,
+  );
 
   const pages = extraPages.data?.pages;
   const lastPage = pages?.[pages.length - 1];
   const appliedPage = useRef<typeof lastPage>(undefined);
   useEffect(() => {
-    if (!lastPage || lastPage === appliedPage.current || shelf?.owner !== identityKey ||
-        lastPage.generation !== loadGeneration.current || !ownsPresentation(identityKey)) return;
+    if (
+      !lastPage ||
+      lastPage === appliedPage.current ||
+      shelf?.owner !== identityKey ||
+      lastPage.generation !== loadGeneration.current ||
+      !ownsPresentation(identityKey)
+    )
+      return;
     appliedPage.current = lastPage;
     const page = lastPage.inventory;
     const visible = page.certificates.filter(item => item.status !== 'revoked');
-    const merged = [...new Map([...certificates, ...visible].map(item => [item.publicId, item])).values()];
+    const merged = [
+      ...new Map(
+        [...certificates, ...visible].map(item => [item.publicId, item]),
+      ).values(),
+    ];
     setCertificates(merged);
-    void cacheCertificateInventory(lastPage.boundary, merged).catch(() => undefined);
+    void cacheCertificateInventory(lastPage.boundary, merged).catch(
+      () => undefined,
+    );
     for (const item of visible) {
-      if (item.status === 'pending' && item.canRetry) retryableArtifacts.current?.set(item.publicId, item.courseId);
+      if (item.status === 'pending' && item.canRetry)
+        retryableArtifacts.current?.set(item.publicId, item.courseId);
     }
     if (visible.some(isCertificatePreparing)) setCertificatePending(true);
-    setUnavailableCertificateCount(count => count + page.unavailableCourseIds.length);
+    setUnavailableCertificateCount(
+      count => count + page.unavailableCourseIds.length,
+    );
   }, [certificates, identityKey, lastPage, ownsPresentation, shelf]);
 
-  const hasMoreCertificates = !!shelf && shelf.owner === identityKey &&
+  const hasMoreCertificates =
+    !!shelf &&
+    shelf.owner === identityKey &&
     (lastPage?.offset ?? 0) < shelf.ids.length;
   const loadMoreCertificates = () => {
-    if (hasMoreCertificates && certificateReadSettled.current && ownsPresentation(identityKey)) {
+    if (
+      hasMoreCertificates &&
+      certificateReadSettled.current &&
+      ownsPresentation(identityKey)
+    ) {
       return extraPages.fetchNextPage({cancelRefetch: false});
     }
   };
@@ -434,6 +602,7 @@ export function useCertificatesController(
       loadCertificates();
       return () => {
         loadGeneration.current += 1;
+        statusFlight.current = null;
         presentationGeneration.current += 1;
         retryableArtifacts.current = null;
         eligibilityReadReady.current = false;
@@ -442,38 +611,89 @@ export function useCertificatesController(
     }, [appIsActive, loadCertificates]),
   );
 
-
   useEffect(() => {
-    if (!screenFocused || !appIsActive || loading) {
+    if (!screenFocused || !appIsActive || loading || issuing) {
       return undefined;
     }
-    const pollPreparing = certificatePending && pendingPollAttempts.current < 5;
-    const nextScheduledRead = certificates.reduce((next, certificate) => {
-      const waitMs = remainingServerMilliseconds(certificate.retryScheduledAt);
-      if (waitMs === null) return next;
-      return Math.min(next, waitMs > 0 ? Math.max(3000, waitMs) : 30_000);
-    }, Infinity);
-    const delayMs = Math.min(
-      nextScheduledRead,
-      pollPreparing
-        ? Math.min(20000, 3000 * Math.pow(1.7, pendingPollAttempts.current))
-        : Infinity,
-    );
-    if (!Number.isFinite(delayMs)) return undefined;
-    const timer = setTimeout(() => {
-      if (pollPreparing) pendingPollAttempts.current += 1;
-      // Polling is a read journey. Re-enqueueing certificate generation is a
-      // write and remains behind the learner's explicit retry action below.
-      void loadCertificates();
-    }, delayMs);
-    return () => clearTimeout(timer);
+    const pending = new Map<string, CertificateDto | undefined>();
+    for (const certificate of certificates) {
+      if (certificate.status !== 'pending') continue;
+      if (certificate.retryScheduledAt || !certificate.canRetry)
+        pending.set(certificate.courseId, certificate);
+    }
+    for (const id of acceptedIssueCourseIds.current) {
+      if (!pending.has(id)) pending.set(id, undefined);
+    }
+    const schedule = statusPoll.current;
+    for (const id of schedule.keys()) {
+      if (!pending.has(id)) schedule.delete(id);
+    }
+    const now = Date.now();
+    let nextDue = Infinity;
+    for (const [id, certificate] of pending) {
+      const read = schedule.get(id) ?? {due: 0, attempts: 0};
+      const waitMs = remainingServerMilliseconds(certificate?.retryScheduledAt);
+      if (waitMs === null && read.attempts >= 5) continue;
+      if (!read.due) {
+        const backoff = Math.min(20_000, 3000 * Math.pow(1.7, read.attempts));
+        const wait =
+          waitMs === null
+            ? backoff
+            : waitMs > 0
+            ? Math.max(3000, waitMs)
+            : 30_000;
+        read.due =
+          now + Math.max(wait, (certificate?.pollAfterSeconds ?? 0) * 1000);
+        schedule.set(id, read);
+      }
+      nextDue = Math.min(nextDue, read.due);
+    }
+    if (!Number.isFinite(nextDue)) return undefined;
+    const observer = new QueryObserver(queryClient, {
+      queryKey: ['certificate-poll', identityKey, shelfId, courseId ?? null],
+      initialData: true,
+      gcTime: 0,
+      staleTime: Infinity,
+      refetchOnMount: false,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+      refetchInterval: Math.min(Math.max(1, nextDue - now), 2_147_483_647),
+      queryFn: async () => {
+        if (statusFlight.current || issueFlight.current) return true;
+        const due = [...pending.keys()].filter(id => {
+          const read = schedule.get(id);
+          if (
+            !read?.due ||
+            read.due > Date.now() ||
+            (!pending.get(id)?.retryScheduledAt && read.attempts >= 5)
+          )
+            return false;
+          read.due = 0;
+          read.attempts += 1;
+          return true;
+        });
+        if (due.length) await refreshCertificateStatuses(due);
+        else setStatusReads(current => current + 1);
+        return true;
+      },
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+    return () => {
+      unsubscribe();
+      observer.destroy();
+    };
   }, [
     appIsActive,
     certificatePending,
     certificates,
-    loadCertificates,
+    issuing,
+    refreshCertificateStatuses,
     loading,
     screenFocused,
+    statusReads,
+    identityKey,
+    shelfId,
+    courseId,
   ]);
 
   const selectedCertificate =
@@ -486,10 +706,13 @@ export function useCertificatesController(
   const activeCourseTitle = selectedCertificate?.courseName || '';
   const activeCredential = selectedCertificate?.publicId || '';
   const activeCertificateLink = selectedCertificate?.verificationUrl || '';
-  const activeCertificateQrDestination =
-    selectedCertificate?.qrDestination || null;
   const openCertificate = async () => {
-    if (!selectedCertificate || !activeCertificateLink) return;
+    if (
+      !selectedCertificate ||
+      !activeCertificateLink ||
+      !ownsPresentation(identityKey)
+    )
+      return;
     const owner = identityKey;
     try {
       await openExternalUrlOnce(activeCertificateLink);
@@ -581,6 +804,7 @@ export function useCertificatesController(
       dispatched: false,
     };
     issueFlight.current = flight;
+    statusFlight.current = null;
     setIssuing(true);
     try {
       const boundary = await captureAccountSessionBoundary();
@@ -613,8 +837,12 @@ export function useCertificatesController(
           ),
         ]);
         setSelectedId(issued.publicId);
+      } else if (issued) {
+        statusPoll.current.delete(issueCourse.id);
+        applyCertificateStatus(issued);
+        setCertificatePending(true);
       } else {
-        pendingPollAttempts.current = 0;
+        statusPoll.current.delete(issueCourse.id);
         setCertificatePending(true);
         // Keep ownership until the read endpoint has observed the accepted
         // issue. Otherwise a fast second tap can POST the same issue again.
@@ -642,7 +870,8 @@ export function useCertificatesController(
   };
 
   const canRetryCertificate = (certificate: CertificateDto) =>
-    retryableArtifacts.current?.get(certificate.publicId) === certificate.courseId;
+    retryableArtifacts.current?.get(certificate.publicId) ===
+    certificate.courseId;
 
   const retryPendingCertificate = async (certificate: CertificateDto) => {
     if (
@@ -657,6 +886,7 @@ export function useCertificatesController(
       dispatched: false,
     };
     issueFlight.current = flight;
+    statusFlight.current = null;
     setIssuing(true);
     try {
       const boundary = await captureAccountSessionBoundary();
@@ -666,11 +896,18 @@ export function useCertificatesController(
       // a name addresses the same canonical row and only asks the backend to
       // recover its missing artifact; it cannot create a second credential.
       flight.dispatched = true;
-      await recoverCertificate(certificate.courseId, boundary);
+      const recovered = await recoverCertificate(
+        certificate.courseId,
+        boundary,
+      );
       assertAccountSessionBoundary(boundary);
       if (!ownsIssue(flight, identityKey)) return;
-      pendingPollAttempts.current = 0;
-      await loadCertificates();
+      statusPoll.current.delete(certificate.courseId);
+      if (recovered) {
+        applyCertificateStatus(recovered);
+      } else {
+        await refreshCertificateStatus(certificate.courseId);
+      }
     } catch (error: unknown) {
       if (!ownsIssue(flight, identityKey)) return;
       if (
@@ -692,7 +929,6 @@ export function useCertificatesController(
     moreError: hasMoreCertificates && extraPages.isError,
     hasMoreCertificates,
     loadMoreCertificates,
-    activeCertificateQrDestination,
     activeCourseTitle,
     activeCredential,
     issueReady:
@@ -709,7 +945,9 @@ export function useCertificatesController(
       !issuing &&
       !issueFlight.current &&
       ownsPresentation(identityKey),
-    certificatePending,
+    certificatePending:
+      certificates.some(isCertificatePreparing) ||
+      (certificatePending && acceptedIssueCourseIds.current.size > 0),
     eligibilityLoading,
     certificates,
     closeIssueCertificate,
@@ -721,6 +959,7 @@ export function useCertificatesController(
     issueName,
     issuing,
     loadCertificates,
+    refreshCertificateStatus,
     loadError,
     loading,
     openCertificate,

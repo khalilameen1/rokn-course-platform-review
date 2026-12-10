@@ -20,12 +20,7 @@ import {
 } from './coursePayload';
 import {retryPendingSectionCompletions} from './playback';
 import {mapCourseProject} from './projectMapping';
-import {
-  asArray,
-  firstBoolean,
-  valueAsBoolean,
-  valueAsString,
-} from './shared';
+import {asArray, firstBoolean, valueAsBoolean, valueAsString} from './shared';
 
 export const mapCoursePayload = (
   rawPayload: unknown,
@@ -220,12 +215,17 @@ export const mapCoursePayload = (
     chatEntitlementRevision:
       valueAsString(rawCourse.chat_entitlement_revision).trim() || undefined,
     chatAttachmentsEnabled: firstBoolean(rawCourse.chat_attachments_enabled),
-    chatAttachmentMaxBytes: Number(rawCourse.chat_attachment_max_bytes) || undefined,
+    chatAttachmentMaxBytes:
+      Number(rawCourse.chat_attachment_max_bytes) || undefined,
     chatAttachmentMaxFiles: Math.min(
       coachMessageLimits.attachments_per_message,
       Math.max(0, Number(rawCourse.chat_attachment_max_files ?? 0) || 0),
     ),
     certificateAvailable,
+    certificateRevoked: firstBoolean(rawCourse.certificate_revoked),
+    certificateUpgradeAvailable: firstBoolean(
+      rawCourse.certificate_upgrade_available,
+    ),
     certificateIncluded:
       certificateIncluded === undefined
         ? certificateAvailable
@@ -234,14 +234,8 @@ export const mapCoursePayload = (
       ? {
           enabled: valueAsBoolean(attachmentPrompt.enabled),
           atSeconds: Math.max(0, Number(attachmentPrompt.at_seconds) || 0),
-          title: valueAsString(
-            attachmentPrompt.title,
-            promptCopy.title,
-          ),
-          body: valueAsString(
-            attachmentPrompt.body,
-            promptCopy.body,
-          ),
+          title: valueAsString(attachmentPrompt.title, promptCopy.title),
+          body: valueAsString(attachmentPrompt.body, promptCopy.body),
           buttonText: valueAsString(
             attachmentPrompt.button_text,
             promptCopy.button_text,

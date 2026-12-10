@@ -1,8 +1,8 @@
+import {ActionSheet} from './ui/ActionSheet';
 import Svg, {Path} from 'react-native-svg';
 import React, {useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -202,17 +202,9 @@ export default function FullTrackUpgradeSheet({
   return embedded ? (
     loading
   ) : (
-    <Modal visible={visible} transparent onRequestClose={onClose}>
-      <View style={styles.root}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="إغلاق"
-          onPress={onClose}
-          style={styles.backdrop}
-        />
-        {loading}
-      </View>
-    </Modal>
+    <ActionSheet visible={visible} onClose={onClose}>
+      {loading}
+    </ActionSheet>
   );
 }
 const styles = StyleSheet.create({

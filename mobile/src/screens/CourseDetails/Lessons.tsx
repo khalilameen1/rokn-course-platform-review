@@ -89,8 +89,14 @@ export default function CourseOutline({
       moduleProjects(module).every(project => project.status === 'passed'),
   );
   const certificateIncluded = includesCourseCertificate(course);
+  const certificateUpgrade =
+    !course.certificateRevoked &&
+    !certificateIncluded &&
+    (course.certificateUpgradeAvailable ?? grantAccess);
   const certificateReady =
-    certificateIncluded && course.certificateAvailable === true;
+    !course.certificateRevoked &&
+    certificateIncluded &&
+    course.certificateAvailable === true;
   const firstPendingModuleIndex = course.modules.findIndex(
     module =>
       !module.isLocked &&
@@ -120,18 +126,18 @@ export default function CourseOutline({
 
       <Pressable
         accessibilityRole={
-          grantAccess || certificateReady ? 'button' : undefined
+          certificateUpgrade || certificateReady ? 'button' : undefined
         }
         accessibilityLabel={
-          grantAccess
-            ? 'عرض خيارات الاستفسارات والشهادة'
+          certificateUpgrade
+            ? 'عرض الاشتراكات اللي تشمل الشهادة'
             : certificateReady
             ? 'فتح شهادتك'
             : undefined
         }
-        disabled={!grantAccess && !certificateReady}
+        disabled={!certificateUpgrade && !certificateReady}
         onPress={() => {
-          if (grantAccess) {
+          if (certificateUpgrade) {
             setUpgradeIntent('certificate');
             return;
           }
@@ -140,7 +146,7 @@ export default function CourseOutline({
         style={[
           styles.certificateCard,
           certificateReady && styles.certificateCardReady,
-          grantAccess && styles.certificateCardGrant,
+          certificateUpgrade && styles.certificateCardUpgrade,
         ]}>
         <View style={styles.certificateIcon}>
           <SettingsTermsIcon width={22} height={22} />
@@ -154,10 +160,12 @@ export default function CourseOutline({
               : 'شهادة إتمام الكورس'}
           </Text>
           <Text style={styles.certificateDescription}>
-            {grantAccess
-              ? 'شهادة الاجتياز وشات المدرب متاحين مع الترقية'
+            {certificateUpgrade
+              ? 'اعرض الاشتراكات اللي تشمل الشهادة'
               : certificateReady
               ? 'افتح الشهادة'
+              : course.certificateRevoked
+              ? 'الشهادة اتلغت'
               : !certificateIncluded
               ? 'اشتراكك لا يشمل الشهادة'
               : hasProjects
@@ -165,7 +173,7 @@ export default function CourseOutline({
               : 'تفتح بعد إكمال الكورس'}
           </Text>
         </View>
-        {(grantAccess || certificateReady) && (
+        {(certificateUpgrade || certificateReady) && (
           <MoreSectionArrowLeft width={16} height={16} />
         )}
       </Pressable>
@@ -299,7 +307,7 @@ const styles = StyleSheet.create({
   certificateCardReady: {
     opacity: 1,
   },
-  certificateCardGrant: {
+  certificateCardUpgrade: {
     opacity: 1,
   },
   certificateIcon: {
