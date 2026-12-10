@@ -77,9 +77,9 @@ final readonly class PlatformCommercialReportService
     public function overview(array $filters = []): array
     {
         $period = ReportPeriod::fromKey((string) ($filters['period'] ?? 'all'));
-        $current = $this->build($filters, $period);
         $previous = $period->previous();
-        $prior = $previous ? $this->build($filters, $previous) : null;
+        $prior = $previous ? $this->build($filters, $previous, comparisonsOnly: true) : null;
+        $current = $this->build($filters, $period);
         $current['comparisons'] = collect(['gross_egp', 'net_egp', 'ai_cost_usd', 'service_cost_egp', 'margin_egp'])
             ->mapWithKeys(function (string $key) use ($current, $prior): array {
                 $value = $current[$key];
@@ -92,7 +92,11 @@ final readonly class PlatformCommercialReportService
                         $previousValue = null;
                     }
                 }
-                if (in_array($key, ['gross_egp', 'net_egp', 'margin_egp'], true)) {
+                if ($key === 'gross_egp') {
+                    $value = $current['cash_gross_complete'] ? $value : null;
+                    $previousValue = ($prior['cash_gross_complete'] ?? false) ? $previousValue : null;
+                }
+                if (in_array($key, ['net_egp', 'margin_egp'], true)) {
                     if (! $current['coin_allocation_complete']) {
                         $value = null;
                     }
@@ -201,7 +205,7 @@ final readonly class PlatformCommercialReportService
             ->when($filters['course_id'] ?? null, fn ($query, $id) => $query->whereKey((int) $id));
     }
 
-    private function build(array $filters, ReportPeriod $period): array
+    private function build(array $filters, ReportPeriod $period, bool $comparisonsOnly = false): array
     {
         $courseQuery = $this->reportCourses($filters)
             ->where(function ($query): void {
@@ -242,9 +246,6 @@ final readonly class PlatformCommercialReportService
 
         $filterOptions = ['plans' => collect(array_values($planOptions)), 'sources' => collect(array_values($sourceOptions))];
         $rowsByCourse = $rows->groupBy('course_id');
-        $notificationUsage = $this->notificationUsage(
-            $rows->pluck('user_id')->map(fn ($id): int => (int) $id), $period
-        );
         $summary = $this->summaries->forRows($rows);
         $cohort = collect(['plan', 'source', 'q'])->contains(fn (string $key): bool => trim((string) ($filters[$key] ?? '')) !== '');
         $courseId = ! empty($filters['course_id']) ? (int) $filters['course_id'] : null;
@@ -267,6 +268,51 @@ final readonly class PlatformCommercialReportService
         }
         $summary['margin_egp'] = $summary['net_egp'] !== null && $summary['service_cost_egp'] !== null
             ? Money::ofEgp($summary['net_egp'])->sub($summary['service_cost_egp'])->toFloat(4) : null;
+        // Historical tier metrics already use accepted order contracts in the
+        // course report. Never redistribute them using today's enrollment tier.
+        $planBreakdown = $courseReports->flatMap(fn (array $report) => $report['plan_breakdown']->values())
+            ->groupBy('plan_code')->map(function (Collection $plans, string $code) use ($cohort, $rows, $comparisonsOnly): array {
+                $metrics = collect(['cash_gross_egp', 'cash_net_egp', 'ai_requests', 'ai_tokens', 'ai_cost_usd'])
+                    ->mapWithKeys(fn (string $key): array => [$key => $cohort || $plans->contains(
+                        fn (array $plan): bool => ($plan['period_metrics'][$key] ?? null) === null
+                    ) ? null : $plans->sum(fn (array $plan) => $plan['period_metrics'][$key])])->all();
+
+                if ($comparisonsOnly) {
+                    return ['period_metrics' => $metrics];
+                }
+
+                return array_replace($this->summaries->forRows($rows->where('plan_code', $code)), [
+                    'plan_code' => $code, 'plan_name' => $plans->first()['plan_name'], 'period_metrics' => $metrics,
+                    'service_cost_egp' => null, 'service_cost_complete' => false,
+                    'average_cost_per_student_egp' => null, 'margin_egp' => null,
+                ]);
+            });
+
+        $breakdowns = [
+            'course_breakdown' => $courseModels->filter(fn (Course $course): bool => ! $cohort || $rowsByCourse->has((int) $course->id))->map(function (
+                Course $course
+            ) use ($courseReports, $cohort, $rowsByCourse, $comparisonsOnly): array {
+                $courseRows = $rowsByCourse->get((int) $course->id, collect());
+                $result = $this->summaries->forRows($courseRows);
+                $courseReport = $courseReports->get((int) $course->id);
+                if (! $cohort && ! $comparisonsOnly) {
+                    $result['service_cost_egp'] = $courseReport['service_cost_actual_egp'];
+                    $result['cost_to_net_revenue_percentage'] = $result['net_egp'] > 0 && $result['service_cost_egp'] !== null
+                        ? round($result['service_cost_egp'] / $result['net_egp'] * 100, 2) : null;
+                }
+
+                return $result + [
+                    'course_id' => (int) $course->id,
+                    'course_name' => (string) $course->title,
+                    'course_archived' => $course->trashed(),
+                ];
+            })->values(),
+            'plan_breakdown' => $planBreakdown,
+        ];
+        if ($comparisonsOnly) {
+            return $summary + $breakdowns;
+        }
+
         $summary['cost_to_net_revenue_percentage'] = $summary['net_egp'] > 0 && $summary['service_cost_egp'] !== null
             ? round($summary['service_cost_egp'] / $summary['net_egp'] * 100, 2) : null;
         $summary['contribution_margin_percentage'] = $summary['net_egp'] > 0 && $summary['margin_egp'] !== null
@@ -287,6 +333,9 @@ final readonly class PlatformCommercialReportService
             && $summary['ai_failed_requests'] === 0 && (int) $summary['ai_tokens'] > 0
             ? round(((float) $summary['ai_cost_usd'] / (int) $summary['ai_tokens']) * 1000, 6)
             : null;
+        $notificationUsage = $this->notificationUsage(
+            $rows->pluck('user_id')->map(fn ($id): int => (int) $id), $period
+        );
         $notificationTotals = [
             'in_app_notifications' => (int) $notificationUsage->sum('in_app_notifications'),
             'read_notifications' => (int) $notificationUsage->sum('read_notifications'),
@@ -323,23 +372,8 @@ final readonly class PlatformCommercialReportService
 
             return $service;
         });
-        // Historical tier metrics already use accepted order contracts in the
-        // course report. Never redistribute them using today's enrollment tier.
-        $planBreakdown = $courseReports->flatMap(fn (array $report) => $report['plan_breakdown']->values())
-            ->groupBy('plan_code')->map(function (Collection $plans, string $code) use ($cohort, $rows): array {
-                $metrics = collect(['cash_gross_egp', 'cash_net_egp', 'ai_requests', 'ai_tokens', 'ai_cost_usd'])
-                    ->mapWithKeys(fn (string $key): array => [$key => $cohort || $plans->contains(
-                        fn (array $plan): bool => ($plan['period_metrics'][$key] ?? null) === null
-                    ) ? null : $plans->sum(fn (array $plan) => $plan['period_metrics'][$key])])->all();
 
-                return array_replace($this->summaries->forRows($rows->where('plan_code', $code)), [
-                    'plan_code' => $code, 'plan_name' => $plans->first()['plan_name'], 'period_metrics' => $metrics,
-                    'service_cost_egp' => null, 'service_cost_complete' => false,
-                    'average_cost_per_student_egp' => null, 'margin_egp' => null,
-                ]);
-            });
-
-        return $summary + [
+        return $summary + $breakdowns + [
             'period' => $period,
             'provider_invoice_report' => $invoiceReport,
             'cohort_filter' => $cohort,
@@ -348,25 +382,6 @@ final readonly class PlatformCommercialReportService
             'unique_students' => $uniqueStudents,
             'enrollments' => $rows->count(),
             'active_enrollments' => $rows->where('is_active', true)->count(),
-            'course_breakdown' => $courseModels->filter(fn (Course $course): bool => ! $cohort || $rowsByCourse->has((int) $course->id))->map(function (
-                Course $course
-            ) use ($courseReports, $cohort, $rowsByCourse): array {
-                $courseRows = $rowsByCourse->get((int) $course->id, collect());
-                $result = $this->summaries->forRows($courseRows);
-                $courseReport = $courseReports->get((int) $course->id);
-                if (! $cohort) {
-                    $result['service_cost_egp'] = $courseReport['service_cost_actual_egp'];
-                    $result['cost_to_net_revenue_percentage'] = $result['net_egp'] > 0 && $result['service_cost_egp'] !== null
-                        ? round($result['service_cost_egp'] / $result['net_egp'] * 100, 2) : null;
-                }
-
-                return $result + [
-                    'course_id' => (int) $course->id,
-                    'course_name' => (string) $course->title,
-                    'course_archived' => $course->trashed(),
-                ];
-            })->values(),
-            'plan_breakdown' => $planBreakdown,
             'source_breakdown' => $rows->groupBy('source_label')->map(
                 fn (Collection $sourceRows): array => $this->summaries->forRows($sourceRows)
             ),
