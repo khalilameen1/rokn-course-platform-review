@@ -33,11 +33,6 @@ final class CourseCodeEligibilityService
         return ['already_enrolled' => false, 'rejection' => $rejection];
     }
 
-    public function rejectionFor(CourseCode $code, User $user, ?Course $course = null): ?CourseCodeRejection
-    {
-        return $this->assess($code, $user, null, $course)['rejection'];
-    }
-
     private function claimRejection(CourseCode $code, User $user): ?CourseCodeRejection
     {
         if ($this->hasReachedGrantLimit($code, $user)) {
@@ -66,8 +61,7 @@ final class CourseCodeEligibilityService
     {
         return $course !== null
             && (int) $course->id === (int) $code->course_id
-            && (bool) $course->is_catalog_visible
-            && $course->isPublishedForLearning();
+            && $course->isAvailableForNewPurchase();
     }
 
     public function hasReachedGrantLimit(CourseCode $code, User $user): bool

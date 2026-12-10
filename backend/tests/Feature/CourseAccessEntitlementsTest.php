@@ -284,6 +284,6 @@ final class CourseAccessEntitlementsTest extends LearningPlatformTestCase
 
         $eligibility = app(CourseCodeEligibilityService::class);
         self::assertTrue($eligibility->hasReachedGrantLimit($second, $user));
-        self::assertNotNull($eligibility->rejectionFor($second, $user));
+        self::assertNotNull($eligibility->assess($second, $user, null)['rejection']);
     }
 }

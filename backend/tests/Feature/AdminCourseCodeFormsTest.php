@@ -65,7 +65,7 @@ final class AdminCourseCodeFormsTest extends TestCase
         foreach (['cu.edu.eg', 'asu.edu.eg', 'elsewhere.test'] as $domain) {
             $user = User::query()->forceCreate(['role' => 'client', 'email' => 'student@'.$domain, 'email_verified_at' => now()]);
             $expected = $domain === 'elsewhere.test' ? CourseCodeRejection::EMAIL_NOT_ELIGIBLE : null;
-            self::assertSame($expected, $rules->rejectionFor($code, $user, $course));
+            self::assertSame($expected, $rules->assess($code, $user, null, $course)['rejection']);
         }
     }
 

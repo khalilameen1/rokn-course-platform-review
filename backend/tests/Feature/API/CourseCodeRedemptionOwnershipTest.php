@@ -30,9 +30,12 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\RecordsRowLocks;
 
 final class CourseCodeRedemptionOwnershipTest extends ApiTestCase
 {
+    use RecordsRowLocks;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -140,6 +143,30 @@ final class CourseCodeRedemptionOwnershipTest extends ApiTestCase
         self::assertSame(1, CourseGrantClaim::query()->count());
         self::assertSame(1, DB::table('course_code_usages')->count());
         Bus::assertDispatchedTimes(SendUserPushNotification::class, 1);
+    }
+
+    public function test_redemption_rejects_a_learner_deactivated_after_opening_the_grant(): void
+    {
+        $this->postJson('/api/v1/course-codes/check', ['code' => 'TESTCODE'])
+            ->assertOk()->assertJsonPath('data.can_use', true);
+        $deactivated = false;
+        DB::connection()->beforeExecuting(function (string $sql) use (&$deactivated): void {
+            if (! $deactivated && str_contains($sql, '"users"') && str_ends_with(rtrim($sql), '/* lock:update */')) {
+                $deactivated = DB::table('users')->where('id', $this->user->id)->update(['active' => false]) === 1;
+            }
+        });
+
+        $this->recordLocks(function (): void {
+            $this->redeem()->assertUnauthorized()->assertJsonPath('code', 'unauthenticated');
+        });
+
+        self::assertTrue($deactivated);
+        self::assertSame(0, (int) $this->code()->used_count);
+        $this->assertDatabaseCount('course_code_usages', 0);
+        $this->assertDatabaseCount('course_grant_claims', 0);
+        $this->assertDatabaseCount('course_enrollments', 0);
+        $this->assertDatabaseCount('orders', 0);
+        Bus::assertNothingDispatched();
     }
 
     public function test_existing_effective_paid_access_is_not_downgraded_or_consumed_as_a_grant(): void

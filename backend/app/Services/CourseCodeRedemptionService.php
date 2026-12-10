@@ -14,6 +14,7 @@ use App\Support\CourseCodeRejection;
 use App\Support\PrivacyFingerprint;
 use App\Support\StudentNotificationIntent;
 use App\Support\UnicodeText;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
@@ -40,6 +41,9 @@ final class CourseCodeRedemptionService
                 // Preserve the existing aggregate order: learner, code, course.
                 // All preview decisions are repeated against these current rows.
                 $learner = User::query()->lockForUpdate()->findOrFail($user->id);
+                if (! $learner->active) {
+                    throw new AuthenticationException(guards: ['api']);
+                }
                 $code = CourseCode::query()->where('code', $identifier)->lockForUpdate()->first();
                 if (! $code) {
                     throw new CourseCodeUnavailable(CourseCodeRejection::NOT_FOUND);
