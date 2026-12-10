@@ -246,9 +246,6 @@ describe('course journey contract', () => {
   it('keeps a single owner for purchase entry, access and notices', () => {
     const details = source('src/screens/CourseDetails/index.tsx');
     const selectors = source('src/screens/CourseDetails/details/selectors.ts');
-    const purchaseOrchestration = source(
-      'src/screens/CourseDetails/details/useCoursePurchase.ts',
-    );
     const loader = source(
       'src/screens/CourseDetails/details/useCourseDetailsData.ts',
     );

@@ -89,6 +89,7 @@ jest.mock('../src/services/accountStorage', () => ({
   sessionIdentityKey: () => 'user-1',
 }));
 jest.mock('../src/navigation/rootNavigation', () => ({
+  registerVisibleReel: jest.fn(() => () => {}),
   goBackOrHome: jest.fn(),
   openGuestLogin: jest.fn(),
 }));
