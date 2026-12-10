@@ -89,7 +89,7 @@ final readonly class KashierOrderSettlementService
                         continue;
                     }
                     $eventStatus = strtoupper(trim((string) ($event['payment_status'] ?? '')));
-                    if ($eventStatus === 'REFUND') {
+                    if (in_array($eventStatus, ['REFUND', 'REFUNDED'], true)) {
                         $eventStatus = $this->evidence->refundStatusForOrder($order, $event, $params);
                     }
                     $eventType = $this->evidence->reversalType($eventStatus);

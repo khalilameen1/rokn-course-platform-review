@@ -1008,13 +1008,17 @@ class KashierPaymentTest extends TestCase
     #[TestWith([true, null, 'EGP', false])]
     #[TestWith([true, 150, 'EGP', true, true])]
     #[TestWith([true, 150, 'EGP', false, false, 'PARTIALLY_REFUNDED'])]
+    #[TestWith([true, 25, 'EGP', false, false, 'REFUNDED', 'full_refund'])]
+    #[TestWith([true, 150, 'USD', false, false, 'REFUNDED', 'full_refund'])]
+    #[TestWith([true, 150, 'EGP', true, false, 'REFUNDED', 'full_refund'])]
     public function test_refund_operation_is_reconciled_as_a_reversal_instead_of_a_capture(
         bool $withMovement,
         ?int $amount = 150,
         string $currency = 'EGP',
         bool $full = true,
         bool $reviewedEarlier = false,
-        string $orderStatus = 'REFUNDED'
+        string $orderStatus = 'REFUNDED',
+        string $refundOperation = 'refund'
     ): void {
         $order = $this->createPendingOrder('PKG-REFUND-WEBHOOK');
         $this->mockNotifications();
@@ -1028,7 +1032,7 @@ class KashierPaymentTest extends TestCase
         $refund = ['response' => ['status' => $orderStatus] + $payment];
         if ($withMovement) {
             $refund['response']['transactions'] = [[
-                'operation' => 'refund', 'status' => 'SUCCESS', 'amount' => $amount,
+                'operation' => $refundOperation, 'status' => 'SUCCESS', 'amount' => $amount,
                 'currency' => $currency, 'transactionId' => 'TX-REFUND-WEBHOOK',
                 'originalTransactionId' => 'TX-ORIGINAL-PAYMENT',
             ]];
