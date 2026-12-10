@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Support\CoachMessageLimits;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
 use App\Models\CourseEnrollment;
 use App\Models\Order;
+use App\Support\CoachMessageLimits;
 use App\Support\CourseAccessPlanSnapshot;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -236,6 +236,20 @@ final readonly class CourseAccessPlanService
             'certificate_enabled' => $plan->certificate_enabled,
             'projects_enabled' => $plan->projects_enabled ?? true,
         ]);
+    }
+
+    public function includesFeature(CourseAccessPlan $plan, string $feature): bool
+    {
+        $capabilities = $this->publicPayload($plan);
+
+        return match ($feature) {
+            'certificate' => $capabilities['certificate_enabled'],
+            'chat' => $capabilities['chat_enabled'],
+            'project_submission' => $capabilities['projects_enabled'],
+            'project_discussion' => $capabilities['projects_enabled']
+                && $capabilities['project_thread_reply_enabled'],
+            default => false,
+        };
     }
 
     /** @param array<string,mixed> $terms */

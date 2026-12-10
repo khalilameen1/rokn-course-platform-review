@@ -96,18 +96,17 @@ final readonly class CoursePlanUpgradeEligibilityService
 
     private function supportsFeature(CourseAccessPlan $plan, string $feature, ?CourseEnrollment $enrollment = null): bool
     {
-        $contract = $this->plans->publicPayload($plan);
+        if (! $this->plans->includesFeature($plan, $feature)) {
+            return false;
+        }
+
+        // An upgrade keeps existing usage; including a feature does not replenish it.
         $terms = $this->plans->snapshot($plan);
 
         return match ($feature) {
-            'certificate' => (bool) $contract['certificate_enabled'],
-            'chat' => (bool) $contract['chat_enabled']
-                && $this->budgets->hasChatCapacity($terms, $enrollment),
-            'project_submission' => (bool) ($contract['projects_enabled'] ?? false),
-            'project_discussion' => (bool) $contract['projects_enabled']
-                && (bool) $contract['project_thread_reply_enabled']
-                && $this->budgets->hasProjectFollowupCapacity($terms, $enrollment),
-            default => false,
+            'chat' => $this->budgets->hasChatCapacity($terms, $enrollment),
+            'project_discussion' => $this->budgets->hasProjectFollowupCapacity($terms, $enrollment),
+            default => true,
         };
     }
 

@@ -770,6 +770,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 ## شات المدرب
 
 إتاحة الشات والتقرير والمناقشة تُقرأ من `CourseAccessPlanService::publicPayloadFromTerms` في العرض وحجز الاستخدام
+
+`CourseAccessPlanService::includesFeature` owns required-feature selection for purchase and upgrade quotes. Upgrade offers separately check remaining capacity through `AiEntitlementBudgetService`; existing consumption is preserved and authorization recalculates terms under the transaction.
 حالة انتظار نتيجة المزوّد في [AiUsageEvent](../backend/app/Models/AiUsageEvent.php) وحساب مهلة الطلب الجاري في [PaidAiCallExecutionService](../backend/app/Services/PaidAiCallExecutionService.php)
 فحص حالة الحجز وقرار إلغائه أو تسويته يظلان عند التنفيذ تحت القفل
 

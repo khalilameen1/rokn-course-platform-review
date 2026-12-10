@@ -49,22 +49,10 @@ final readonly class CourseCheckoutQuoteService
             $plan = $this->plans->selectedPlan($course, $code);
         }
         $requiredFeature = $input['required_feature'] ?? null;
-        if ($requiredFeature !== null) {
-            $capabilities = $this->plans->publicPayload($plan);
-            $available = match ($requiredFeature) {
-                'certificate' => (bool) $capabilities['certificate_enabled'],
-                'chat' => (bool) ($capabilities['chat_enabled'] ?? false)
-                    && (int) ($capabilities['chat_message_limit'] ?? 0) > 0,
-                'project_submission' => (bool) ($capabilities['projects_enabled'] ?? false),
-                'project_discussion' => (bool) ($capabilities['projects_enabled'] ?? false)
-                    && (bool) ($capabilities['project_thread_reply_enabled'] ?? false)
-                    && (int) ($capabilities['project_message_limit'] ?? 0) > 0,
-                default => false,
-            };
-            if (! $available) {
-                throw new CourseCheckoutRejected(CourseCheckoutRejected::CHECKOUT_FEATURE_UNAVAILABLE);
-            }
+        if ($requiredFeature !== null && ! $this->plans->includesFeature($plan, $requiredFeature)) {
+            throw new CourseCheckoutRejected(CourseCheckoutRejected::CHECKOUT_FEATURE_UNAVAILABLE);
         }
+
         return $this->prices->terms($user, $course, $plan, $enrollment, $input);
     }
 

@@ -426,6 +426,45 @@ final class CourseCheckoutServiceTest extends TestCase
         self::assertSame($balance, $user->fresh()->wallet_coins);
     }
 
+    #[DataProvider('featureCheckoutModes')]
+    public function test_purchase_and_upgrade_recheck_the_requested_feature_before_issuing_an_order(string $mode, string $feature, array $disabled): void
+    {
+        [$user, $course, $service] = $this->fixture(2000, 500);
+        if ($mode === 'upgrade') {
+            $base = $service->create($user, $this->input($course));
+            $this->capture($user, $base['id']);
+        }
+        $input = ['course_id' => $course->id, 'access_plan_code' => 'mentor',
+            'mode' => $mode, 'channel' => 'direct', 'required_feature' => $feature];
+        $this->actingAs($user, 'api');
+        $quote = $this->postJson('/api/v1/course-checkouts', $input)->assertSuccessful();
+        $id = $quote->json('data.id');
+        self::assertSame($feature, $quote->json('data.required_feature'));
+        $orders = Order::query()->count();
+        $balance = (int) $user->fresh()->wallet_reward_coins;
+        $course->accessPlans()->where('code', 'mentor')->update($disabled);
+
+        $this->postJson('/api/v1/course-checkouts', $input)->assertStatus(409)
+            ->assertJsonPath('code', 'checkout_feature_unavailable');
+        self::assertSame('reconfirm_required', $service->authorize($user, $id)['status']);
+        self::assertSame($orders, Order::query()->count());
+        self::assertSame($balance, (int) $user->fresh()->wallet_reward_coins);
+    }
+
+    public static function featureCheckoutModes(): iterable
+    {
+        foreach (['purchase', 'upgrade'] as $mode) {
+            foreach ([
+                'certificate' => ['certificate_enabled' => false],
+                'chat' => ['chat_message_limit' => 0],
+                'project_submission' => ['projects_enabled' => false],
+                'project_discussion' => ['project_followup_message_limit' => 0],
+            ] as $feature => $disabled) {
+                yield "$mode $feature" => [$mode, $feature, $disabled];
+            }
+        }
+    }
+
     public function test_required_feature_is_rechecked_before_authorization(): void
     {
         [$user, $course, $service] = $this->fixture(2000, 500);
