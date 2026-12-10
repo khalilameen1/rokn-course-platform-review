@@ -1,3 +1,4 @@
+import {useReelOverlayLayout} from './useReelOverlayLayout';
 import {
   limitSavedFolderName,
   WATCH_LATER_LABEL,
@@ -17,7 +18,6 @@ import {
   Pressable,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import {Palette, rtlRowStyle} from '../../constants/designSystem';
@@ -116,10 +116,9 @@ const FeedSideBar = ({
   currentTime,
   videoContentBottom,
 }: FeedSideBarProps) => {
-  const {height, fontScale} = useWindowDimensions();
+  const {compact, bottom} = useReelOverlayLayout(bottomInset);
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
-  const compact = height < 620 || fontScale > 1.25;
   const [creating, setCreating] = useState(false);
   const [projectPrompt, setProjectPrompt] = useState(false);
   const indexSheetRef = useRef<BottomSheetModal>(null);
@@ -298,7 +297,7 @@ const FeedSideBar = ({
           style={[
             styles.saveConfirmation,
             compact && styles.saveConfirmationCompact,
-            {bottom: (compact ? 34 : 48) + bottomInset},
+            {bottom},
           ]}
         />
       )}

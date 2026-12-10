@@ -1,3 +1,4 @@
+import {useReelOverlayLayout} from './useReelOverlayLayout';
 import React, {useState} from 'react';
 import {
   Modal,
@@ -7,7 +8,6 @@ import {
   Text,
   type NativeSyntheticEvent,
   type TextLayoutEventData,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import {CloseChat} from '../../assets/SVG';
@@ -28,8 +28,7 @@ interface FeedFooterProps {
 const FeedFooter = ({data, totalReels, bottomInset = 0}: FeedFooterProps) => {
   const [expanded, setExpanded] = useState(false);
   const [canExpand, setCanExpand] = useState(false);
-  const {height, fontScale} = useWindowDimensions();
-  const compact = height < 620 || fontScale > 1.25;
+  const {compact, bottom} = useReelOverlayLayout(bottomInset);
   const caption = formatAuthoredDisplayText(data.caption ?? '');
   const captureCaptionLayout = (
     event: NativeSyntheticEvent<TextLayoutEventData>,
@@ -39,11 +38,7 @@ const FeedFooter = ({data, totalReels, bottomInset = 0}: FeedFooterProps) => {
   return (
     <View
       pointerEvents="box-none"
-      style={[
-        styles.container,
-        compact && styles.containerCompact,
-        {bottom: (compact ? 34 : 48) + bottomInset},
-      ]}>
+      style={[styles.container, compact && styles.containerCompact, {bottom}]}>
       <Text
         style={{
           color: 'rgba(255,255,255,.84)',

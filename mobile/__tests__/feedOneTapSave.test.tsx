@@ -1,9 +1,14 @@
 import React from 'react';
-import {AccessibilityInfo, Text} from 'react-native';
+import {AccessibilityInfo, StyleSheet, Text, View} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 
 const mockOpenSheet = jest.fn();
 let mockReducedMotion = false;
+let mockDimensions = {width: 360, height: 720, scale: 2, fontScale: 1};
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => mockDimensions,
+}));
 
 jest.mock('@react-navigation/native', () => ({
   useFocusEffect: (effect: () => void | (() => void)) => {
@@ -13,14 +18,14 @@ jest.mock('@react-navigation/native', () => ({
 }));
 jest.mock('@gorhom/bottom-sheet', () => {
   const ReactModule = require('react');
-  const {View} = require('react-native');
+  const {View: SheetView} = require('react-native');
   return {
-    BottomSheetBackdrop: View,
+    BottomSheetBackdrop: SheetView,
     BottomSheetFlatList: require('react-native').FlatList,
-    BottomSheetScrollView: View,
+    BottomSheetScrollView: SheetView,
     BottomSheetModal: ReactModule.forwardRef(
       ({children}: {children: React.ReactNode}, _ref: unknown) => (
-        <View>{children}</View>
+        <SheetView>{children}</SheetView>
       ),
     ),
   };
@@ -72,6 +77,8 @@ jest.mock('../src/components/VideoPlayer/attachmentActions', () => ({
 }));
 
 import FeedSideBar from '../src/components/VideoPlayer/FeedSideBar';
+import FeedFooter from '../src/components/VideoPlayer/FeedFooter';
+import FeedActions from '../src/components/VideoPlayer/feedSideBar/FeedActions';
 import {
   ActionSnackbar,
   SNACKBAR_DURATION_MS,
@@ -150,12 +157,53 @@ describe('one-tap save from the player', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockReducedMotion = false;
+    mockDimensions = {width: 360, height: 720, scale: 2, fontScale: 1};
     onToggleSave = jest.fn(async () => true);
     onBeforeOpenSave = jest.fn(() => true);
   });
   afterEach(async () => {
     await act(async () => renderer.unmount());
     jest.useRealTimers();
+  });
+
+  it('keeps caption, controls and saved feedback aligned through viewport and font changes', async () => {
+    let saved = false;
+    const renderOverlays = () => (
+      <View>
+        {React.cloneElement(element(saved), {bottomInset: 34})}
+        <FeedFooter data={reel} bottomInset={34} />
+      </View>
+    );
+    try {
+      mockDimensions = {width: 360, height: 720, scale: 2, fontScale: 1};
+      await act(async () => {
+        renderer = TestRenderer.create(renderOverlays());
+      });
+      await act(async () => button('احفظ').props.onPress());
+      saved = true;
+      for (const [width, height, fontScale, compact, bottom] of [
+        [360, 720, 1, false, 82],
+        [360, 600, 1, true, 68],
+        [720, 360, 1, true, 68],
+        [820, 1180, 1, false, 82],
+        [820, 1180, 2, true, 68],
+        [360, 720, 1, false, 82],
+      ] as const) {
+        mockDimensions = {width, height, scale: 2, fontScale};
+        await act(async () => renderer.update(renderOverlays()));
+        expect(renderer.root.findByType(FeedActions).props.compact).toBe(
+          compact,
+        );
+        const caption = renderer.root
+          .findByType(FeedFooter)
+          .findAllByType(View)[0];
+        expect(StyleSheet.flatten(caption.props.style).bottom).toBe(bottom);
+        expect(bars()).toHaveLength(1);
+        expect(StyleSheet.flatten(bars()[0].props.style).bottom).toBe(bottom);
+      }
+    } finally {
+      mockDimensions = {width: 360, height: 720, scale: 2, fontScale: 1};
+    }
   });
 
   it('saves straight to watch later and confirms with a change action', async () => {
@@ -204,7 +252,9 @@ describe('one-tap save from the player', () => {
     expect(button('للمشاهدة لاحقًا').props.accessibilityState.selected).toBe(
       true,
     );
-    expect(button('أفكار تصميم').props.accessibilityState.selected).toBeUndefined();
+    expect(
+      button('أفكار تصميم').props.accessibilityState.selected,
+    ).toBeUndefined();
   });
 
   it('opens the lists when the lesson is already saved', async () => {
