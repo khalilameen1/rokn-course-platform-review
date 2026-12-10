@@ -166,7 +166,7 @@ final class GenerateProjectFeedback implements ShouldBeUnique, ShouldQueue
                     ->value('body'));
             }
             if ($report !== '') {
-                $threads->storeInitialReport($submission, $enrollment, $courseId, $evaluationTerms, $report);
+                $threads->storeInitialReport($submission, $enrollment, $courseId, $evaluationTerms, $report, $event?->id);
                 $paidCalls->markPresented($event);
                 $fileRetention->purgeIfEligible($submission->fresh());
             }
@@ -196,12 +196,7 @@ final class GenerateProjectFeedback implements ShouldBeUnique, ShouldQueue
                 return false;
             }
 
-            $owner = (string) data_get($meta, 'ai_feedback.execution_id', '');
-            $leaseExpiresAt = (string) data_get($meta, 'ai_feedback.lease_expires_at', '');
-            $leaseIsLive = $leaseExpiresAt !== ''
-                && strtotime($leaseExpiresAt) !== false
-                && strtotime($leaseExpiresAt) > time();
-            if ($status === 'processing' && $owner !== $this->executionId && $leaseIsLive) {
+            if ($this->anotherWorkerOwns($meta)) {
                 return false;
             }
 
@@ -438,7 +433,7 @@ final class GenerateProjectFeedback implements ShouldBeUnique, ShouldQueue
                 }
             }
             $presented = DB::transaction(function () use (
-                $submission, $contract, $result, $requestId, $threads, $enrollment, $courseId, $evaluationTerms
+                $submission, $contract, $result, $requestId, $threads, $enrollment, $courseId, $evaluationTerms, $reservation
             ): bool {
                 if (! User::query()->whereKey($submission->user_id)->where('active', true)
                     ->lockForUpdate()->exists()) {
@@ -469,7 +464,8 @@ final class GenerateProjectFeedback implements ShouldBeUnique, ShouldQueue
                     $enrollment,
                     $courseId,
                     $evaluationTerms,
-                    trim((string) $result['message'])
+                    trim((string) $result['message']),
+                    $reservation?->id
                 );
 
                 return true;
@@ -649,6 +645,13 @@ final class GenerateProjectFeedback implements ShouldBeUnique, ShouldQueue
         }
     }
 
+    private function anotherWorkerOwns(array $metadata): bool
+    {
+        return data_get($metadata, 'ai_feedback.status') === 'processing'
+            && data_get($metadata, 'ai_feedback.execution_id') !== $this->executionId
+            && strtotime((string) data_get($metadata, 'ai_feedback.lease_expires_at', '')) > now()->timestamp;
+    }
+
     private function markUnavailable(int $submissionId, string $reason): void
     {
         $changed = DB::transaction(function () use ($submissionId, $reason): bool {
@@ -660,8 +663,7 @@ final class GenerateProjectFeedback implements ShouldBeUnique, ShouldQueue
             if (data_get($metadata, 'ai_feedback.status') === 'ready') {
                 return false;
             }
-            $owner = (string) data_get($metadata, 'ai_feedback.execution_id', '');
-            if ($owner !== '' && $owner !== $this->executionId) {
+            if ($this->anotherWorkerOwns($metadata)) {
                 return false;
             }
 

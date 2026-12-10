@@ -217,8 +217,19 @@ final class ProjectController extends Controller
                 $request->file('submission_file'),
             ]));
             $attempt = (string) $request->validated('client_submission_id');
+            $metadata = $request->filled('metadata') ? ['client' => $request->validated('metadata')] : [];
             if ($ids = $request->input('submission_attachment_ids')) {
-                $files = $slots->files($user, $project, $attempt, $ids);
+                try {
+                    $files = $slots->files($user, $project, $attempt, $ids);
+                } catch (ValidationException $exception) {
+                    $receipt = $this->submissionOrchestrator->replayStaged($user, $project, $request->input('submission_text'), $attempt, $ids);
+                    if (! $receipt) {
+                        throw $exception;
+                    }
+
+                    return $this->responses->success($this->submissions->present($receipt), 'تم استلام المشروع', 202);
+                }
+                $metadata['staged_request_hash'] = ProjectSubmissionOrchestrator::stagedHash($request->input('submission_text'), $ids);
             }
             $result = $this->submissionOrchestrator->submit(
                 $user,
@@ -226,7 +237,7 @@ final class ProjectController extends Controller
                 $request->input('submission_text'),
                 $files,
                 $attempt,
-                $request->filled('metadata') ? ['client' => $request->validated('metadata')] : [],
+                $metadata,
                 $uploadBudget,
                 AiConsentService::onDemand($request)
             );
