@@ -1,3 +1,4 @@
+import pTimeout from 'p-timeout';
 import type {ProfileTab} from './types';
 
 export type RoknDestination =
@@ -76,7 +77,9 @@ const pathFromTrustedLink = (raw: string): string | null => {
 const queryRouteId = (raw: string, names: string[]): string | undefined => {
   const url = new URL(raw, 'https://rokn.app');
   for (const [name, value] of url.searchParams.entries()) {
-    if (names.some(alias => alias.toLowerCase() === name.trim().toLowerCase())) {
+    if (
+      names.some(alias => alias.toLowerCase() === name.trim().toLowerCase())
+    ) {
       return safeRoknRouteId(value) || undefined;
     }
   }
@@ -194,30 +197,17 @@ export const resolveInitialUrlWithinDeadline = (
   request: Promise<string | null>,
   onLateUrl: (url: string | null) => void,
   timeoutMs = 1_500,
-): Promise<string | null> =>
-  new Promise(resolve => {
-    let initialWindowOpen = true;
-    const timer = setTimeout(() => {
-      if (!initialWindowOpen) return;
-      initialWindowOpen = false;
-      resolve(null);
-    }, Math.max(0, timeoutMs));
-
-    request.then(
-      url => {
-        if (initialWindowOpen) {
-          initialWindowOpen = false;
-          clearTimeout(timer);
-          resolve(url);
-          return;
-        }
-        onLateUrl(url);
-      },
-      () => {
-        if (!initialWindowOpen) return;
-        initialWindowOpen = false;
-        clearTimeout(timer);
-        resolve(null);
-      },
-    );
+): Promise<string | null> => {
+  let expired = false;
+  const initialUrl = request.then(
+    url => {
+      if (expired) onLateUrl(url);
+      return url;
+    },
+    () => null,
+  );
+  return pTimeout(initialUrl, Math.max(0, timeoutMs), () => {
+    expired = true;
+    return null;
   });
+};

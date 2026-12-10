@@ -5,21 +5,35 @@ import appConfig from '../app.json';
 
 const hosts = ['rokn.app', 'www.rokn.app'];
 const exactPaths = [
-  '/home', '/profile', '/saved', '/profile/saved', '/profile/certificates', '/profile/portfolio', '/wallet', '/contact',
+  '/profile',
+  '/saved',
+  '/profile/saved',
+  '/profile/certificates',
+  '/profile/portfolio',
+  '/wallet',
 ];
-const routePrefixes = ['/support/', '/course/'];
 const expectedData = (host: string) => [
   {scheme: 'https'},
   {host},
   ...exactPaths.map(routePath => ({path: routePath})),
-  ...routePrefixes.map(pathPrefix => ({pathPrefix})),
+  {pathPattern: `/support/${'.'.repeat(26)}`},
+  {pathPrefix: '/course/'},
 ];
 
-const matchesConfiguredPath = (item: any, pathname: string) =>
-  typeof item.path === 'string'
-    ? pathname === item.path
-    : typeof item.pathPrefix === 'string' &&
-      pathname.startsWith(item.pathPrefix);
+const matchesConfiguredPath = (
+  item: {path?: string; pathPattern?: string; pathPrefix?: string},
+  pathname: string,
+) =>
+  item.path === pathname ||
+  (item.pathPrefix !== undefined && pathname.startsWith(item.pathPrefix)) ||
+  // The verified filters use Android's simple glob with single-character wildcards.
+  (item.pathPattern !== undefined &&
+    new RegExp(`^${item.pathPattern}$`).test(pathname));
+
+const claimsByHost = (pathname: string) =>
+  appConfig.expo.android.intentFilters.map(filter =>
+    filter.data.some(item => matchesConfiguredPath(item, pathname)),
+  );
 
 describe('native app-link scope', () => {
   it('keeps Expo generation split into one attribute per data tag', () => {
@@ -87,15 +101,21 @@ describe('native app-link scope', () => {
     '/course-evil',
     '/courses/42',
     '/coursesX',
+    '/home',
     '/homepage',
+    '/contact',
     '/contact-other',
     '/contact/anything',
+    `/support/open/${'a'.repeat(64)}`,
   ])('does not claim unrelated website path %s', pathname => {
-    const items = appConfig.expo.android.intentFilters.flatMap(
-      filter => filter.data,
-    );
-    expect(items.some(item => matchesConfiguredPath(item, pathname))).toBe(
-      false,
-    );
+    expect(claimsByHost(pathname)).toEqual([false, false]);
+  });
+
+  it('still claims support cases and canonical lesson links on both hosts', () => {
+    expect(claimsByHost('/support/01JY7M7QW9WQQRF4S9V4Z0X7GA')).toEqual([
+      true,
+      true,
+    ]);
+    expect(claimsByHost('/course/12/lesson/34')).toEqual([true, true]);
   });
 });
