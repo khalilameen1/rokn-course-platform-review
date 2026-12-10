@@ -22,7 +22,10 @@ import {settleWithin} from '../utils/settleWithin';
 import {serverNowMs} from '../utils/serverClock';
 
 import {resumeCourseCheckout} from '../services/api/courseCheckout';
-import {externalNavigationVersion} from './externalNavigationTap';
+import {
+  externalNavigationTapSince,
+  externalNavigationVersion,
+} from './externalNavigationTap';
 
 import {navigationRef} from './rootNavigation';
 import {rootResetState} from './rootRoutes';
@@ -44,31 +47,39 @@ export const useInterruptedJourneyRestore = () => {
     sessionKey: string;
     promise: Promise<boolean>;
   } | null>(null);
-  const currentSessionKeyRef = React.useRef(sessionKey);
-  currentSessionKeyRef.current = sessionKey;
-  const previousSessionKeyRef = React.useRef(sessionKey);
+  const enteredSession = React.useRef({
+    key: sessionKey,
+    tapVersion: externalNavigationVersion(),
+  });
   const passiveSessionReturnRef = React.useRef<
-    {returnTo: LoginReturnTo; fromLogin: boolean} | undefined
+    {returnTo?: LoginReturnTo; fromLogin: boolean; tapAt?: number} | undefined
   >(undefined);
 
-  if (previousSessionKeyRef.current !== sessionKey) {
-    const previousSessionKey = previousSessionKeyRef.current;
+  if (enteredSession.current.key !== sessionKey) {
+    const previous = enteredSession.current;
+    const adoptingGuestJourney = shouldPreserveVisibleJourneyAcrossSessionChange(
+      previous.key,
+      sessionKey,
+    );
     const route =
-      shouldPreserveVisibleJourneyAcrossSessionChange(
-        previousSessionKey,
-        sessionKey,
-      ) &&
-      navigationRef.isReady()
+      adoptingGuestJourney && navigationRef.isReady()
         ? navigationRef.getCurrentRoute()
         : undefined;
     const fromLogin = route?.name === 'Login';
     const returnTo = fromLogin
       ? safeLoginReturnTo(route.params?.returnTo)
       : safeLoginReturnToFromRoute(route);
-    passiveSessionReturnRef.current = returnTo
-      ? {returnTo, fromLogin}
+    passiveSessionReturnRef.current = adoptingGuestJourney
+      ? {
+          returnTo,
+          fromLogin,
+          tapAt: externalNavigationTapSince(previous.tapVersion),
+        }
       : undefined;
-    previousSessionKeyRef.current = sessionKey;
+    enteredSession.current = {
+      key: sessionKey,
+      tapVersion: externalNavigationVersion(),
+    };
   }
 
   React.useEffect(() => {
@@ -83,19 +94,23 @@ export const useInterruptedJourneyRestore = () => {
   const restoreInterruptedJourney = React.useCallback(
     async (operationSessionKey: string) => {
       const startedAt = serverNowMs();
+      const passiveReturn = passiveSessionReturnRef.current;
+      const guestTapAt = passiveReturn?.tapAt;
+      const olderThanGuestTap = (createdAt: number) =>
+        guestTapAt !== undefined && createdAt < guestTapAt;
 
       const startingTap = externalNavigationVersion();
       const newerTap = () => externalNavigationVersion() !== startingTap;
 
       const initialUrl = await navigationDeadline(getInitialAppUrl(), null);
-      if (currentSessionKeyRef.current !== operationSessionKey) return false;
+      if (enteredSession.current.key !== operationSessionKey) return false;
 
       if (!isRoknNavigationReady() && parseRoknDestination(initialUrl)) {
         const staleLogin = await navigationDeadline(
           claimPendingLoginReturnTo(),
           undefined,
         );
-        if (currentSessionKeyRef.current !== operationSessionKey) return false;
+        if (enteredSession.current.key !== operationSessionKey) return false;
         if (staleLogin && staleLogin.createdAt < startedAt) {
           await acknowledgePendingLoginReturnTo(staleLogin.receipt).catch(
             () => undefined,
@@ -107,7 +122,7 @@ export const useInterruptedJourneyRestore = () => {
             undefined,
           );
           if (
-            currentSessionKeyRef.current === operationSessionKey &&
+            enteredSession.current.key === operationSessionKey &&
             staleCheckoutClaim &&
             staleCheckoutClaim.createdAt < startedAt
           ) {
@@ -123,11 +138,12 @@ export const useInterruptedJourneyRestore = () => {
         claimPendingLoginReturnTo(),
         undefined,
       );
-      if (currentSessionKeyRef.current !== operationSessionKey) return false;
+      if (enteredSession.current.key !== operationSessionKey) return false;
 
       if (loginClaim && navigationRef.isReady()) {
-        if (newerTap()) {
-          if (loginClaim.createdAt < startedAt) {
+        const superseded = olderThanGuestTap(loginClaim.createdAt);
+        if (superseded || newerTap()) {
+          if (superseded || loginClaim.createdAt < startedAt) {
             await acknowledgePendingLoginReturnTo(loginClaim.receipt).catch(
               () => undefined,
             );
@@ -160,7 +176,7 @@ export const useInterruptedJourneyRestore = () => {
         undefined,
       );
       if (
-        currentSessionKeyRef.current !== operationSessionKey ||
+        enteredSession.current.key !== operationSessionKey ||
         !checkoutClaim ||
         !navigationRef.isReady()
       ) {
@@ -178,8 +194,10 @@ export const useInterruptedJourneyRestore = () => {
       }
 
       // Session adoption keeps the course the learner already opened as a guest.
-      const passiveReturn = passiveSessionReturnRef.current;
-      if (passiveReturn && !passiveReturn.fromLogin) {
+      if (
+        olderThanGuestTap(checkoutClaim.createdAt) ||
+        (passiveReturn?.returnTo && !passiveReturn.fromLogin)
+      ) {
         await acknowledgePendingCheckoutReturn(checkoutClaim).catch(
           () => undefined,
         );
@@ -189,7 +207,7 @@ export const useInterruptedJourneyRestore = () => {
       let returnTo = checkoutClaim.returnTo;
       if (checkoutClaim.checkoutId && returnTo.name === 'CourseDetails') {
         const checkout = await navigationDeadline(resumeCourseCheckout(checkoutClaim.checkoutId), null);
-        if (currentSessionKeyRef.current !== operationSessionKey) return false;
+        if (enteredSession.current.key !== operationSessionKey) return false;
         if (newerTap()) {
           if (checkoutClaim.createdAt < startedAt) await acknowledgePendingCheckoutReturn(checkoutClaim).catch(() => undefined);
           return false;
@@ -234,7 +252,7 @@ export const useInterruptedJourneyRestore = () => {
     const startingTap = externalNavigationVersion();
 
     void run().then(restored => {
-      if (currentSessionKeyRef.current !== operationSessionKey) return;
+      if (enteredSession.current.key !== operationSessionKey) return;
       if (externalNavigationVersion() !== startingTap) {
         if (passiveSessionReturnRef.current === passiveReturn)
           passiveSessionReturnRef.current = undefined;
@@ -242,7 +260,7 @@ export const useInterruptedJourneyRestore = () => {
       }
       if (
         !restored &&
-        passiveReturn &&
+        passiveReturn?.returnTo &&
         passiveSessionReturnRef.current === passiveReturn &&
         navigationRef.isReady()
       ) {

@@ -704,6 +704,45 @@ describe('root bottom tabs', () => {
     expect(rootRoutes()).toEqual(['Tabs', 'CourseDetails']);
   });
 
+  it.each(['before', 'after'] as const)(
+    'restores a login destination saved %s a native course link only if it is newer',
+    async saved => {
+      const store = await open(configureStore({reducer: {auth: authReducer}}));
+      const save = () =>
+        loginReturns.savePendingLoginReturnTo({
+          name: 'CourseDetails',
+          params: {courseId: '11'},
+        });
+      if (saved === 'before') await save();
+
+      const native = jest.spyOn(Linking, 'addEventListener').mockReturnValue({
+        remove: jest.fn(),
+      } as unknown as ReturnType<typeof Linking.addEventListener>);
+      const {roknLinking} = jest.requireActual<
+        typeof import('../src/navigation/roknLinking')
+      >('../src/navigation/roknLinking');
+      const unsubscribe = roknLinking.subscribe!(jest.fn());
+      try {
+        const deliver = native.mock.lastCall![1];
+        await act(async () => deliver({url: 'https://rokn.app/course/72'}));
+        expect(currentRoute()?.params).toMatchObject({courseId: '72'});
+        if (saved === 'after') await save();
+
+        await act(async () => {
+          store.dispatch(
+            saveLoginData({api_token: 'guest-now-in', user: {id: 9}}),
+          );
+        });
+
+        expect(currentRoute()?.params).toMatchObject({
+          courseId: saved === 'before' ? '72' : '11',
+        });
+      } finally {
+        unsubscribe?.();
+      }
+    },
+  );
+
   it('opens a warm notification or app link in its tab', async () => {
     await open();
     await act(async () => {
