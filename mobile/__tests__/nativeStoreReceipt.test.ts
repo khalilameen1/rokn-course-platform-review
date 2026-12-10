@@ -3,7 +3,6 @@ import type {Purchase} from 'expo-iap';
 const mockFinish = jest.fn();
 const mockVerify = jest.fn();
 const mockScope = jest.fn();
-const mockReadBinding = jest.fn();
 const mockClearBinding = jest.fn();
 let mockPlay = true;
 
@@ -18,11 +17,9 @@ jest.mock('../src/constants/distribution', () => ({
   get IS_PLAY_DISTRIBUTION() { return mockPlay; },
   get IS_APP_STORE_DISTRIBUTION() { return !mockPlay; },
 }));
-jest.mock('../src/services/nativeCourseCheckoutBinding', () => ({
-  clearNativeCourseCheckout: (...args: unknown[]) => mockClearBinding(...args),
-  readNativeCourseCheckout: (...args: unknown[]) => mockReadBinding(...args),
-  validCourseCheckoutId: (value: unknown) => value === '11111111-1111-4111-8111-111111111111',
-}));
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  removeItem: (...args: unknown[]) => mockClearBinding(...args),
+}))
 
 describe('native receipt verification ownership', () => {
   const purchase = {
@@ -39,7 +36,6 @@ describe('native receipt verification ownership', () => {
     mockFinish.mockReset().mockResolvedValue(undefined);
     mockVerify.mockReset().mockResolvedValue(accepted);
     mockScope.mockReset().mockResolvedValue('owner-a');
-    mockReadBinding.mockReset().mockResolvedValue(undefined);
     mockClearBinding.mockReset().mockResolvedValue(undefined);
   });
 
@@ -112,17 +108,13 @@ describe('native receipt verification ownership', () => {
     );
   });
 
-  it('keeps the binding after a finish failure and clears it only after matching terminal authorization', async () => {
-    const id = '11111111-1111-4111-8111-111111111111';
+  it('discards the obsolete course hint after finishing a wallet-only receipt', async () => {
     const {verifyAndFinishNativePurchase} = require('../src/services/nativeStoreReceipt');
-    mockReadBinding.mockResolvedValue(id);
-    mockVerify.mockResolvedValue({
-      data: {data: {...accepted.data.data, checkout: {id, status: 'completed'}}},
-    });
     mockFinish.mockRejectedValueOnce(new Error('Store temporarily unavailable'));
     await expect(verifyAndFinishNativePurchase(purchase, 'owner-a')).rejects.toThrow();
     expect(mockClearBinding).not.toHaveBeenCalled();
     await verifyAndFinishNativePurchase(purchase, 'owner-a');
-    expect(mockClearBinding).toHaveBeenCalledWith(purchase.productId, id);
+    expect(mockClearBinding).toHaveBeenCalledTimes(1);
+    expect(mockVerify.mock.calls[1][1]).not.toHaveProperty('checkout_id');
   });
 });

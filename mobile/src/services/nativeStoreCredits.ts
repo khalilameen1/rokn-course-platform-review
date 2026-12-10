@@ -1,4 +1,5 @@
 import {STORE_RECONCILIATION_KEY} from './financialRecoveryKeys';
+import {LRUCache} from 'lru-cache';
 import {
   accountScopedStorageKey,
   captureAccountSessionBoundary,
@@ -7,8 +8,10 @@ import {
 import type {CoinCheckoutResult} from './coinCheckoutTypes';
 import {notifyWalletSettlement} from './walletSettlement';
 
-const emittedCredits = new Set<string>();
 const MAX_EMITTED_CREDIT_KEYS = 128;
+const emittedCredits = new LRUCache<string, true>({
+  max: MAX_EMITTED_CREDIT_KEYS,
+});
 
 /** Best-effort UI delivery only; receipt verification and settlement live elsewhere.
  * A verified store credit is announced on the one wallet settlement channel. */
@@ -32,12 +35,7 @@ export const emitNativeStoreCreditOnce = async (
     return;
   }
   if (currentScope !== accountScope || emittedCredits.has(receiptKey)) return;
-  emittedCredits.add(receiptKey);
-  while (emittedCredits.size > MAX_EMITTED_CREDIT_KEYS) {
-    const oldest = emittedCredits.values().next().value;
-    if (typeof oldest !== 'string') break;
-    emittedCredits.delete(oldest);
-  }
+  emittedCredits.set(receiptKey, true);
   try {
     notifyWalletSettlement(boundary);
   } catch {

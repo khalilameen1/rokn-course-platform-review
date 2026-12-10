@@ -26,13 +26,6 @@ jest.mock('../src/services/operationalTelemetry', () => ({
   reportClientError: jest.fn(),
 }));
 
-const coinPackage = {
-  id: '4',
-  coins: 900,
-  price: 11.11,
-  label: '900',
-  storeProductIds: {google: 'rokn.coins.900', apple: 'rokn.coins.900'},
-};
 const purchase = {
   id: 'apple-transaction-1',
   transactionId: 'apple-transaction-1',
@@ -43,120 +36,38 @@ const purchase = {
   appAccountToken: mockBinding,
 };
 
-describe('Apple course purchase through the existing StoreKit adapter', () => {
-  let publish: (value: Record<string, unknown>) => void;
+describe('Apple wallet receipt recovery', () => {
   beforeEach(async () => {
     await AsyncStorage.clear();
     jest.resetModules();
     Object.values(mockSdk).forEach(mock => mock.mockReset());
     Object.values(mockApi).forEach(mock => mock.mockReset());
     mockSdk.initConnection.mockResolvedValue(true);
-    mockSdk.getAvailablePurchases.mockResolvedValue([]);
-    mockSdk.purchaseUpdatedListener.mockImplementation(listener => {
-      publish = listener;
-      return {remove: jest.fn()};
-    });
-    mockSdk.purchaseErrorListener.mockReturnValue({remove: jest.fn()});
-    mockSdk.finishTransaction.mockResolvedValue(undefined);
-    mockApi.get.mockResolvedValue({
-      data: {data: {apple_app_account_token: mockBinding}},
-    });
+    mockSdk.getAvailablePurchases.mockResolvedValue([purchase]);
+    mockSdk.purchaseUpdatedListener.mockReturnValue({remove: jest.fn()});
+    mockApi.get.mockResolvedValue({data: {data: {apple_app_account_token: mockBinding}}});
   });
 
-  it('uses the Apple product price and localized currency, not a direct-payment rate', async () => {
-    mockSdk.fetchProducts.mockResolvedValue([
-      {
-        id: 'rokn.coins.900',
-        price: 19.99,
-        displayPrice: 'EGP 19.99',
-        currency: 'EGP',
-      },
-    ]);
-    const {
-      hydrateNativeStorePackages,
-    } = require('../src/services/nativeStoreBilling');
-    await expect(hydrateNativeStorePackages([coinPackage])).resolves.toEqual([
-      {
-        ...coinPackage,
-        price: 19.99,
-        displayPrice: 'EGP 19.99',
-        currency: 'EGP',
-      },
-    ]);
-    expect(mockSdk.fetchProducts).toHaveBeenCalledWith({
-      skus: ['rokn.coins.900'],
-      type: 'in-app',
-    });
-    expect(mockApi.post).not.toHaveBeenCalled();
-  });
-
-  it('binds the Apple transaction to the account and course before verification and finalization', async () => {
-    let releaseVerification!: (value: unknown) => void;
-    const verification = new Promise(resolve => {
-      releaseVerification = resolve;
-    });
-    mockApi.post.mockReturnValue(verification);
-    mockSdk.requestPurchase.mockImplementation(async () => {
-      publish(purchase);
-    });
-    const {
-      purchaseNativeCoinPackage,
-    } = require('../src/services/nativeStoreBilling');
-    const outcome = purchaseNativeCoinPackage(coinPackage, {
-      courseCheckoutId: mockCheckout,
-    });
-    for (let i = 0; i < 60 && !mockApi.post.mock.calls.length; i += 1) {
-      await Promise.resolve();
-    }
-    expect(mockSdk.requestPurchase).toHaveBeenCalledWith({
-      request: {
-        apple: {
-          sku: 'rokn.coins.900',
-          appAccountToken: mockBinding,
-          andDangerouslyFinishTransactionAutomatically: false,
-        },
-      },
-      type: 'in-app',
-    });
+  it('finishes the paid receipt for its account and removes its obsolete course hint', async () => {
+    const oldKey = '@rokn/native-course-checkout/v1/rokn.coins.900:user-14';
+    const store = require('@react-native-async-storage/async-storage');
+    await store.setItem(oldKey, mockCheckout);
+    mockApi.post.mockResolvedValue({data: {data: {credited: true, coins_added: 900, finalize_transaction: true}}});
+    const {reconcileNativeStorePurchases} = require('../src/services/nativeStoreBilling');
+    await expect(reconcileNativeStorePurchases()).resolves.toMatchObject({reconciled: 1});
     expect(mockApi.post).toHaveBeenCalledWith('store-purchases/verify', {
-      provider: 'apple',
-      product_id: 'rokn.coins.900',
-      purchase_token: 'signed-apple-jws',
-      transaction_id: 'apple-transaction-1',
-      checkout_id: mockCheckout,
+      provider: 'apple', product_id: purchase.productId, purchase_token: purchase.purchaseToken,
+      transaction_id: purchase.transactionId,
     });
-    expect(mockSdk.finishTransaction).not.toHaveBeenCalled();
-    releaseVerification({
-      data: {
-        data: {
-          coins_added: 900,
-          credited: true,
-          finalize_transaction: true,
-        },
-      },
-    });
-    await expect(outcome).resolves.toMatchObject({
-      success: true,
-      coinsAdded: 900,
-    });
-    expect(mockSdk.finishTransaction).toHaveBeenCalledWith({
-      purchase,
-      isConsumable: true,
-    });
-    expect(mockSdk.finishTransaction).toHaveBeenCalledTimes(1);
+    expect(mockSdk.finishTransaction).toHaveBeenCalledWith({purchase, isConsumable: true});
+    expect(await store.getItem(oldKey)).toBeNull();
+    expect(mockSdk.requestPurchase).not.toHaveBeenCalled();
   });
 
-  it('leaves an unverified Apple transaction recoverable instead of finalizing it', async () => {
+  it('leaves an unverified transaction in StoreKit for a later retry', async () => {
     mockApi.post.mockRejectedValue(new Error('verification unavailable'));
-    mockSdk.requestPurchase.mockImplementation(async () => {
-      publish(purchase);
-    });
-    const {
-      purchaseNativeCoinPackage,
-    } = require('../src/services/nativeStoreBilling');
-    await expect(
-      purchaseNativeCoinPackage(coinPackage, {courseCheckoutId: mockCheckout}),
-    ).rejects.toThrow('verification unavailable');
+    const {reconcileNativeStorePurchases} = require('../src/services/nativeStoreBilling');
+    await expect(reconcileNativeStorePurchases()).resolves.toMatchObject({pending: true, reconciled: 0});
     expect(mockSdk.finishTransaction).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,4 @@
 import {STORE_RECONCILIATION_KEY} from './financialRecoveryKeys';
-import {isFinalNativeCheckoutStatus} from './nativeCheckoutStatus';
 import {finishTransaction, type Purchase} from 'expo-iap';
 import {publicRequest} from '../constants/api';
 import {accountScopedStorageKey} from './accountStorage';
@@ -7,16 +6,11 @@ import {
   IS_APP_STORE_DISTRIBUTION,
   IS_PLAY_DISTRIBUTION,
 } from '../constants/distribution';
-import {firstBoolean, isApiRecord, payload} from './api/responseDecoding';
-import {
-  clearNativeCourseCheckout,
-  readNativeCourseCheckout,
-  validCourseCheckoutId,
-} from './nativeCourseCheckoutBinding';
+import {firstBoolean, payload} from './api/responseDecoding';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type {CoinCheckoutResult} from './coinCheckoutTypes';
 
 type StoreVerificationResult = {
-  checkout?: unknown;
   coins_added?: unknown;
   credited?: unknown;
   financial_status?: unknown;
@@ -82,19 +76,16 @@ export const verifyAndFinishNativePurchase = async (
     if (currentScope !== accountScope) {
       throw new Error('STORE_PURCHASE_ACCOUNT_CHANGED');
     }
-    const receiptCheckoutId =
-      'obfuscatedProfileIdAndroid' in purchase
-        ? String(purchase.obfuscatedProfileIdAndroid || '').trim()
-        : '';
-    const courseCheckoutId = validCourseCheckoutId(receiptCheckoutId)
-      ? receiptCheckoutId
-      : await readNativeCourseCheckout(purchase.productId);
+    const obsoleteBindingKey = await accountScopedStorageKey(
+      `@rokn/native-course-checkout/v1/${encodeURIComponent(purchase.productId)}`,
+    );
+    if (await accountScopedStorageKey(STORE_RECONCILIATION_KEY) !== accountScope)
+      throw new Error('STORE_PURCHASE_ACCOUNT_CHANGED');
     const response = await publicRequest.post('store-purchases/verify', {
       provider: provider(),
       product_id: purchase.productId,
       purchase_token: purchaseToken,
       transaction_id: purchaseTransactionId(purchase),
-      ...(courseCheckoutId ? {checkout_id: courseCheckoutId} : {}),
     });
     const verified = payload<StoreVerificationResult>(response);
     if (firstBoolean(verified.finalize_transaction) !== true) {
@@ -123,16 +114,8 @@ export const verifyAndFinishNativePurchase = async (
     ) {
       await finishTransaction({purchase, isConsumable: true});
     }
-    if (
-      courseCheckoutId &&
-      isApiRecord(verified.checkout) &&
-      verified.checkout.id === courseCheckoutId &&
-      isFinalNativeCheckoutStatus(
-        String(verified.checkout.status),
-      )
-    ) {
-      await clearNativeCourseCheckout(purchase.productId, courseCheckoutId);
-    }
+    // Old store builds saved a course hint. Verification belongs to the wallet receipt alone.
+    await AsyncStorage.removeItem(obsoleteBindingKey).catch(() => undefined);
 
     return {
       success: credited,
