@@ -14,13 +14,16 @@ use App\Services\KashierGatewayEvidenceService;
 use App\Services\KashierOrderSettlementService;
 use App\Services\KashierReconciliationService;
 use App\Services\OperationalRuntimeService;
+use App\Services\PaymentReconciliationReviewService;
 use App\Services\StudentNotificationService;
+use App\Support\PaymentFindingEditorVersion;
 use Illuminate\Console\Command;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 final class KashierReconciliationTest extends TestCase
@@ -117,6 +120,48 @@ final class KashierReconciliationTest extends TestCase
         self::assertSame(1, DB::table('wallet_transactions')->where('category', 'package_purchase')->count());
         self::assertSame(0, PaymentReconciliationFinding::query()->count());
         self::assertSame($order->id, PaymentReconciliationCheckpoint::query()->value('cursor_order_id'));
+    }
+
+    public function test_capture_retry_clears_the_outage_but_keeps_the_overlapping_payment_visible(): void
+    {
+        $older = $this->pendingOrder('PKG-OLDER-RECON-CAPTURE');
+        $newer = $this->pendingOrder('PKG-NEWER-RECON-CAPTURE');
+        $settlement = app(KashierOrderSettlementService::class);
+        $settlement->cancelPendingOrder($older, []);
+        $settlement->fulfillOrder($newer, 'TXN-NEWER-CAPTURE', $this->providerPayload($newer, 'CAPTURED', 'TXN-NEWER-CAPTURE'));
+        Http::fake([
+            'https://test-api.kashier.io/*'.$older->order_ref => Http::sequence()
+                ->push([], 503)
+                ->push(['response' => []])
+                ->push($this->providerPayload($older, 'CAPTURED', 'TXN-OLDER-CAPTURE'))
+                ->push($this->providerPayload($older, 'CAPTURED', 'TXN-OLDER-CAPTURE')),
+            ...$this->providerResponse($newer, 'CAPTURED', 'TXN-NEWER-CAPTURE'),
+        ]);
+        $reconciliation = app(KashierReconciliationService::class);
+        $reconciliation->reconcile(100, true);
+        $reconciliation->reconcile(100, true);
+        $missingStatus = PaymentReconciliationFinding::query()->where('order_id', $older->id)
+            ->where('kind', 'provider_status_missing')->sole();
+        app(PaymentReconciliationReviewService::class)->transition(
+            $missingStatus->id,
+            PaymentReconciliationFinding::STATE_IGNORED,
+            'Reviewed by finance.',
+            PaymentFindingEditorVersion::for($missingStatus),
+            $this->user->id
+        );
+
+        $reconciliation->reconcile(100, true);
+        $reconciliation->reconcile(100, true);
+
+        $findings = PaymentReconciliationFinding::query()->where('order_id', $older->id)->get()->keyBy('kind');
+        self::assertSame(PaymentReconciliationFinding::STATE_RESOLVED, $findings['provider_unavailable']->state);
+        self::assertNull($findings['provider_unavailable']->resolved_by);
+        self::assertSame(PaymentReconciliationFinding::STATE_IGNORED, $findings['provider_status_missing']->state);
+        self::assertSame('Reviewed by finance.', $findings['provider_status_missing']->resolution_note);
+        self::assertSame(PaymentReconciliationFinding::STATE_OPEN, $findings['late_capture_overlaps_newer_payment']->state);
+        self::assertSame($newer->id, $findings['late_capture_overlaps_newer_payment']->evidence['overlapping_order_id']);
+        self::assertSame(1000, (int) $this->user->refresh()->wallet_purchased_coins);
+        self::assertSame(2, DB::table('wallet_transactions')->where('category', 'package_purchase')->count());
     }
 
     public function test_expired_checkout_missing_at_provider_is_closed_without_credit(): void
@@ -216,14 +261,21 @@ final class KashierReconciliationTest extends TestCase
         self::assertSame(0, DB::table('wallet_transactions')->count());
     }
 
-    public function test_provider_pending_checkout_remains_open_after_local_expiry(): void
+    #[TestWith(['CAPTURED', true])]
+    #[TestWith(['DECLINED', false])]
+    public function test_provider_pending_checkout_remains_open_after_local_expiry(string $providerStatus, bool $paid): void
     {
         $order = $this->pendingOrder('PKG-RECON-PROVIDER-PENDING');
         DB::table('orders')->where('id', $order->id)->update([
             'checkout_expires_at' => now()->subMinute(),
         ]);
         $order->refresh();
-        Http::fake($this->providerResponse($order, 'PENDING', 'TXN-PENDING'));
+        Http::fake([
+            'https://test-api.kashier.io/*' => Http::sequence()
+                ->push($this->providerPayload($order, 'PENDING', 'TXN-PENDING'))
+                ->push([], 404)
+                ->push($this->providerPayload($order, $providerStatus, 'TXN-PENDING')),
+        ]);
 
         $result = app(KashierReconciliationService::class)->reconcile(100);
 
@@ -239,6 +291,15 @@ final class KashierReconciliationTest extends TestCase
             'state' => PaymentReconciliationFinding::STATE_OPEN,
         ]);
         self::assertSame(0, DB::table('wallet_transactions')->count());
+
+        $finding = PaymentReconciliationFinding::query()->where('order_id', $order->id)->sole();
+        app(KashierReconciliationService::class)->reconcile(100, true);
+        self::assertSame(Order::STATUS_CANCELLED, $order->refresh()->status);
+        self::assertSame(PaymentReconciliationFinding::STATE_OPEN, $finding->refresh()->state);
+
+        app(KashierReconciliationService::class)->reconcile(100, true);
+        self::assertSame($paid, $order->refresh()->isFinanciallyEffective());
+        self::assertSame(PaymentReconciliationFinding::STATE_RESOLVED, $finding->refresh()->state);
     }
 
     public function test_provider_reversal_recovers_paid_coins_idempotently(): void

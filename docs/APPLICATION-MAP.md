@@ -497,6 +497,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 [KashierOrderSettlementService](../backend/app/Services/KashierOrderSettlementService.php) · [KashierReconciliationService](../backend/app/Services/KashierReconciliationService.php)
 
 [KashierGatewayEvidenceService](../backend/app/Services/KashierGatewayEvidenceService.php) يستبعد فحص 3DS من معاملات الدفع قبل استنتاج حالة التحصيل واختيار مرجع المعاملة
+إعادة التسوية تقفل ملاحظات الفحص اللي نتيجتها اتحسمت. غياب سجل لدى كاشير لا يحسم ملاحظة عملية كانت معلقة عنده. تحصيل محاولة متأخرة فوق دفعة أحدث يفضل ظاهر للمراجعة بعد إثبات التحصيل.
 غياب حالة دفع مؤكدة يترك طلب الكورس قيد الانتظار
 [طلبات الشراء في التطبيق](../mobile/src/services/api/courseCheckout.ts) تتأكد من معرّف الطلب أو الكورس المطلوب قبل تحديث بيانات تقدّم الطالب
 الفلاتر وحالة المعاملة في الداش تقرأ حالة الدليل المحفوظ من واجهة كاشير حتى بعد انتهاء مهلة شاشة الدفع

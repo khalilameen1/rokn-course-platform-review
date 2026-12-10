@@ -254,7 +254,7 @@ final readonly class KashierReconciliationService
                 return 'findings';
             }
 
-            $this->resolveOpenFindings($reconciled);
+            $this->resolveRecheckedFindings($reconciled, hasFinalProviderOutcome: true);
 
             return $order->status === Order::STATUS_APPROVED ? 'consistent' : 'fulfilled';
         }
@@ -279,14 +279,14 @@ final readonly class KashierReconciliationService
             if ($order->isCheckoutExpired()) {
                 $this->settlements->cancelPendingOrder($order, $evidence);
             }
-            $this->resolveOpenFindings($order->fresh());
+            $this->resolveRecheckedFindings($order->fresh());
 
             return 'consistent';
         }
 
         if ($providerStatus === 'NOT_FOUND') {
             if (in_array($order->status, [Order::STATUS_CANCELLED, Order::STATUS_REJECTED], true)) {
-                $this->resolveOpenFindings($order);
+                $this->resolveRecheckedFindings($order);
 
                 return 'consistent';
             }
@@ -326,12 +326,12 @@ final readonly class KashierReconciliationService
 
                     return 'findings';
                 }
-                $this->resolveOpenFindings($reconciled);
+                $this->resolveRecheckedFindings($reconciled, hasFinalProviderOutcome: true);
 
                 return 'consistent';
             }
             if (in_array($order->status, [Order::STATUS_CANCELLED, Order::STATUS_REJECTED], true)) {
-                $this->resolveOpenFindings($order);
+                $this->resolveRecheckedFindings($order, hasFinalProviderOutcome: true);
 
                 return 'consistent';
             }
@@ -372,7 +372,7 @@ final readonly class KashierReconciliationService
 
                 return 'findings';
             }
-            $this->resolveOpenFindings($order);
+            $this->resolveRecheckedFindings($order);
 
             return 'consistent';
         }
@@ -442,7 +442,7 @@ final readonly class KashierReconciliationService
                 'provider_status' => $providerStatus,
             ]);
         } else {
-            $this->resolveOpenFindings($reconciled);
+            $this->resolveRecheckedFindings($reconciled, hasFinalProviderOutcome: true);
         }
     }
 
@@ -517,14 +517,24 @@ final readonly class KashierReconciliationService
         }, 3);
     }
 
-    private function resolveOpenFindings(Order $order): void
+    private function resolveRecheckedFindings(Order $order, bool $hasFinalProviderOutcome = false): void
     {
-        PaymentReconciliationFinding::query()
+        $kinds = ['provider_unavailable', 'provider_status_missing', 'reconciliation_exception'];
+        if ($hasFinalProviderOutcome) {
+            $kinds[] = 'provider_missing_local_order';
+            $kinds[] = 'provider_pending_after_local_expiry';
+        }
+
+        // An observation can clear the conditions it rechecked. A second
+        // capture or an unresolved financial discrepancy still needs review.
+        PaymentReconciliationFinding::query()->open()
+            ->where('provider', self::PROVIDER)
             ->where('order_id', $order->id)
-            ->where('state', PaymentReconciliationFinding::STATE_OPEN)
+            ->whereIn('kind', $kinds)
             ->update([
                 'state' => PaymentReconciliationFinding::STATE_RESOLVED,
                 'resolved_at' => now(),
+                'resolved_by' => null,
                 'resolution_note' => 'Cleared by a later provider reconciliation.',
                 'updated_at' => now(),
             ]);
