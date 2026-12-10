@@ -18,6 +18,7 @@ use App\Models\ProjectFeedbackThread;
 use App\Models\ProjectSubmission;
 use App\Models\User;
 use App\Support\DurableJobDispatch;
+use App\Support\ProjectSubmissionEvaluationSnapshot;
 use App\Support\ProjectSubmissionLifecycle;
 use App\Support\UnicodeText;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -67,8 +68,6 @@ final class ProjectFeedbackThreadService
                     'project_id' => $lockedSubmission->project_id,
                     'enrollment_id' => $enrollment->id,
                     'access_plan_id' => $enrollment->access_plan_id,
-                    'feedback_level' => (string) $contract['project_feedback_level'],
-                    'can_reply' => (bool) $contract['project_thread_reply_enabled'],
                     'status' => 'processing',
                 ]
             );
@@ -105,25 +104,24 @@ final class ProjectFeedbackThreadService
         CourseEnrollment $enrollment,
         int $courseId,
         array $terms,
-        string $report
+        string $report,
+        ?int $usageEventId = null
     ): ProjectFeedbackThread {
         $body = $this->safeBody($report, CoachMessageLimits::MAX_ANSWER_CHARACTERS);
         if ($body === '') {
             throw new \UnexpectedValueException('Project feedback is empty.');
         }
 
-        return DB::transaction(function () use ($submission, $enrollment, $courseId, $terms, $body): ProjectFeedbackThread {
+        return DB::transaction(function () use ($submission, $enrollment, $courseId, $terms, $body, $usageEventId): ProjectFeedbackThread {
             if (! User::query()->whereKey($submission->user_id)->where('active', true)
                 ->lockForUpdate()->exists()) {
                 throw new AuthorizationException('Project feedback owner is unavailable.');
             }
             $lockedSubmission = ProjectSubmission::query()->lockForUpdate()->findOrFail($submission->id);
             $contract = $this->accessPlans->publicPayloadFromTerms($terms);
-            $level = (string) $contract['project_feedback_level'];
             if (! (bool) $contract['project_report_enabled']) {
                 throw new \LogicException('The entitlement does not include project feedback.');
             }
-            $canReply = (bool) $contract['project_thread_reply_enabled'];
             $thread = ProjectFeedbackThread::query()->firstOrCreate(
                 ['submission_id' => $lockedSubmission->id],
                 [
@@ -133,15 +131,11 @@ final class ProjectFeedbackThreadService
                     'project_id' => $lockedSubmission->project_id,
                     'enrollment_id' => $enrollment->id,
                     'access_plan_id' => $enrollment->access_plan_id,
-                    'feedback_level' => $level,
-                    'can_reply' => $canReply,
                     'status' => 'ready',
                 ]
             );
 
             $thread->forceFill([
-                'feedback_level' => $level,
-                'can_reply' => $canReply,
                 'status' => 'ready',
             ])->save();
             $reportMessage = ProjectFeedbackMessage::query()->firstOrNew(
@@ -157,6 +151,7 @@ final class ProjectFeedbackThreadService
             $reportMessage->forceFill([
                 'status' => ProjectFeedbackMessage::COMPLETED,
                 'body' => $body,
+                'usage_event_id' => $usageEventId ?? $reportMessage->usage_event_id,
                 'error_code' => null,
                 'completed_at' => now(),
             ])->save();
@@ -264,11 +259,6 @@ final class ProjectFeedbackThreadService
                 throw new StudentCoachPausedException;
             }
 
-            $usage = AiEntitlementUsage::query()
-                ->where('enrollment_id', $enrollment->id)
-                ->where('feature', AiEntitlementUsage::FEATURE_PROJECT_FOLLOWUP)
-                ->lockForUpdate()
-                ->first();
             $threadInFlight = ProjectFeedbackMessage::query()
                 ->where('thread_id', $locked->id)
                 ->where('role', 'user')
@@ -279,11 +269,8 @@ final class ProjectFeedbackThreadService
                     'message' => ['انتظر رد ركن على الرسالة الحالية'],
                 ]);
             }
-            $messageLimit = (int) $contract['project_message_limit'];
-            if (
-                $messageLimit <= 0
-                || $this->budget->projectFollowupCommittedRequests($enrollment, $usage) >= $messageLimit
-            ) {
+            $terms = $this->accessPlans->termsForEnrollment($enrollment) ?? [];
+            if (! $this->budget->hasProjectFollowupCapacity($terms, $enrollment)) {
                 throw new AiPlanLimitReachedException('Project discussion request allowance is exhausted.');
             }
 
@@ -362,10 +349,14 @@ final class ProjectFeedbackThreadService
             ? $this->accessPlans->termsForEnrollment($thread->enrollment)
             : null;
         $contract = $this->accessPlans->publicPayloadFromTerms($terms ?? []);
+        $snapshot = $thread->submission ? ProjectSubmissionEvaluationSnapshot::fromSubmission($thread->submission) : [];
+        $reportTerms = data_get($snapshot, 'access.terms');
+        $reportContract = $this->accessPlans->publicPayloadFromTerms(is_array($reportTerms) ? $reportTerms : []);
+        $reportIncluded = (bool) $reportContract['project_report_enabled'] || $initialReport !== null;
         $replyIncluded = (bool) $contract['project_thread_reply_enabled'];
         $canReply = $this->activeReplyContract($thread) !== null;
         $reportStatus = ProjectSubmissionLifecycle::reportStatus(
-            (bool) $contract['project_report_enabled'],
+            $reportIncluded,
             (string) $thread->status,
             (string) data_get($thread->submission?->submission_metadata, 'ai_feedback.status'),
             (string) $thread->submission?->review_status
@@ -383,6 +374,11 @@ final class ProjectFeedbackThreadService
         $sentRequests = $pendingMessages->where('status', ProjectFeedbackMessage::SENT)->count();
         $reservedRequests = max((int) ($usage?->reserved_requests ?? 0), $sentRequests);
 
+        $capacityReached = $canReply && ! $this->budget->hasProjectFollowupCapacity($terms ?? [], $thread->enrollment);
+        $capacityPending = $capacityReached
+            && ($reservedRequests + $queuedRequests > 0)
+            && $this->budget->hasSettledProjectFollowupCapacity($terms ?? [], $usage);
+
         $attachmentsByMessage = AiInputAttachment::query()
             ->where('owner_type', AiInputAttachment::OWNER_PROJECT_FEEDBACK_MESSAGE)
             ->whereIn('owner_id', $recentMessages->pluck('id'))
@@ -396,10 +392,11 @@ final class ProjectFeedbackThreadService
             'course_id' => (int) $thread->course_id,
             'project_id' => (int) $thread->project_id,
             'submission_id' => $thread->submission?->public_id,
-            'feedback_level' => $contract['project_feedback_level'],
-            'report_enabled' => (bool) $contract['project_report_enabled'],
+            'feedback_level' => $replyIncluded ? $contract['project_feedback_level'] : ($reportIncluded ? 'report' : $contract['project_feedback_level']),
+            'report_enabled' => $reportIncluded,
             'can_reply' => $canReply,
-            'reply_limit_reached' => $canReply && ! $this->budget->hasProjectFollowupCapacity($terms ?? [], $thread->enrollment),
+            'reply_limit_reached' => $capacityReached && ! $capacityPending,
+            'reply_capacity_pending' => $capacityPending,
             'reply_enabled' => $replyIncluded,
             'attachments_enabled' => $canReply && (bool) ($contract['project_attachments_enabled'] ?? false),
             'attachment_max_files' => $canReply

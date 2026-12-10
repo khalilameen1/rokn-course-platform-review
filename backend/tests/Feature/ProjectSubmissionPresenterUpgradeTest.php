@@ -232,13 +232,39 @@ final class ProjectSubmissionPresenterUpgradeTest extends TestCase
         self::assertSame([], $offers->availablePlans($course, $enrollment, 'project_discussion')->pluck('code')->all());
         $usage->forceFill(['reserved_requests' => 1])->save();
         self::assertSame(9, $budget->projectFollowupCommittedRequests($enrollment, $usage->fresh()));
+        $terms = app(\App\Services\CourseAccessPlanService::class)->snapshot($target);
+        self::assertTrue($budget->hasProjectFollowupCapacity($terms, $enrollment));
         self::assertSame(['mentor'], $offers->availablePlans($course, $enrollment, 'project_discussion')->pluck('code')->all());
         $usage->forceFill(['used_tokens' => 5000])->save();
         self::assertSame(['mentor'], $offers->availablePlans($course, $enrollment, 'project_discussion')->pluck('code')->all());
         $usage->forceFill(['used_tokens' => 1000, 'used_cost_usd' => '.190000', 'reserved_cost_usd' => 0])->save();
         self::assertSame([], $offers->availablePlans($course, $enrollment, 'project_discussion')->pluck('code')->all());
+        self::assertFalse($budget->hasSettledProjectFollowupCapacity($terms, $usage));
+        $usage->forceFill(['used_cost_usd' => '.050000'])->save();
+        self::assertTrue($budget->hasSettledProjectFollowupCapacity($terms, $usage));
         self::assertSame(10, (int) $target->project_followup_message_limit);
         Http::assertNothingSent();
+    }
+
+    public function test_an_issued_report_survives_an_unreadable_current_enrollment_and_pending_credit_is_not_an_upgrade(): void
+    {
+        $fixture = $this->submissionFixture(upgradedToEnhanced: true);
+        $enrollment = $fixture['enrollment'];
+        $thread = $fixture['submission']->feedbackThread;
+        $service = app(ProjectFeedbackThreadService::class);
+        $usage = AiEntitlementUsage::query()->create(['enrollment_id' => $enrollment->id, 'feature' => 'project_followup',
+            'used_requests' => 9, 'reserved_requests' => 1, 'used_tokens' => 0, 'reserved_tokens' => 0,
+            'used_cost_usd' => 0, 'reserved_cost_usd' => '.020000']);
+        $payload = $service->payload($thread->fresh());
+        self::assertTrue($payload['reply_capacity_pending']);
+        self::assertFalse($payload['reply_limit_reached']);
+        $usage->forceFill(['used_requests' => 10, 'reserved_requests' => 0])->save();
+        self::assertTrue($service->payload($thread->fresh())['reply_limit_reached']);
+        $enrollment->forceFill(['access_plan_snapshot' => [], 'access_plan_id' => null])->save();
+        $payload = $service->payload($thread->fresh());
+        self::assertTrue($payload['report_enabled']);
+        self::assertSame('report', $payload['feedback_level']);
+        self::assertFalse($payload['can_reply']);
     }
 
     public function test_reply_admission_obeys_the_same_cross_thread_commitment_boundary(): void
@@ -1268,8 +1294,6 @@ final class ProjectSubmissionPresenterUpgradeTest extends TestCase
             'project_id' => $project->id,
             'enrollment_id' => $enrollment->id,
             'access_plan_id' => $reportPlan->id,
-            'feedback_level' => CourseAccessPlan::FEEDBACK_REPORT,
-            'can_reply' => false,
             'status' => 'ready',
         ]);
         ProjectFeedbackMessage::query()->create([
@@ -1316,6 +1340,7 @@ final class ProjectSubmissionPresenterUpgradeTest extends TestCase
             'code' => $enhanced ? CourseAccessPlan::MENTOR : CourseAccessPlan::GUIDED,
             'name_ar' => $enhanced ? 'التعلّم مع متابعة' : 'التعلّم مع تقرير',
             'price_coins' => $enhanced ? 600 : 400,
+            'price_egp' => $enhanced ? '300.00' : '200.00',
             'minimum_paid_coins' => 100,
             'chat_enabled' => false,
             'chat_message_limit' => 0,

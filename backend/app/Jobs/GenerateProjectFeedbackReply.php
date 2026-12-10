@@ -828,7 +828,7 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
                     ->where('thread_id', $threadId)
                     ->where('role', 'assistant')
                     ->where('client_request_id', 'reply:'.$message->public_id)
-                    ->where('status', ProjectFeedbackMessage::STREAMING)
+                    ->whereIn('status', [ProjectFeedbackMessage::QUEUED, ProjectFeedbackMessage::STREAMING])
                     ->update(['status' => ProjectFeedbackMessage::FAILED, 'error_code' => $code, 'completed_at' => now(), 'updated_at' => now()]);
             }
         }, 3);
