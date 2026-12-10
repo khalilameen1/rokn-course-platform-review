@@ -501,7 +501,7 @@ final class PruneOperationalData extends Command
     private function pruneListedFiles(FilesystemAdapter $disk, string $directory, int $limit, Closure $canDelete): int
     {
         $deleted = 0;
-        foreach ($disk->getDriver()->listContents($directory, false) as $entry) {
+        foreach ($disk->getDriver()->listContents($directory, true) as $entry) {
             if (! $entry instanceof FileAttributes || ! $canDelete($entry)) {
                 continue;
             }

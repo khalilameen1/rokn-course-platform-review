@@ -119,7 +119,7 @@ final class AdminNotificationImageRetryTest extends ApiTestCase
         Queue::assertPushed(SendStudentNotification::class, 1);
         self::assertSame($retried->id, $this->author($this->imageRequest($intentId))->id);
         Queue::assertPushed(SendStudentNotification::class, 1);
-        self::assertSame([$currentPath], $disk->files('student-notifications'));
+        self::assertSame([$currentPath], $disk->allFiles('student-notifications'));
     }
 
     #[DataProvider('imageReplayCases')]
@@ -167,7 +167,7 @@ final class AdminNotificationImageRetryTest extends ApiTestCase
         }
         self::assertSame(1, NotificationCampaign::query()->count());
         self::assertSame(1, AccountFileDeletion::query()->count());
-        self::assertSame([$path], $disk->files('student-notifications'));
+        self::assertSame([$path], $disk->allFiles('student-notifications'));
         self::assertSame($this->imageBytes(), $disk->get($path));
         Queue::assertPushed(SendStudentNotification::class, 1);
         $this->assertDatabaseHas('admin_authoring_create_intents', [
@@ -207,7 +207,7 @@ final class AdminNotificationImageRetryTest extends ApiTestCase
             self::assertArrayHasKey('authoring_request_id', $exception->errors());
         }
         self::assertSame(1, NotificationCampaign::query()->count());
-        self::assertSame([], Storage::disk('public')->files('student-notifications'));
+        self::assertSame([], Storage::disk('public')->allFiles('student-notifications'));
         Queue::assertPushed(SendStudentNotification::class, 1);
     }
 

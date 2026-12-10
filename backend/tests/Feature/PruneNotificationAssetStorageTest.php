@@ -25,8 +25,8 @@ final class PruneNotificationAssetStorageTest extends TestCase
             'name' => 'Notification cleanup learner', 'email' => 'notification-cleanup@rokn.test', 'role' => 'client', 'active' => true,
         ]);
         $old = now()->subDays(2)->timestamp;
-        $campaignImage = 'student-notifications/a-campaign.png';
-        $recentImage = 'student-notifications/a-recent.png';
+        $campaignImage = 'student-notifications/campaign-attempt/a-campaign.png';
+        $recentImage = 'student-notifications/recent-attempt/a-recent.png';
         $disk->put($campaignImage, 'campaign image');
         $disk->put($recentImage, 'recent upload');
         touch($disk->path($campaignImage), $old);
@@ -53,7 +53,7 @@ final class PruneNotificationAssetStorageTest extends TestCase
         }
         DB::table('student_notifications')->insert($inboxRows);
 
-        $orphanPaths = ['student-notifications/z-orphan-first.png', 'student-notifications/z-orphan-second.png'];
+        $orphanPaths = ['student-notifications/z-orphan-first.png', 'student-notifications/failed-attempt/z-orphan-second.png'];
         foreach ($orphanPaths as $path) {
             $disk->put($path, 'old orphan');
             touch($disk->path($path), $old);
@@ -72,16 +72,16 @@ final class PruneNotificationAssetStorageTest extends TestCase
         $disk = Storage::disk('public');
         $old = now()->subDays(2)->timestamp;
         for ($index = 1; $index <= 101; $index++) {
-            $path = 'student-notifications/orphan-'.$index.'.png';
+            $path = 'student-notifications/attempt-'.$index.'/orphan.png';
             $disk->put($path, 'old orphan');
             touch($disk->path($path), $old);
         }
 
         $this->artisan('data:prune-operational', ['--limit' => 100, '--max-seconds' => 0])
             ->expectsOutputToContain('notification_assets=100')->assertSuccessful();
-        self::assertCount(1, $disk->files('student-notifications'));
+        self::assertCount(1, $disk->allFiles('student-notifications'));
         $this->artisan('data:prune-operational', ['--limit' => 100, '--max-seconds' => 0])
             ->expectsOutputToContain('notification_assets=1')->assertSuccessful();
-        self::assertSame([], $disk->files('student-notifications'));
+        self::assertSame([], $disk->allFiles('student-notifications'));
     }
 }

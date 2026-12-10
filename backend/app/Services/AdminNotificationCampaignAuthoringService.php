@@ -98,18 +98,11 @@ final readonly class AdminNotificationCampaignAuthoringService
         $imageUrl = null;
         if ($input->image !== null) {
             $image = $input->image;
-            $logicalPath = $this->uploads->trackedUploadDestination(
+            $imagePath = $this->uploads->storeTrackedUpload(
                 $image,
                 'student-notifications',
-                'public',
-                $imageIdentity.'|'.hash_file('sha256', $image->getRealPath())
+                operationIdentity: $imageIdentity.'|'.hash_file('sha256', $image->getRealPath())
             );
-            // Keep the content identity in the filename for replay checks,
-            // but never reuse bytes an earlier failed attempt may be deleting.
-            $imagePath = dirname($logicalPath).'/'.pathinfo($logicalPath, PATHINFO_FILENAME)
-                .'-'.Str::uuid().'.'.pathinfo($logicalPath, PATHINFO_EXTENSION);
-            $this->files->trackPotentialOrphan('public', $imagePath);
-            $this->uploads->writeTrackedUpload($image, $imagePath, 'public', false);
             $imageUrl = PublicDiskUrl::from($imagePath);
         }
 
