@@ -283,7 +283,6 @@ final class CertificateIssuanceRecoveryTest extends EnrolledCourseWorkflowTestCa
         ]);
         Storage::forgetDisk('certificate-test');
         config()->set('certificate.disk', 'certificate-test');
-        config()->set('certificate.font_regular', resource_path('fonts/Cairo.ttf'));
 
         $user = $this->user('certificate@example.com');
         $course = $this->course();
@@ -327,15 +326,13 @@ final class CertificateIssuanceRecoveryTest extends EnrolledCourseWorkflowTestCa
             ->assertSee('شهادة سارية');
 
         $firstArtifact = Storage::disk('certificate-test')->get($certificate->image_path);
+        $originalPaper = getimagesize(config('certificate_legacy.template_path'));
+        self::assertSame(array_slice($originalPaper, 0, 2), array_slice(getimagesizefromstring($firstArtifact), 0, 2));
         Storage::disk('certificate-test')->delete($certificate->image_path);
         // Recovery belongs to the issued row. Even if a later deployment no
         // longer recognises the course's live selection, a complete immutable
         // snapshot must still rebuild the exact artifact.
         $course->forceFill(['certificate_text_template_key' => 'removed-template'])->save();
-        config()->set(
-            'certificate.text_templates.projects.text',
-            'نص حي جديد لا يجوز أن يغير شهادة صادرة'
-        );
 
         $recovered = app(CertificateService::class)->generate($user, $course);
 
@@ -366,7 +363,6 @@ final class CertificateIssuanceRecoveryTest extends EnrolledCourseWorkflowTestCa
         ]);
         Storage::forgetDisk('certificate-test');
         config()->set('certificate.disk', 'certificate-test');
-        config()->set('certificate.font_regular', resource_path('fonts/Cairo.ttf'));
 
         $user = $this->user('certificate-revision@example.com');
         $course = $this->course();
@@ -430,6 +426,35 @@ final class CertificateIssuanceRecoveryTest extends EnrolledCourseWorkflowTestCa
             $certificate->certificate_text
         );
         self::assertSame('editorial_v3', $certificate->certificate_design_version);
+    }
+
+    public function test_long_course_title_survives_reservation_and_background_artifact_generation(): void
+    {
+        Storage::fake('public');
+        config()->set('certificate.disk', 'public');
+        $user = $this->user('long-certificate-title@rokn.test');
+        $course = $this->course();
+        $title = str_repeat('W', 248).' مونتاج';
+        DB::table('courses')->where('id', $course->id)->update(['name_ar' => $title]);
+        DB::table('course_enrollments')->insert([
+            'user_id' => $user->id,
+            'course_id' => $course->id,
+            'is_active' => true,
+            'completed_curriculum_revision' => 1,
+            'curriculum_completed_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $service = app(CertificateService::class);
+        $certificate = $service->generate($user, $course, 'أحمد حسن علي', false);
+        self::assertNotNull($certificate);
+        self::assertSame('pending', $certificate->image_path);
+
+        (new RecoverPendingCertificate($certificate->id))->handle($service);
+
+        $certificate->refresh();
+        self::assertSame($title, $certificate->course_name);
+        self::assertTrue($certificate->hasStoredArtifact());
     }
 
     public function test_recovery_releases_a_stale_generation_lease_before_retrying(): void

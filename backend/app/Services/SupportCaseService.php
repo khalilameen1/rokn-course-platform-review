@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\FeedbackAttachment;
+use App\Jobs\DeliverReportMessage;
 use App\Models\FeedbackReport;
 use App\Models\SupportCaseEvent;
 use App\Models\SupportCaseMessage;
@@ -32,24 +33,52 @@ final class SupportCaseService
             return 0;
         }
         $hasAttachments = Schema::hasTable('feedback_attachments');
+        $reports = app(ChatwootReports::class);
+        $expired = FeedbackReport::query()->whereIn('status', self::CLOSED_STATUSES)
+            ->where('retention_until', '<=', now());
+        $ids = (clone $expired)->orderBy('id')->limit($limit)->pluck('id');
+        $deleted = 0;
+        foreach ($ids as $id) {
+            $deleted += (int) $reports->withReportLock((int) $id, fn () => DB::transaction(function () use ($expired, $id, $hasAttachments, $reports): int {
+                $report = (clone $expired)->lockForUpdate()->find($id);
+                if (! $report) {
+                    return 0;
+                }
+                // Persist remote erasure before cascading the only local thread reference.
+                $reports->recordThreadDeletion((int) $id);
+                if ($hasAttachments) {
+                    $releasedFiles = FeedbackAttachment::query()->where('feedback_report_id', $id)
+                        ->orderBy('id')->lockForUpdate()->get(['disk', 'path'])
+                        ->map(fn (FeedbackAttachment $file): array => ['disk' => (string) $file->disk, 'path' => (string) $file->path])
+                        ->all();
+                    $this->files->queueReleasedFiles($releasedFiles);
+                }
 
-        return DB::transaction(function () use ($limit, $hasAttachments): int {
-            $ids = FeedbackReport::query()->whereIn('status', self::CLOSED_STATUSES)
-                ->where('retention_until', '<=', now())
-                ->orderBy('id')->limit($limit)->lockForUpdate()->pluck('id');
-            if ($ids->isEmpty()) {
-                return 0;
+                return (int) $report->delete();
+            }, 3));
+        }
+
+        return $deleted;
+    }
+
+    public function recordChatwootReply(int $inboxId, int $conversationId, int $messageId): void
+    {
+        $reportId = DB::table('report_conversations')->where('account_key', app(ChatwootReports::class)->accountKey())
+            ->where('inbox_id', $inboxId)->where('conversation_id', $conversationId)->value('report_id');
+        if (! $reportId) {
+            return;
+        }
+        DB::transaction(function () use ($reportId, $messageId): void {
+            $report = FeedbackReport::query()->lockForUpdate()->find($reportId);
+            if (! $report?->user || ! DB::table('report_reply_receipts')->insertOrIgnore([
+                'report_id' => $reportId, 'message_id' => $messageId,
+            ])) {
+                return;
             }
-
-            if ($hasAttachments) {
-                $releasedFiles = FeedbackAttachment::query()->whereIn('feedback_report_id', $ids)
-                    ->orderBy('id')->lockForUpdate()->get(['disk', 'path'])
-                    ->map(fn (FeedbackAttachment $file): array => ['disk' => (string) $file->disk, 'path' => (string) $file->path])
-                    ->all();
-                $this->files->queueReleasedFiles($releasedFiles);
-            }
-
-            return FeedbackReport::query()->whereIn('id', $ids)->delete();
+            $report->update(['last_staff_message_at' => now(), 'version' => $report->version + 1,
+                'status' => $report->status === 'new' ? 'reviewing' : $report->status]);
+            $this->event($report, null, 'staff_replied');
+            $this->notifyReply($report, 'chatwoot:'.$messageId);
         }, 3);
     }
 
@@ -123,15 +152,18 @@ final class SupportCaseService
                 'version' => (int) $locked->version + 1,
                 'updated_at' => now(),
             ];
+            if ($fromStatus === 'waiting_for_user' || $reopened) {
+                $updates['status'] = 'reviewing';
+            }
             if ($reopened) {
                 $updates += [
-                    'status' => 'reviewing',
                     'resolved_at' => null,
                     'closed_at' => null,
                     'reopened_at' => now(),
                 ];
             }
             $locked->update($updates);
+            DeliverReportMessage::dispatch($message->id);
             $this->event($locked, $user->id, $reopened ? 'reopened' : 'learner_replied', $fromStatus, $updates['status'] ?? $fromStatus);
 
             return $message;
@@ -146,6 +178,7 @@ final class SupportCaseService
         string $clientRequestId,
         int $expectedVersion
     ): SupportCaseMessage {
+        abort_if($report->user_id, 409, 'افتح محادثة البلاغ للرد');
         $body = trim($body);
         $visibility = $visibility === SupportCaseMessage::VISIBILITY_INTERNAL
             ? SupportCaseMessage::VISIBILITY_INTERNAL
@@ -171,9 +204,6 @@ final class SupportCaseService
                 ->first();
             if ($existing) {
                 abort_unless(hash_equals((string) $existing->request_fingerprint, $fingerprint), 409);
-                if ($visibility === SupportCaseMessage::VISIBILITY_CUSTOMER && $locked->user_id) {
-                    $this->notifyCustomer($locked, $existing);
-                }
 
                 return $existing;
             }
@@ -198,9 +228,6 @@ final class SupportCaseService
             }
             $locked->update($updates);
             $this->event($locked, $staff->id, $visibility === 'internal' ? 'internal_note' : 'staff_replied');
-            if ($visibility === SupportCaseMessage::VISIBILITY_CUSTOMER && $locked->user_id) {
-                $this->notifyCustomer($locked, $message);
-            }
 
             return $message;
         }, 3);
@@ -319,7 +346,7 @@ final class SupportCaseService
         ]);
     }
 
-    private function notifyCustomer(FeedbackReport $report, SupportCaseMessage $message): void
+    public function notifyReply(FeedbackReport $report, string $receipt): void
     {
         $user = $report->user;
         if (! $user) {
@@ -336,7 +363,7 @@ final class SupportCaseService
                 link: 'rokn://support/'.$report->public_id,
                 notifiableType: FeedbackReport::class,
                 notifiableId: (int) $report->id,
-                deliveryKey: 'support-case:'.$report->id.':message:'.$message->id,
+                deliveryKey: 'support-case:'.$report->id.':'.$receipt,
                 templateVariables: ['case' => FeedbackReport::caseNumber((string) $report->public_id)]
             )
         );

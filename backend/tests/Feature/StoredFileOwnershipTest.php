@@ -40,6 +40,31 @@ final class StoredFileOwnershipTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_deleted_course_attachment_releases_its_file_only_after_the_last_live_reference(): void
+    {
+        Schema::create('course_pdfs', function (Blueprint $table): void {
+            $table->id();
+            $table->string('storage_disk');
+            $table->string('file_path');
+            $table->softDeletes();
+        });
+        try {
+            $path = 'courses/attachment.pdf';
+            $entry = ['storage_disk' => 'public', 'file_path' => $path];
+            DB::table('course_pdfs')->insert([$entry + ['deleted_at' => now()], $entry + ['deleted_at' => null]]);
+            Storage::disk('public')->put($path, 'lesson');
+            $cleanup = app(StoredFileDeletionService::class);
+            $cleanup->deleteOrQueue('public', $path);
+            $this->assertDatabaseCount('account_file_deletions', 0);
+            DB::table('course_pdfs')->whereNull('deleted_at')->update(['deleted_at' => now()]);
+            $cleanup->deleteOrQueue('public', $path);
+            (new DeleteAccountFile(AccountFileDeletion::query()->sole()->id))->handle(app(StoredFileReferenceService::class));
+            Storage::disk('public')->assertMissing($path);
+        } finally {
+            Schema::dropIfExists('course_pdfs');
+        }
+    }
+
     public function test_released_files_require_the_reference_removal_transaction(): void
     {
         try {

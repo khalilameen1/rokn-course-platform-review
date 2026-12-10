@@ -13,7 +13,6 @@ use App\Models\User;
 use App\Support\CertificateHolderName;
 use App\Support\StorageWriteOptions;
 use App\Support\StudentNotificationIntent;
-use App\Support\UnicodeText;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -82,8 +81,8 @@ class CertificateService
         if (! $certificate) {
             // Create the DB record first so the public credential ID is stable
             // across retries. Lock the course before taking its editorial
-            // snapshot: a moderator may move it to draft or change the
-            // certificate wording while this request is waiting. The fresh,
+            // snapshot: a moderator may move it to draft or publish a new
+            // curriculum revision while this request is waiting. The fresh,
             // locked aggregate is the only version that may create a new
             // credential. Lock the user first so issuance follows the same
             // boundary as account deletion and financial reversal, then lock
@@ -127,7 +126,7 @@ class CertificateService
                     if ($snapshot === null) {
                         return null;
                     }
-                    $courseName = $this->courseName($lockedCourse);
+                    $courseName = $this->snapshots->courseName($lockedCourse);
                     if ($courseName === '') {
                         return null;
                     }
@@ -223,7 +222,6 @@ class CertificateService
         $previousPath = trim((string) $certificate->image_path);
         $filePath = $this->createCertificateImage(
             $certificate,
-            $certificate->generated_at,
             $leaseId
         );
 
@@ -323,7 +321,6 @@ class CertificateService
 
     private function createCertificateImage(
         Certificate $certificate,
-        \DateTimeInterface $generatedAt,
         string $generationLeaseId
     ): ?string {
         try {
@@ -332,10 +329,8 @@ class CertificateService
                 return null;
             }
 
-            // Dispatch from immutable issuance metadata, never today's course settings.
-            $version = trim((string) $certificate->certificate_design_version);
-            $encoded = $version === ''
-                ? $this->legacyArtwork->render($certificate, $generatedAt, $destination)
+            $encoded = $certificate->certificate_design_version === null
+                ? $this->legacyArtwork->render($certificate, $certificate->generated_at, $destination)
                 : $this->artwork->render($certificate, $destination);
             if ($encoded === null || $encoded === '') {
                 return null;
@@ -377,26 +372,5 @@ class CertificateService
         } catch (\Throwable $exception) {
             report($exception);
         }
-    }
-
-    private function courseName(Course $course): string
-    {
-        return $this->firstText([
-            $course->getRawOriginal('name_ar'),
-            $course->getRawOriginal('name_en'),
-        ]);
-    }
-
-    /** @param array<int, mixed> $values */
-    private function firstText(array $values): string
-    {
-        foreach ($values as $value) {
-            $text = UnicodeText::clean($value, false);
-            if ($text !== '') {
-                return $text;
-            }
-        }
-
-        return '';
     }
 }

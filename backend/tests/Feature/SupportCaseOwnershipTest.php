@@ -115,7 +115,7 @@ final class SupportCaseOwnershipTest extends TestCase
         $input = ['client_request_id' => (string) Str::uuid(), 'message' => 'متابعة الطلب'];
 
         $this->getJson($url)->assertUnauthorized();
-        $this->postJson('/api/v1/feedback', $input + ['category' => 'bug'])->assertUnauthorized();
+        $this->postJson('/api/v1/support/widget-session', $input)->assertUnauthorized();
         $this->postJson($url.'/messages', $input)->assertUnauthorized();
         $this->app['auth']->forgetGuards();
         $this->withToken($this->owner()->generateApiToken());
@@ -133,28 +133,36 @@ final class SupportCaseOwnershipTest extends TestCase
             'client_request_id' => (string) Str::uuid(), 'category' => 'bug',
             'message' => 'الصورة توضح المشكلة عند فتح الكورس',
         ];
-        $token = $this->owner()->generateApiToken();
+        $owner = $this->owner();
+        $report = $this->report(['user_id' => $owner->id]);
+        $token = $owner->generateApiToken();
         $send = fn (array $input) => $this->call(
-            'POST', '/api/v1/feedback', $input, [], ['screenshot' => $image],
+            'POST', '/api/v1/feedback/'.$report->public_id.'/messages', $input, [], ['screenshot' => $image],
             ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$token]
         );
-        $first = $send($data)->assertCreated()->assertJsonPath('data.replayed', false);
+        $first = $send($data)->assertOk();
         $url = $first->json('data.messages.0.attachments.0.url');
-        $report = FeedbackReport::query()->sole();
         $attachment = $report->attachments()->sole();
         $bytes = Storage::disk('feedback')->get($attachment->path);
         self::assertSame('image/jpeg', $attachment->mime_type);
         self::assertSame(2048, (int) $attachment->width);
         self::assertSame(hash('sha256', $bytes), $attachment->sha256);
         self::assertSame(strlen($bytes), (int) $attachment->size_bytes);
-        $send($data)->assertOk()->assertJsonPath('data.replayed', true)
+        $send($data)->assertOk()
             ->assertJsonPath('data.public_id', $report->public_id);
         $send([...$data, 'message' => 'رسالة مختلفة تستخدم نفس رقم الطلب'])->assertStatus(409);
         self::assertSame(1, $report->messages()->count());
         self::assertSame(1, $report->attachments()->count());
         self::assertCount(1, Storage::disk('feedback')->allFiles());
-        $this->get($url)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->get($url)->assertOk()->assertHeader('Content-Type', 'image/jpeg')
+            ->assertHeader('Content-Disposition', 'inline; filename=rokn-support-'.FeedbackReport::caseNumber($report->public_id).'-'.$attachment->id.'.jpg');
         $this->get($url.'&tampered=1')->assertForbidden();
+        Storage::disk('feedback')->put($attachment->path, 'bytes different from the checksum');
+        $this->get($url)->assertGone();
+        $this->get($url)->assertGone();
+        self::assertSame('sanitized', $attachment->fresh()->scan_status);
+        Storage::disk('feedback')->put($attachment->path, $bytes);
+        $this->get($url)->assertOk();
         $this->travel(16)->minutes();
         $this->get($url)->assertForbidden();
         Http::assertNothingSent();
