@@ -242,10 +242,7 @@ final readonly class KashierReconciliationService
                     'kashier_api_response' => $response,
                 ]
             );
-            if (
-                $reconciled->status !== Order::STATUS_APPROVED
-                || $reconciled->financial_status !== Order::FINANCIAL_SETTLED
-            ) {
+            if (! $reconciled->isFinanciallyEffective()) {
                 $this->recordFinding(
                     $reconciled,
                     'captured_local_fulfillment_blocked',
