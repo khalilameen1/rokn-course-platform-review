@@ -18,6 +18,7 @@ final class ProjectReportRetryPolicy
         if (
             ! in_array($failureReason, [
                 'provider_unavailable',
+                'ai_temporarily_unavailable',
                 'ai_rate_limited',
                 'worker_failed',
                 'ai_consent_required',
