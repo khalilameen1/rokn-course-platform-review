@@ -183,18 +183,36 @@ export default function SocialAuthShell() {
     void clearPendingLoginReturnTo().catch(() => undefined);
   };
 
+  const adoptExistingSession = () => {
+    const snapshot = peekSecureSession();
+    // Once secure storage has resolved, Redux cannot revive its old account.
+    const session =
+      snapshot.ready || extractApiToken(snapshot.session)
+        ? snapshot.session
+        : currentSession;
+    if (!extractApiToken(session)) return false;
+    dispatch(saveLoginData(session));
+    finishExistingSessionNavigation();
+    return true;
+  };
+
   useEffect(() => {
     mountedRef.current = true;
     const unsubscribe = onDeviceSocialAuthMethodsChanged(live => {
       const generation = ++authMethodsGenerationRef.current;
       const apply = (event: AuthFlowEvent) => {
         if (generation !== authMethodsGenerationRef.current) return;
-        if (authAttemptInFlightRef.current) deferredDiscoveryRef.current = event;
+        if (authAttemptInFlightRef.current)
+          deferredDiscoveryRef.current = event;
         else sendAuthFlow(event);
       };
       void live.then(
         methods => apply({type: 'discovered', methods}),
-        error => apply({type: 'discovery_failed', failureCode: socialAuthFailureCode(error)}),
+        error =>
+          apply({
+            type: 'discovery_failed',
+            failureCode: socialAuthFailureCode(error),
+          }),
       );
     });
     void loadAuthMethods().catch(() => undefined);
@@ -286,14 +304,7 @@ export default function SocialAuthShell() {
     }
     // Switching identities must pass through logout so push bindings, pending
     // writes and account-scoped caches are closed under their original owner.
-    const existingSession = extractApiToken(currentSession)
-      ? currentSession
-      : peekSecureSession().session;
-    if (extractApiToken(existingSession)) {
-      dispatch(saveLoginData(existingSession));
-      finishExistingSessionNavigation();
-      return;
-    }
+    if (adoptExistingSession()) return;
     const intentGeneration = ++authIntentGenerationRef.current;
     const stillOwnsIntent = () =>
       mountedRef.current &&
@@ -390,15 +401,18 @@ export default function SocialAuthShell() {
         });
       }
       const message = socialAuthMessage(code);
-      if (message) Alert.alert('تعذّر تسجيل الدخول', message, [
-        {text: 'إغلاق', style: 'cancel'},
-        {text: 'تواصل معنا', onPress: openPublicContact},
-      ]);
+      if (message)
+        Alert.alert('تعذّر تسجيل الدخول', message, [
+          {text: 'إغلاق', style: 'cancel'},
+          {text: 'تواصل معنا', onPress: openPublicContact},
+        ]);
     } finally {
       if (authAttemptInFlightRef.current === attempt) {
         authAttemptInFlightRef.current = null;
         if (mountedRef.current) {
-          sendAuthFlow(deferredDiscoveryRef.current ?? {type: 'authorization_finished'});
+          sendAuthFlow(
+            deferredDiscoveryRef.current ?? {type: 'authorization_finished'},
+          );
           deferredDiscoveryRef.current = null;
         }
       }
@@ -415,14 +429,7 @@ export default function SocialAuthShell() {
     authIntentGenerationRef.current += 1;
     authAttemptInFlightRef.current = null;
     sendAuthFlow({type: 'authorization_finished'});
-    const existingSession = extractApiToken(currentSession)
-      ? currentSession
-      : peekSecureSession().session;
-    if (extractApiToken(existingSession)) {
-      dispatch(saveLoginData(existingSession));
-      finishExistingSessionNavigation();
-      return;
-    }
+    if (adoptExistingSession()) return;
     // Guest browsing never mutates the secure account store. Deleting a
     // keychain session here raced a late cold-start restore and could log out
     // an existing learner merely for backing out of the Login screen.
@@ -431,6 +438,8 @@ export default function SocialAuthShell() {
       clearPendingLoginReturnTo(),
     ]).then(() => undefined);
     await settleWithin(cleanupAbandonedLogin, undefined, 600);
+    // Cold-start restore can finish while the abandoned attempt is removed.
+    if (adoptExistingSession()) return;
     dispatch(LogOut());
     if (navigation.canGoBack()) {
       // Closing a sheet must reveal the same mounted page and scroll position.
@@ -442,7 +451,9 @@ export default function SocialAuthShell() {
 
   const recommendedProvider = authMethods?.recommendedProvider;
   const recommendationText = authMethods?.recommendationText
-    ? formatAuthoredDisplayText(cleanUnicodeText(authMethods.recommendationText))
+    ? formatAuthoredDisplayText(
+        cleanUnicodeText(authMethods.recommendationText),
+      )
     : null;
   const providerOrder = [
     ...(recommendedProvider ? [recommendedProvider] : []),

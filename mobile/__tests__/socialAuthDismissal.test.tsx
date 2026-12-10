@@ -2,11 +2,17 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
 const mockDispatch = jest.fn();
-const mockWatchMethods = jest.fn((_listener: (methods: Promise<unknown>) => void) => () => undefined);
+const mockWatchMethods = jest.fn(
+  (_listener: (methods: Promise<unknown>) => void) => () => undefined,
+);
 const mockReadMethods = jest.fn(async () => ({providers: ['google']}));
 const mockDeleteAttempt = jest.fn(async () => undefined);
 const mockClearReturn = jest.fn(async () => undefined);
-const mockPeek = jest.fn((): {session: {token: string} | null} => ({session: null}));
+type TestSession = {token: string} | null;
+let mockCurrentSession: TestSession = null;
+const mockPeek = jest.fn((): {ready?: boolean; session: TestSession} => ({
+  session: null,
+}));
 const mockNavigation = {
   addListener: jest.fn(() => () => undefined),
   canGoBack: jest.fn(() => true),
@@ -23,7 +29,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 jest.mock('react-redux', () => ({
   useDispatch: () => mockDispatch,
-  useSelector: () => null,
+  useSelector: () => mockCurrentSession,
 }));
 jest.mock('../src/services/accountStorage', () => ({
   extractApiToken: (session: {token?: string} | null) => session?.token || '',
@@ -33,7 +39,9 @@ jest.mock('../src/store/reducers/auth', () => ({
   saveLoginData: (session: unknown) => ({type: 'login', payload: session}),
 }));
 jest.mock('../src/services/socialAuth', () => ({
-  onDeviceSocialAuthMethodsChanged: (listener: (methods: Promise<unknown>) => void) => mockWatchMethods(listener),
+  onDeviceSocialAuthMethodsChanged: (
+    listener: (methods: Promise<unknown>) => void,
+  ) => mockWatchMethods(listener),
   getSocialAuthMethods: () => mockReadMethods(),
   signInWithSocialProvider: jest.fn(),
 }));
@@ -60,6 +68,7 @@ describe('login sheet dismissal', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockCurrentSession = null;
     mockPeek.mockReturnValue({session: null});
     mockNavigation.canGoBack.mockReturnValue(true);
     await act(async () => {
@@ -75,15 +84,28 @@ describe('login sheet dismissal', () => {
   it('uses the live methods even when the original cache read finishes later', async () => {
     act(() => renderer.unmount());
     let finishCache!: (value: {providers: string[]}) => void;
-    mockReadMethods.mockReturnValueOnce(new Promise(resolve => {finishCache = resolve;}));
-    await act(async () => { renderer = TestRenderer.create(<SocialAuthShell />); });
-    const onLive = mockWatchMethods.mock.calls[mockWatchMethods.mock.calls.length - 1][0];
+    mockReadMethods.mockReturnValueOnce(
+      new Promise(resolve => {
+        finishCache = resolve;
+      }),
+    );
+    await act(async () => {
+      renderer = TestRenderer.create(<SocialAuthShell />);
+    });
+    const onLive =
+      mockWatchMethods.mock.calls[mockWatchMethods.mock.calls.length - 1][0];
     await act(async () => onLive(Promise.resolve({providers: ['tiktok']})));
     await act(async () => finishCache({providers: ['google']}));
 
-    expect(renderer.root.findByType(SocialAuthView).props.orderedProviderIds).toEqual(['tiktok']);
-    await act(async () => onLive(Promise.reject(new Error('SOCIAL_AUTH_METHODS_CONTRACT_INVALID'))));
-    expect(renderer.root.findByType(SocialAuthView).props.orderedProviderIds).toEqual([]);
+    expect(
+      renderer.root.findByType(SocialAuthView).props.orderedProviderIds,
+    ).toEqual(['tiktok']);
+    await act(async () =>
+      onLive(Promise.reject(new Error('SOCIAL_AUTH_METHODS_CONTRACT_INVALID'))),
+    );
+    expect(
+      renderer.root.findByType(SocialAuthView).props.orderedProviderIds,
+    ).toEqual([]);
   });
 
   it('reveals the mounted page without resetting its scroll or course state', async () => {
@@ -129,5 +151,65 @@ describe('login sheet dismissal', () => {
     expect(mockDispatch).not.toHaveBeenCalledWith({type: 'logout'});
     expect(mockDeleteAttempt).not.toHaveBeenCalled();
     expect(mockResetState).toHaveBeenCalledWith(mockReturnTo, 'authenticated');
+  });
+  it('keeps an account restored while closing instead of replacing it with guest state', async () => {
+    let finishCleanup!: () => void;
+    mockDeleteAttempt.mockReturnValueOnce(
+      new Promise<void>(resolve => {
+        finishCleanup = resolve;
+      }),
+    );
+    let closing!: Promise<void>;
+    await act(async () => {
+      closing = renderer.root.findByType(SocialAuthView).props.onExplore();
+      await Promise.resolve();
+    });
+    expect(mockDispatch).not.toHaveBeenCalled();
+    mockPeek.mockReturnValue({
+      ready: true,
+      session: {token: 'restored-during-close'},
+    });
+    await act(async () => {
+      finishCleanup();
+      await closing;
+    });
+    expect(mockDispatch).toHaveBeenCalledWith({
+      type: 'login',
+      payload: {token: 'restored-during-close'},
+    });
+    expect(mockDispatch).not.toHaveBeenCalledWith({type: 'logout'});
+    expect(mockNavigation.goBack).not.toHaveBeenCalled();
+    expect(mockResetState).toHaveBeenCalledWith(mockReturnTo, 'authenticated');
+  });
+
+  it('uses the durable replacement instead of an older rendered account', async () => {
+    mockCurrentSession = {token: 'old-rendered-session'};
+    mockPeek.mockReturnValue({
+      ready: true,
+      session: {token: 'current-session'},
+    });
+    await act(async () => renderer.update(<SocialAuthShell />));
+    await dismiss();
+    expect(mockDispatch).toHaveBeenCalledWith({
+      type: 'login',
+      payload: {token: 'current-session'},
+    });
+    expect(mockDispatch).not.toHaveBeenCalledWith({
+      type: 'login',
+      payload: mockCurrentSession,
+    });
+  });
+
+  it('does not resurrect a rendered account after secure logout has completed', async () => {
+    mockCurrentSession = {token: 'signed-out-session'};
+    mockPeek.mockReturnValue({ready: true, session: null});
+    await act(async () => renderer.update(<SocialAuthShell />));
+    await dismiss();
+    expect(mockDispatch).toHaveBeenCalledWith({type: 'logout'});
+    expect(mockDispatch).not.toHaveBeenCalledWith({
+      type: 'login',
+      payload: mockCurrentSession,
+    });
+    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
   });
 });
