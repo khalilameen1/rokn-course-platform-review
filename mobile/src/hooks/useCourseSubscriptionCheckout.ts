@@ -5,6 +5,7 @@ import {
 } from '../services/coinCheckoutProvider';
 import {
   acknowledgePendingCheckoutReturn,
+  claimPendingCheckoutReturn,
   savePendingCheckoutReturn,
 } from '../navigation/checkoutReturn';
 import {AppState} from 'react-native';
@@ -140,7 +141,17 @@ export function useCourseSubscriptionCheckout({
     },
     [canReopen],
   );
+  const returnClaimRef = useRef<Awaited<ReturnType<typeof savePendingCheckoutReturn>>>(undefined);
+  const clearSettledReturn = useCallback(async (next: CourseCheckout) => {
+    if (next.status === 'pending_payment' || next.status === 'quoted') return;
+    const claim = returnClaimRef.current ?? await claimPendingCheckoutReturn().catch(() => undefined);
+    if (claim?.checkoutId === next.id) {
+      returnClaimRef.current = undefined;
+      await acknowledgePendingCheckoutReturn(claim).catch(() => undefined);
+    }
+  }, []);
   const acceptCompleted = useCallback(async (next: CourseCheckout) => {
+    await clearSettledReturn(next);
     const isCompleted = next.status === 'completed';
     const target = current.current;
     const matchesSelection =
@@ -163,7 +174,7 @@ export function useCourseSubscriptionCheckout({
       // closed or the process is gone. This callback only updates learner UI.
       if (matchesSelection) await callback.current();
     }
-  }, []);
+  }, [clearSettledReturn]);
 
   useEffect(() => {
     const token = ++generation.current;
@@ -311,6 +322,7 @@ export function useCourseSubscriptionCheckout({
         if (next.courseId === courseId && next.status === 'completed') {
           await acceptCompleted(next);
         } else {
+          await clearSettledReturn(next);
           // Requote the current course against the authoritative updated balance.
           setReloadKey(value => value + 1);
         }
@@ -324,7 +336,7 @@ export function useCourseSubscriptionCheckout({
         }
       }
     },
-    [acceptCompleted, blockingCheckout, courseId, owns],
+    [acceptCompleted, blockingCheckout, clearSettledReturn, courseId, owns],
   );
 
   const refreshPending = useCallback(
@@ -466,23 +478,24 @@ export function useCourseSubscriptionCheckout({
         const blocker = blockingCheckoutFrom(error);
         if (!blocker || courseCheckoutTransport.kind !== 'external')
           throw error;
-        const previous = await resumeCourseCheckout(blocker.id);
+        let previous = await resumeCourseCheckout(blocker.id);
         assertAccountSessionBoundary(boundary);
         if (!owns(token)) return;
-        if (
-          previous.id !== blocker.id ||
-          previous.courseId !== blocker.courseId ||
-          !canReopen(previous)
-        )
+        if (previous.id !== blocker.id || previous.courseId !== blocker.courseId)
           throw error;
-        const released = await cancelCourseCheckout(previous.id);
-        assertAccountSessionBoundary(boundary);
-        if (!owns(token)) return;
-        if (released.status === 'pending_payment') throw error;
-        if (released.status === 'completed' && released.courseId === courseId) {
-          await acceptCompleted(released);
+        if (previous.status === 'pending_payment' && canReopen(previous)) {
+          previous = await cancelCourseCheckout(blocker.id);
+          assertAccountSessionBoundary(boundary);
+          if (!owns(token)) return;
+          if (previous.id !== blocker.id || previous.courseId !== blocker.courseId)
+            throw error;
+        }
+        if (previous.status === 'completed') {
+          await acceptCompleted(previous);
           return;
         }
+        if (!['cancelled', 'expired', 'reconfirm_required'].includes(previous.status))
+          throw error;
         next = await authorizeCourseCheckout(quote.id);
       }
       assertAccountSessionBoundary(boundary);
@@ -499,7 +512,7 @@ export function useCourseSubscriptionCheckout({
         next.paymentUrl &&
         next.orderRef
       ) {
-        const returnClaim = await savePendingCheckoutReturn(
+        returnClaimRef.current = await savePendingCheckoutReturn(
           {
             name: 'CourseDetails',
             params: {
@@ -510,6 +523,7 @@ export function useCourseSubscriptionCheckout({
             },
           },
           boundary,
+          next.id,
         );
         assertAccountSessionBoundary(boundary);
         if (!owns(token)) return;
@@ -533,10 +547,6 @@ export function useCourseSubscriptionCheckout({
           showPendingCheckout(next);
         } else {
           await acceptCompleted(next);
-          if (returnClaim)
-            await acknowledgePendingCheckoutReturn(returnClaim).catch(
-              () => undefined,
-            );
         }
         return;
       }
@@ -625,6 +635,7 @@ export function useCourseSubscriptionCheckout({
         await acceptCompleted(next);
         return;
       }
+      await clearSettledReturn(next);
       setQuote(next);
       setReloadKey(value => value + 1);
     } catch {
@@ -638,6 +649,7 @@ export function useCourseSubscriptionCheckout({
     }
   }, [
     acceptCompleted,
+    clearSettledReturn,
     blockingCheckout,
     owns,
     resolveBlockingCheckout,
