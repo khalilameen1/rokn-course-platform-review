@@ -59,6 +59,11 @@ final class AdminProductOperationsReadServiceTest extends TestCase
             'status' => 'open', 'summary' => 'Existing unresolved incident',
             'first_seen_at' => now()->subHour(), 'last_seen_at' => now()->subHour(),
         ]);
+        $warning = OperationalIncident::query()->create([
+            'code' => 'older-warning', 'category' => 'queue', 'severity' => 'warning',
+            'status' => 'open', 'summary' => 'Older warning',
+            'first_seen_at' => now()->subHours(2), 'last_seen_at' => now(),
+        ]);
         $flag = ProductFeatureFlag::query()->create([
             'key' => 'checkout', 'enabled' => false, 'rollout_percentage' => 0,
             'owner' => 'operations', 'reason' => 'Keep checkout closed',
@@ -73,7 +78,7 @@ final class AdminProductOperationsReadServiceTest extends TestCase
         self::assertSame([], $writes);
         self::assertSame($incidentBefore, $incident->fresh()->getAttributes());
         self::assertSame($flagBefore, $flag->fresh()->getAttributes());
-        self::assertSame([$incident->id], $report['operationalIncidents']->modelKeys());
+        self::assertSame([$incident->id, $warning->id], $report['operationalIncidents']->modelKeys());
         self::assertFalse($report['featureFlags']['checkout']['enabled']);
         self::assertSame('Keep checkout closed', $report['featureFlags']['checkout']['reason']);
         self::assertEqualsCanonicalizing([

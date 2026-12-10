@@ -77,7 +77,7 @@ final class ProductOperationsSchema
                     ]),
                     Section::make('الأعطال المفتوحة')->schema([
                         self::rows('incidents', $report['operationalIncidents']->map(fn ($row): array => [
-                            'summary' => $row->summary, 'severity' => $row->severity === 'critical' ? 'حرج' : 'تنبيه', 'code' => $row->code,
+                            'summary' => $row->summary, 'severity' => $row->severityLabel(), 'code' => $row->code,
                             'affected' => number_format($row->affected_count), 'first' => self::date($row->first_seen_at), 'last' => self::date($row->last_seen_at),
                         ]), ['summary' => 'العطل', 'severity' => 'الحالة', 'code' => 'الكود', 'affected' => 'الأثر', 'first' => 'بدأ بتوقيت القاهرة', 'last' => 'آخر رصد بتوقيت القاهرة']),
                     ]),

@@ -229,7 +229,7 @@ final class AdminProductOperationsReadService
         $operationalIncidents = Schema::hasTable('operational_incidents')
             ? OperationalIncident::query()
                 ->where('status', OperationalIncident::STATUS_OPEN)
-                ->orderByRaw("CASE WHEN severity = 'critical' THEN 0 ELSE 1 END")
+                ->scopes('criticalFirst')
                 ->orderBy('first_seen_at')
                 ->limit(50)
                 ->get()

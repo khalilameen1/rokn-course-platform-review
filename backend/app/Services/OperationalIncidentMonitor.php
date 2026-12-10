@@ -7,7 +7,6 @@ namespace App\Services;
 use App\Models\OperationalIncident;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Monolog\Level;
 
 final readonly class OperationalIncidentMonitor
 {
@@ -45,8 +44,8 @@ final readonly class OperationalIncidentMonitor
                 $incident = OperationalIncident::query()->lockForUpdate()->firstOrNew(['code' => $code]);
                 $wasOpen = $incident->exists && $incident->status === OperationalIncident::STATUS_OPEN;
                 $escalated = $wasOpen
-                    && $this->severityRank((string) $item['severity'])
-                        > $this->severityRank((string) $incident->severity);
+                    && OperationalIncident::severityRank((string) $item['severity'])
+                        > OperationalIncident::severityRank((string) $incident->severity);
                 $shouldAlert = ! $wasOpen
                     || $escalated
                     || ! $incident->last_alerted_at
@@ -120,7 +119,7 @@ final readonly class OperationalIncidentMonitor
             $add(
                 'scheduler.stale',
                 'scheduler',
-                $age === null || $age >= 600 ? 'critical' : 'warning',
+                $this->heartbeatSeverity($age),
                 'الجدولة الدورية لا ترسل نبضًا حديثًا',
                 1,
                 ['age_seconds' => $age]
@@ -132,7 +131,7 @@ final readonly class OperationalIncidentMonitor
                 $add(
                     $this->queueCode((string) $queue, 'stale'),
                     'queue',
-                    $age === null || $age >= 600 ? 'critical' : 'warning',
+                    $this->heartbeatSeverity($age),
                     'عامل طابور '.$queue.' لا ينفذ مهامًا حديثة',
                     max(1, (int) ($state['size'] ?? 0)),
                     ['queue' => $queue, 'size' => $state['size'], 'age_seconds' => $age]
@@ -148,7 +147,7 @@ final readonly class OperationalIncidentMonitor
                 $add(
                     $this->queueCode((string) $queue, 'backlog'),
                     'queue',
-                    $size >= $limit * 2 ? 'critical' : 'warning',
+                    $size >= $limit * 2 ? OperationalIncident::SEVERITY_CRITICAL : OperationalIncident::SEVERITY_WARNING,
                     'طابور '.$queue.' ينمو أسرع من الاستهلاك',
                     (int) $size,
                     ['queue' => $queue, 'size' => $size, 'limit' => $limit]
@@ -201,8 +200,8 @@ final readonly class OperationalIncidentMonitor
                 $category.'.'.$key,
                 $category,
                 $count >= 20 || in_array($key, ['failed', 'expired_reservations'], true)
-                    ? 'critical'
-                    : 'warning',
+                    ? OperationalIncident::SEVERITY_CRITICAL
+                    : OperationalIncident::SEVERITY_WARNING,
                 $summary,
                 $affected,
                 ['count' => $count, 'oldest_at' => $source[$key.'_oldest_at'] ?? null]
@@ -217,12 +216,10 @@ final readonly class OperationalIncidentMonitor
         return 'queue.'.preg_replace('/[^a-z0-9_-]/i', '_', $queue).'.'.$condition;
     }
 
-    private function severityRank(string $severity): int
+    private function heartbeatSeverity(int|float|null $age): string
     {
-        return match ($severity) {
-            'critical' => Level::Critical->value,
-            'warning' => Level::Warning->value,
-            default => 0,
-        };
+        return $age === null || $age >= 600
+            ? OperationalIncident::SEVERITY_CRITICAL
+            : OperationalIncident::SEVERITY_WARNING;
     }
 }

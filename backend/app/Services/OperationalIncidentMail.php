@@ -34,7 +34,7 @@ final readonly class OperationalIncidentMail
         foreach ($alerts as $incident) {
             $body .= sprintf(
                 "[%s] %s\nالمتأثرون أو العناصر: %d\nالرمز: %s\n\n",
-                $incident->severity === 'critical' ? 'حرج' : 'تنبيه',
+                $incident->severityLabel(),
                 $incident->summary,
                 $incident->affected_count,
                 $incident->code

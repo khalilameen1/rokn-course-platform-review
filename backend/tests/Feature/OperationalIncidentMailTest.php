@@ -109,6 +109,7 @@ final class OperationalIncidentMailTest extends TestCase
         $pending = InternalSignal::query()->where('type', InternalSignal::OPERATIONAL_ALERT_EMAIL)
             ->where('status', InternalSignal::STATUS_PENDING)->sole();
         self::assertSame($failed->id, $pending->payload['admin_id']);
+        self::assertStringContainsString('[حرج] عامل طابور operations لا ينفذ مهامًا حديثة', $pending->payload['body']);
         $this->assertDatabaseHas('operational_incidents', [
             'code' => 'queue.operations.stale', 'status' => OperationalIncident::STATUS_OPEN,
         ]);
