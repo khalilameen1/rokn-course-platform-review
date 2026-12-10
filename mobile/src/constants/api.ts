@@ -263,7 +263,7 @@ export const onRejectedResponse = async (error: unknown): Promise<never> => {
       }
     }
     const {expireAccountSession} = await import('../services/accountExit');
-    await expireAccountSession(rejectedToken, rejection);
+    await expireAccountSession(rejectedToken);
   }
 
   // Record only terminal availability failures. Validation, permissions and

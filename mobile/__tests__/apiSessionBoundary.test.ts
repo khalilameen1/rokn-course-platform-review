@@ -16,6 +16,8 @@ jest.mock('../src/services/accountStorage', () => ({
       ? String((value as {api_token: unknown}).api_token)
       : null,
   getItem: (...args: unknown[]) => mockGetItem(...args),
+  getCurrentAccountStorageScope: jest.fn(),
+  getCurrentGuestJourneyScope: jest.fn(async () => 'guest-shared-device'),
   removeItem: jest.fn(),
   rotateGuestStorageScope: jest.fn(),
   captureAccountSessionBoundary: jest.fn(async () => ({
@@ -104,9 +106,18 @@ const expectApiErrorFor = (rejected: unknown, response: {status: number}) => {
   });
 };
 import {deleteSecureSessionIfToken} from '../src/services/secureSession';
-import {navigate, openRoknDestination} from '../src/navigation/rootNavigation';
+import {
+  getLoginReturnToSnapshot,
+  navigate,
+  openRoknDestination,
+} from '../src/navigation/rootNavigation';
+import {savePendingLoginReturnTo} from '../src/navigation/authReturn';
+import {loginReturnStorageKey} from '../src/services/navigationReturnStorage';
+import {invalidateLocalPushDeviceRegistration} from '../src/services/pushDeviceState';
+import {quiesceLearningRuntime} from '../src/services/courseLearningApi';
 import {
   clearAccountScopedStorage,
+  getCurrentAccountStorageScope,
   rotateGuestStorageScope,
 } from '../src/services/accountStorage';
 import {store} from '../src/store/store';
@@ -358,6 +369,49 @@ describe('public request session boundary', () => {
     expect(navigate).not.toHaveBeenCalled();
     expect(store.dispatch).not.toHaveBeenCalled();
     expect(rotateGuestStorageScope).not.toHaveBeenCalled();
+  });
+
+  it('retires an expired session only while it owns the stored return route', async () => {
+    const actualReturn = jest.requireActual<typeof import('../src/navigation/authReturn')>(
+      '../src/navigation/authReturn',
+    );
+    const route = {name: 'Reels', params: {courseId: '42', reelId: '8'}} as const;
+    const expired = {ready: true, session: {api_token: 'expired-course'}, epoch: 13};
+    mockPeekSession.mockReturnValue(expired);
+    jest.mocked(getLoginReturnToSnapshot).mockReturnValueOnce(route);
+    jest.mocked(savePendingLoginReturnTo).mockImplementationOnce(
+      actualReturn.savePendingLoginReturnTo,
+    );
+    jest.mocked(getCurrentAccountStorageScope).mockImplementationOnce(async () => {
+      // The provider commits another sign-in before the pending route resolves
+      // its storage owner. This is still the course from the expired session.
+      mockPeekSession.mockReturnValue({
+        ready: true,
+        session: {api_token: 'new-course'},
+        epoch: 14,
+      });
+      return 'user-replacement';
+    });
+    const response = {status: 401};
+    try {
+      expectApiErrorFor(
+        await onRejectedResponse({
+          response,
+          config: {
+            headers: new AxiosHeaders({Authorization: 'Bearer expired-course'}),
+          },
+        }).catch(error => error),
+        response,
+      );
+      await expect(AsyncStorage.getItem(loginReturnStorageKey)).resolves.toBeNull();
+      expect(cancelLearningReminders).not.toHaveBeenCalled();
+      expect(invalidateLocalPushDeviceRegistration).not.toHaveBeenCalled();
+      expect(quiesceLearningRuntime).not.toHaveBeenCalled();
+      expect(deleteSecureSessionIfToken).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+    } finally {
+      await AsyncStorage.removeItem(loginReturnStorageKey);
+    }
   });
 
   it.each([
