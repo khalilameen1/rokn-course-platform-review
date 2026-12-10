@@ -12,6 +12,7 @@ use App\Models\Course;
 use App\Models\CourseEnrollment;
 use App\Models\CourseModule;
 use App\Models\CourseSection;
+use App\Models\Lesson;
 use App\Models\Project;
 use App\Models\ProjectSubmission;
 use App\Models\User;
@@ -66,7 +67,7 @@ final class AdminStudentProgressViewsTest extends TestCase
             ->assertTableActionHasUrl('progress', StudentProgressResource::getUrl('view', ['record' => $student]), $student);
         $row = $page->instance()->getTableRecords()->items()[0];
         self::assertSame('كورس التقدم', data_get($row->getAttribute('learning_progress'), 'course.title'));
-        self::assertSame(0, data_get($row->getAttribute('learning_progress'), 'progress.total_sections'));
+        self::assertSame(1, data_get($row->getAttribute('learning_progress'), 'progress.total_sections'));
         $page->filterTable('course_id', null)->assertCountTableRecords(27)->set('paginators.page', 2);
         self::assertCount(2, $page->instance()->getTableRecords()->items());
     }
@@ -77,7 +78,7 @@ final class AdminStudentProgressViewsTest extends TestCase
         $empty = $this->dashboardUser('client', 'progress-empty@rokn.test');
         $this->actingAs($admin, 'web');
         $page = Livewire::test(ViewStudentProgress::class, ['record' => $student->id]);
-        self::assertSame(['courses' => 1, 'completed' => 0, 'sections' => 0, 'percentage' => 0], $page->instance()->totals());
+        self::assertSame(['courses' => 1, 'completed' => 0, 'sections' => 1, 'percentage' => 0], $page->instance()->totals());
         Livewire::test(ViewStudentProgress::class, ['record' => $empty->id])->assertSee('لا توجد كورسات نشطة');
         DB::enableQueryLog();
         DB::flushQueryLog();
@@ -90,7 +91,7 @@ final class AdminStudentProgressViewsTest extends TestCase
 
     public function test_an_unfinished_section_has_activity_but_never_a_completion_date(): void
     {
-        [$admin, $student, $course] = $this->records();
+        [$admin, $student, $course] = $this->records(withLesson: false);
         $module = CourseModule::query()->create(['course_id' => $course->id, 'title_ar' => 'الوحدة', 'order' => 1]);
         $project = Project::query()->create(['requirements_text' => 'نفذ المشروع']);
         $section = CourseSection::query()->create(['course_id' => $course->id, 'module_id' => $module->id,
@@ -103,6 +104,15 @@ final class AdminStudentProgressViewsTest extends TestCase
         self::assertNull($detail['sections_detail']->sole()['completed_at']);
         $this->actingAs($admin, 'web');
         Livewire::test(ViewStudentProgress::class, ['record' => $student->id])->assertSee('0 من 1')->assertDontSee('الاكتمال بتوقيت القاهرة');
+    }
+
+    public function test_an_empty_course_is_excluded_from_the_staff_filter_summary_and_workspace(): void
+    {
+        [, $student, $course] = $this->records(withLesson: false);
+        $reader = app(AdminStudentProgressReadService::class);
+        self::assertEmpty($reader->workspace((int) $student->id)['coursesProgress']);
+        self::assertFalse($reader->query(['course_id' => $course->id])->whereKey($student->id)->exists());
+        self::assertFalse(app(StudentProgressSummaryService::class)->latestForUsers(collect([$student]))[$student->id]['has_enrollment']);
     }
 
     public function test_progress_summary_is_one_batch_not_queries_for_every_student(): void
@@ -129,7 +139,7 @@ final class AdminStudentProgressViewsTest extends TestCase
     }
 
     /** @return array{User,User,Course} */
-    private function records(): array
+    private function records(bool $withLesson = true): array
     {
         $admin = $this->dashboardUser('admin');
         $student = $this->dashboardUser('client', 'progress-learner@rokn.test');
@@ -137,6 +147,13 @@ final class AdminStudentProgressViewsTest extends TestCase
             'is_coming_soon' => false, 'is_catalog_visible' => true, 'authoring_version' => 1]);
         CourseEnrollment::query()->forceCreate(['tenant_id' => 1, 'user_id' => $student->id, 'course_id' => $course->id,
             'is_active' => true, 'enrolled_at' => now(), 'access_granted_at' => now()]);
+
+        if ($withLesson) {
+            $module = CourseModule::query()->create(['course_id' => $course->id, 'title_ar' => 'الوحدة', 'order' => 1]);
+            $lesson = Lesson::query()->create(['list_id' => $course->id, 'title' => 'الدرس']);
+            CourseSection::query()->create(['course_id' => $course->id, 'module_id' => $module->id,
+                'title' => 'الدرس', 'section_type' => 'lesson', 'sectionable_type' => Lesson::class, 'sectionable_id' => $lesson->id, 'order' => 1]);
+        }
 
         return [$admin, $student, $course];
     }
