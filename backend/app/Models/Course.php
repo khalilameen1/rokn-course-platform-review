@@ -287,6 +287,13 @@ class Course extends Model
             && (int) ($this->last_published_authoring_version ?? 0) < 1;
     }
 
+    public function requiresUnlisting(): bool
+    {
+        return ! $this->hasNeverBeenPublished()
+            || ($this->getAttribute('enrollments_exists') ?? $this->enrollments()->exists())
+            || ($this->getAttribute('orders_exists') ?? $this->orders()->exists());
+    }
+
     public function attachmentPromptAtSeconds(): int
     {
         return max(0, (int) (

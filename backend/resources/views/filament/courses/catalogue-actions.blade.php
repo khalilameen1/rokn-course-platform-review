@@ -12,18 +12,18 @@
         @elseif($record['hidden'])
             <x-filament::badge color="gray">مخفي</x-filament::badge>
         @else
-            <x-filament::modal :heading="$record['published'] ? 'إخفاء الكورس' : 'أرشفة المسودة'">
+            <x-filament::modal :heading="$record['unlists'] ? 'إخفاء الكورس' : 'أرشفة المسودة'">
                 <x-slot name="trigger">
-                    <x-filament::button color="gray" data-archive-form="deleteForm{{ $record['id'] }}">{{ $record['published'] ? 'إخفاء' : 'أرشفة' }}</x-filament::button>
+                    <x-filament::button color="gray" data-archive-form="deleteForm{{ $record['id'] }}">{{ $record['unlists'] ? 'إخفاء' : 'أرشفة' }}</x-filament::button>
                 </x-slot>
-                <p>{{ $record['published'] ? 'سيتوقف ظهوره والشراء الجديد ويستمر الطلاب الحاليون في فتح ما اشتروه' : 'ستُنقل المسودة غير المنشورة إلى الأرشيف ويمكنك استعادتها لاحقًا' }}</p>
+                <p>{{ $record['unlists'] ? 'سيتوقف ظهوره والشراء الجديد وتظل صلاحيات الطلاب وسجلات الطلبات محفوظة' : 'ستُنقل المسودة غير المنشورة إلى الأرشيف ويمكنك استعادتها لاحقًا' }}</p>
                 <x-slot name="footer">
                     <x-filament::button class="btn-cancel" color="gray" autofocus x-on:click="close()">إلغاء</x-filament::button>
                     <form method="post" id="deleteForm{{ $record['id'] }}" action="{{ route('admin.courses.destroy', $record['id']) }}">
                         @method('DELETE')
                         @csrf
                         <input type="hidden" name="authoring_version" value="{{ $record['version'] }}">
-                        <x-filament::button type="submit" class="btn-confirm" color="danger">{{ $record['published'] ? 'إخفاء الكورس' : 'نقل إلى الأرشيف' }}</x-filament::button>
+                        <x-filament::button type="submit" class="btn-confirm" color="danger">{{ $record['unlists'] ? 'إخفاء الكورس' : 'نقل إلى الأرشيف' }}</x-filament::button>
                     </form>
                 </x-slot>
             </x-filament::modal>

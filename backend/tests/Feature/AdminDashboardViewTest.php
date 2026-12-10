@@ -262,6 +262,39 @@ final class AdminDashboardViewTest extends TestCase
         }
     }
 
+    public function test_catalogue_confirms_the_same_removal_action_that_preserves_historical_orders(): void
+    {
+        $legacy = $this->draftCourse();
+        $legacy->update(['name_ar' => 'كورس له طلب قديم', 'is_catalog_visible' => true]);
+        $order = Order::query()->forceCreate([
+            'user_id' => $this->dashboardUser('client')->id,
+            'course_id' => $legacy->id,
+            'payment_method' => Order::PAYMENT_METHOD_WALLET_COINS,
+            'status' => Order::STATUS_APPROVED,
+            'amount' => 100,
+            'final_amount' => 100,
+        ]);
+        $draft = $this->draftCourse();
+        $catalogue = route('admin.courses.index');
+        $admin = $this->dashboardUser('admin');
+        $index = $this->dom((string) $this->adminGet($admin, $catalogue)->assertOk()->getContent());
+        $legacyAction = route('admin.courses.destroy', $legacy);
+        $draftAction = route('admin.courses.destroy', $draft);
+
+        self::assertSame('إخفاء الكورس', $index->evaluate('normalize-space(//form[@action="'.$legacyAction.'"]//button[@type="submit"])'));
+        self::assertSame('نقل إلى الأرشيف', $index->evaluate('normalize-space(//form[@action="'.$draftAction.'"]//button[@type="submit"])'));
+
+        $this->delete($legacyAction, ['authoring_version' => $legacy->authoring_version])->assertRedirect($catalogue);
+        $this->delete($draftAction, ['authoring_version' => $draft->authoring_version])->assertRedirect($catalogue);
+        self::assertFalse($legacy->refresh()->trashed());
+        self::assertFalse($legacy->is_catalog_visible);
+        self::assertSame($legacy->id, $order->refresh()->course_id);
+        $this->assertSoftDeleted($draft);
+
+        $after = $this->dom((string) $this->adminGet($admin, $catalogue)->assertOk()->getContent());
+        self::assertSame(0, $after->query('//form[@action="'.$legacyAction.'"]')->length);
+    }
+
     public function test_course_catalogue_filters_results_from_a_bookmark_and_after_edits(): void
     {
         $admin = $this->dashboardUser('admin');

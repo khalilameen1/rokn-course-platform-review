@@ -35,11 +35,7 @@ final class AdminCourseLifecycleService
                 ])->status(409);
             }
 
-            $hasPublishedContract = $course->published_at !== null
-                || (int) ($course->last_published_authoring_version ?? 0) > 0
-                || ! (bool) $course->is_coming_soon
-                || $course->enrollments()->exists()
-                || $course->orders()->exists();
+            $mustUnlist = $course->requiresUnlisting();
             $draft = CourseAuthoringRevision::query()
                 ->where('canonical_course_id', $course->id)
                 ->where('status', CourseAuthoringRevision::DRAFT)
@@ -56,7 +52,7 @@ final class AdminCourseLifecycleService
                 $discardedDraft = true;
             }
 
-            if (! $hasPublishedContract) {
+            if (! $mustUnlist) {
                 $course->delete();
 
                 return $course;

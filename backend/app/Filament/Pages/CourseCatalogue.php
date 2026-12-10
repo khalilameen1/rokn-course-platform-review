@@ -84,13 +84,14 @@ final class CourseCatalogue extends Page implements HasTable
             'classification_id' => $filters['classification_id']['value'] ?? null,
             'state' => $filters['state']['value'] ?? 'active',
         ], (new CourseIndexRequest)->rules())->validate();
-        $result = app(AdminCoursePageService::class)->index($criteria, $this->administrator(), $page);
+        $administrator = $this->administrator();
+        $result = app(AdminCoursePageService::class)->index($criteria, $administrator, $page);
         $records = clone $result['courses'];
 
-        return $records->setCollection($records->getCollection()->mapWithKeys(function (Course $course) use ($result): array {
+        return $records->setCollection($records->getCollection()->mapWithKeys(function (Course $course) use ($result, $administrator): array {
             $plans = $course->accessPlans->where('is_active', true);
             $prices = $plans->pluck('price_egp')->filter(fn ($price) => $price !== null)->map(fn ($price): string => number_format((float) $price, 2))->unique();
-            $published = $course->published_at !== null || (int) $course->last_published_authoring_version > 0 || ! $course->is_coming_soon;
+            $mustUnlist = $administrator && $course->requiresUnlisting();
             $state = CourseCatalogueStatus::label($course, (bool) $result['courseHasActiveDrafts']->get($course->id));
             $record = [
                 'id' => $course->id, 'title' => $course->title, 'image' => $course->image,
@@ -100,7 +101,7 @@ final class CourseCatalogue extends Page implements HasTable
                 'chat' => $plans->contains(fn ($plan): bool => (bool) $plan->chat_enabled) ? 'Rokn AI في فئات مختارة' : 'Rokn AI متوقف',
                 'preview' => (int) $course->getAttribute('preview_steps_count'), 'sections' => (int) $course->sections_count,
                 'studio_id' => $result['courseAuthoringEntryIds']->get($course->id) ?? $course->id,
-                'archived' => $course->trashed(), 'published' => $published, 'hidden' => $published && ! $course->is_catalog_visible,
+                'archived' => $course->trashed(), 'unlists' => $mustUnlist, 'hidden' => $mustUnlist && ! $course->is_catalog_visible,
                 'version' => (int) $course->authoring_version,
             ];
             if ($result['canViewFinance']) {

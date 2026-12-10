@@ -58,7 +58,9 @@ final readonly class AdminCoursePageService
             );
         }
         if ($administrator) {
-            $query->withCount(['activeEnrollments', 'ratings'])->withAvg('ratings', 'rating');
+            $query->withExists(['enrollments', 'orders'])
+                ->withCount(['activeEnrollments', 'ratings'])
+                ->withAvg('ratings', 'rating');
         }
 
         $courses = $query->latest('updated_at')->latest('id')->paginate(24, page: $page)->withQueryString();
