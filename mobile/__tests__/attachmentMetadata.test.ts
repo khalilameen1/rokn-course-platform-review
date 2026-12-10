@@ -1,4 +1,5 @@
 import {
+  attachmentDisplayType,
   attachmentHeaderFilename,
   attachmentPrefixIsHtml,
   attachmentResponseIsHtml,
@@ -13,6 +14,12 @@ describe('attachment source and download metadata', () => {
     id: '7', title: 'صورة الدرس', platform: 'mobile' as const,
     url: 'https://files.example/download/7',
   };
+
+  it('shows the extension of an external design file but leaves opaque host links unlabelled', () => {
+    const file = {...externalFile, external: true};
+    expect(attachmentDisplayType({...file, sourceUrl: 'https://files.example/design.psd?token=1'})).toBe('psd');
+    expect(attachmentDisplayType({...file, sourceUrl: 'https://drive.google.com/file/d/7/view'})).toBeUndefined();
+  });
 
   it.each([
     ['IMAGE/WEBP; version=1', 'webp'], ['application/x-zip-compressed', 'zip'],

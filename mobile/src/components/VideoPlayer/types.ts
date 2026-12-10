@@ -49,6 +49,7 @@ export interface CourseReel {
   fallbackVideoUrl?: string;
   /** Direct MP4 renditions. Without these, fixed quality is shown only for adaptive streams. */
   qualitySources?: VideoQualitySources;
+  networkMaxBitrateKbps?: number;
   thumbnailUrl?: string;
   durationSeconds?: number;
   availableQualities: VideoQuality[];
@@ -118,6 +119,7 @@ export interface ProjectFeedbackThread {
   status: string;
   remainingMessages: number;
   replyLimitReached?: boolean;
+  replyCapacityPending?: boolean;
   messages: ProjectFeedbackMessage[];
   attachmentsEnabled?: boolean;
   attachmentMaxFiles?: number;
@@ -212,6 +214,8 @@ export interface CourseLearningData {
   certificateAvailable?: boolean;
   /** The purchased/granted plan includes certificate issuance after completion. */
   certificateIncluded?: boolean;
+  certificateRevoked?: boolean;
+  certificateUpgradeAvailable?: boolean;
   /** Dashboard-controlled discovery prompt for the course files. */
   attachmentPrompt?: CourseAttachmentPrompt;
 }
