@@ -60,7 +60,7 @@ final class SavedFolderConsistencyService
                 ->first(['id']);
 
             if (! $keeper) {
-                $displayName = $cleanName !== '' ? $cleanName : 'قائمة محفوظة';
+                $displayName = $cleanName !== '' ? $cleanName : SavedFolder::UNNAMED_FOLDER_NAME;
                 if (
                     hash_equals((string) $folder->name, $displayName)
                     && hash_equals((string) ($folder->normalized_name ?? ''), $normalized)

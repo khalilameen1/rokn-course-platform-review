@@ -7,6 +7,7 @@ namespace Tests\Feature\API;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\User;
+use App\Services\SavedFolderConsistencyService;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -205,6 +206,37 @@ class SavedFolderEndpointTest extends ApiTestCase
         $this->postJson('/api/v1/saved-folders', ['name' => 'للمشاهدة لاحقًا'])
             ->assertOk()->assertJsonPath('data.id', $id);
         $this->deleteJson('/api/v1/saved-folders/abc')->assertNotFound();
+    }
+
+    public function test_folder_name_limit_counts_unicode_code_points(): void
+    {
+        $this->actingAs($this->user, 'api');
+        $lastAllowed = str_repeat('م', 60);
+        $this->postJson('/api/v1/saved-folders', ['name' => $lastAllowed])
+            ->assertCreated()->assertJsonPath('data.name', $lastAllowed);
+        $this->postJson('/api/v1/saved-folders', ['name' => $lastAllowed.'م'])
+            ->assertUnprocessable()->assertJsonStructure(['errors' => ['name']]);
+    }
+
+    public function test_legacy_blank_folder_repair_uses_the_readable_folder_name(): void
+    {
+        $folderId = DB::table('saved_folders')->insertGetId([
+            'user_id' => $this->user->id,
+            'name' => '',
+            'normalized_name' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->actingAs($this->user, 'api')->getJson('/api/v1/saved-folders')
+            ->assertOk()->assertJsonFragment(['id' => $folderId, 'name' => 'قائمة محفوظة']);
+
+        app(SavedFolderConsistencyService::class)->repairLegacyFolders(50);
+
+        $this->assertDatabaseHas('saved_folders', [
+            'id' => $folderId,
+            'name' => 'قائمة محفوظة',
+            'normalized_name' => 'قائمة محفوظة',
+        ]);
     }
 
     public function test_existing_folder_returns_its_visible_count_on_retry_or_name_match(): void

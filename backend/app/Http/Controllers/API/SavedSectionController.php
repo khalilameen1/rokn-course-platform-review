@@ -73,7 +73,7 @@ final class SavedSectionController extends Controller
         }
         $input['client_request_id'] = $requestId;
         $validator = Validator::make($input, [
-            'name' => 'required|string|max:60',
+            'name' => ['required', 'string', 'max:'.config('learner_contracts.saved_folders.name_maximum_code_points')],
             'client_request_id' => 'required|uuid',
         ]);
 

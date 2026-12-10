@@ -13,6 +13,8 @@ class SavedFolder extends Model
 {
     use HasFactory;
 
+    public const UNNAMED_FOLDER_NAME = 'قائمة محفوظة';
+
     protected $fillable = [
         'user_id',
         'name',
@@ -20,25 +22,25 @@ class SavedFolder extends Model
         'client_request_id',
     ];
 
-    public const WATCH_LATER_NAME = 'المشاهدة لاحقًا';
-
     public function getNameAttribute(?string $value): string
     {
-        return $value === null || $value === '' ? 'قائمة محفوظة' : $value;
+        return $value === null || $value === '' ? self::UNNAMED_FOLDER_NAME : $value;
     }
 
     public static function normalizeName(mixed $name): string
     {
         $clean = self::cleanName($name);
 
-        return mb_strtolower($clean !== '' ? $clean : 'قائمة محفوظة', 'UTF-8');
+        return mb_strtolower($clean !== '' ? $clean : self::UNNAMED_FOLDER_NAME, 'UTF-8');
     }
 
     public static function cleanName(mixed $name): string
     {
         $clean = UnicodeText::clean($name, false);
 
-        return $clean === 'للمشاهدة لاحقًا' ? self::WATCH_LATER_NAME : $clean;
+        return $clean === config('learner_contracts.saved_folders.watch_later_label')
+            ? (string) config('learner_contracts.saved_folders.watch_later_name')
+            : $clean;
     }
 
     /**

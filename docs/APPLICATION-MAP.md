@@ -765,6 +765,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 واجهة الحفظ تحدد سبب رفض الطلب ويرجع الموبايل للمجلد البديل لو المجلد الأصلي اختفى ويحافظ على المجلد لما الدرس نفسه يتشال من النشر
 
+[عقد أسماء المحفوظات](../backend/resources/learner-contracts/saved_folders.json) يحدد حد الاسم والاسم المحفوظ للمشاهدة لاحقًا وتقرأه واجهة الحفظ والموبايل
+
 **البيانات**<br>
 [SavedFolder](../backend/app/Models/SavedFolder.php) → `saved_folders` · [Lesson](../backend/app/Models/Lesson.php) → `lessons`
 
