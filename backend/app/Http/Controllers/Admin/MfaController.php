@@ -29,7 +29,7 @@ class MfaController extends Controller
         $user = $request->user();
         abort_unless($user, 403);
 
-        if ($user->admin_totp_confirmed_at && $this->confirmedSecret($user) !== '') {
+        if ($user->two_factor_confirmed_at && $this->confirmedSecret($user) !== '') {
             return redirect()->route('admin.mfa.challenge');
         }
 
@@ -98,7 +98,7 @@ class MfaController extends Controller
         $user = $request->user();
         abort_unless($user, 403);
 
-        if (! $user->admin_totp_confirmed_at || $this->confirmedSecret($user) === '') {
+        if (! $user->two_factor_confirmed_at || $this->confirmedSecret($user) === '') {
             return redirect()->route('admin.mfa.setup');
         }
 
@@ -176,7 +176,7 @@ class MfaController extends Controller
     private function confirmedSecret(User $user): string
     {
         try {
-            return trim((string) $user->admin_totp_secret);
+            return $this->mfa->secret($user);
         } catch (\Throwable $exception) {
             report($exception);
             abort(503, 'Administrative MFA cannot be verified.');
