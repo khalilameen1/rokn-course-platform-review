@@ -52,17 +52,13 @@ final readonly class CoinTaskService
             ->withoutGlobalScope(SoftDeletingScope::class)
             ->where(function ($query) use ($user): void {
                 $query->where(function ($available): void {
-                    $available->learnerTask();
+                    $available->active();
                     if (CoinEarningMethod::hasGlobalScope(SoftDeletingScope::class)) {
                         $available->whereNull('deleted_at');
                     }
                 });
                 if ($user) {
-                    $query->orWhere(function ($completed) use ($user): void {
-                        $completed->whereNotIn('action_key', CoinEarningMethod::AUTOMATIC_ACTION_KEYS)
-                            ->where('coins_amount', '>', 0)
-                            ->whereHas('userEarnings', fn ($earnings) => $earnings->where('user_id', $user->id));
-                    });
+                    $query->orWhereHas('userEarnings', fn ($earnings) => $earnings->where('user_id', $user->id));
                 }
             })
             ->withExists(['userEarnings as completed_by_learner' => fn ($earnings) => $earnings->where('user_id', $user->id ?? 0)])
@@ -71,9 +67,9 @@ final readonly class CoinTaskService
             ->orderBy('id')
             ->get()
             ->filter(function (CoinEarningMethod $method): bool {
-                $hasCapacity = $method->hasClaimCapacity((int) $method->user_earnings_count);
-
-                return $method->completed_by_learner || ($method->hasUsableDestination() && $hasCapacity);
+                return $method->completed_by_learner
+                    ? $method->hasManualReward()
+                    : $method->canBeOffered((int) $method->user_earnings_count);
             })
             ->values();
         $setting = Setting::query()->firstOrNew([]);
@@ -201,12 +197,7 @@ final readonly class CoinTaskService
         // Resolve retired campaigns too so a retry after a lost HTTP response
         // can still acknowledge the committed reward instead of a misleading 404.
         $method = CoinEarningMethod::withTrashed()->findOrFail($methodId);
-        $historicalActionKey = trim((string) $method->action_key);
-        if (
-            $historicalActionKey === ''
-            || $historicalActionKey === 'register'
-            || (int) $method->coins_amount <= 0
-        ) {
+        if (! $method->hasManualReward()) {
             throw (new ModelNotFoundException)->setModel(CoinEarningMethod::class, [$methodId]);
         }
         if ($this->tombstones->userHasConsumedMethod($user, $method)) {
@@ -254,7 +245,7 @@ final readonly class CoinTaskService
         }
 
         $lockedMethod = $method->lockForClaim();
-        if ($lockedMethod->trashed() || ! $lockedMethod->isLearnerTask()) {
+        if (! $lockedMethod->isLearnerTask()) {
             throw new CoinTaskRejected(CoinTaskRejected::TASK_UNAVAILABLE);
         }
         if (

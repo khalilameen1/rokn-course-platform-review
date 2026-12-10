@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Filament\Pages\ProductAnalytics;
 use App\Filament\Pages\ProductOperations;
 use App\Http\Middleware\RequireAdminMfa;
+use App\Models\CoinEarningMethod;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\StaffRole;
@@ -84,6 +85,33 @@ final class FilamentProductOperationsTest extends TestCase
         Livewire::test(ProductOperations::class)->assertOk()->assertSee('جاهزية البنية')->assertSee('أعطال التطبيق الفعلية')
             ->assertSee('مراجعة إشعارات المتاجر')->assertSee('فصل الإيراد عن المكافآت')->assertSee('غرفة تشغيل الفيديو')
             ->assertSee('لا توجد حالات مسجلة');
+    }
+
+    public function test_reward_readiness_counts_only_tasks_available_to_learners(): void
+    {
+        config(['whatsapp.enabled' => false]);
+        CoinEarningMethod::query()->update(['is_active' => false]);
+        $fields = [
+            'title_ar' => 'مهمة',
+            'title_en' => 'Reward task',
+            'coins_amount' => 7,
+            'is_active' => true,
+            'requires_external_visit' => false,
+        ];
+        CoinEarningMethod::query()->create([...$fields, 'action_key' => ' welcome_bonus ']);
+        CoinEarningMethod::query()->create([...$fields, 'action_key' => '   ']);
+        CoinEarningMethod::query()->create([
+            ...$fields, 'action_key' => 'broken_destination', 'requires_external_visit' => true,
+        ]);
+
+        $report = Livewire::test(ProductOperations::class)->assertOk()->instance()->report();
+        self::assertSame(0, $report['counts']['reward_tasks']);
+        self::assertFalse($report['readiness']['reward_tasks']);
+
+        CoinEarningMethod::query()->create([...$fields, 'action_key' => 'active_reward']);
+        $report = Livewire::test(ProductOperations::class)->assertOk()->instance()->report();
+        self::assertSame(1, $report['counts']['reward_tasks']);
+        self::assertTrue($report['readiness']['reward_tasks']);
     }
 
     public function test_recovery_tab_labels_current_checks_including_disaster_recovery_mode(): void

@@ -18,9 +18,10 @@ final readonly class EngagementTaskReadService
         if ($creditRoom <= 0) {
             return null;
         }
-        $methods = CoinEarningMethod::query()->learnerTask()
+        $methods = CoinEarningMethod::query()->active()
             ->where('coins_amount', '<=', $creditRoom)
-            ->withClaimLimitUsage()->orderBy('sort_order')->orderBy('id')->get();
+            ->withClaimLimitUsage()->orderBy('sort_order')->orderBy('id')->get()
+            ->filter(fn (CoinEarningMethod $method): bool => $method->canBeOffered((int) $method->user_earnings_count));
         $methodIds = $methods->pluck('id');
         $earned = $user->coinEarnings()->whereIn('coin_earning_method_id', $methodIds)
             ->pluck('coin_earning_method_id')->map(static fn ($id): int => (int) $id)->flip();
@@ -33,9 +34,7 @@ final readonly class EngagementTaskReadService
         return $methods->first(function (CoinEarningMethod $method) use ($earned, $claimed, $consumed): bool {
             $key = $this->tombstones->rewardKeyForMethod($method);
 
-            return $method->hasUsableDestination()
-                && $method->hasClaimCapacity((int) $method->user_earnings_count)
-                && ($key === null || ! in_array($key, $consumed, true))
+            return ($key === null || ! in_array($key, $consumed, true))
                 && ! $earned->has((int) $method->id) && ! $claimed->has((int) $method->id);
         });
     }

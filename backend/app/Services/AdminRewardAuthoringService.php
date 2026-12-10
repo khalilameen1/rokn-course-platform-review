@@ -53,9 +53,7 @@ final class AdminRewardAuthoringService
             $activeRules = RewardRule::query()->active()->orderBy('id')->lockForUpdate()->get();
             $activeMethods = CoinEarningMethod::query()
                 ->where('is_active', true)
-                ->where(function ($query): void {
-                    $query->whereNull('action_key')->orWhereNotIn('action_key', CoinEarningMethod::AUTOMATIC_ACTION_KEYS);
-                })
+                ->withoutAutomaticRewards()
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get();

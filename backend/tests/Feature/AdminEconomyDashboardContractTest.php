@@ -218,7 +218,7 @@ final class AdminEconomyDashboardContractTest extends TestCase
         // EngagementExperienceTest::test_wallet_and_next_offer_share_dashboard_order_and_skip_broken_legacy_tasks
         // and RewardsProjectionTest::test_registration_and_welcome_are_not_manual_tasks.
         $this->actingAs($this->admin, 'web');
-        foreach ([['coins_amount' => 0], ['action_key' => 'register'], ['action_key' => 'welcome_bonus']] as $invalid) {
+        foreach ([['coins_amount' => 0], ['action_key' => 'register'], ['action_key' => 'welcome_bonus'], ['action_key' => ' WELCOME_BONUS ']] as $invalid) {
             $field = array_key_first($invalid);
             Livewire::test(CreateCoinEarningMethod::class)
                 ->fillForm([

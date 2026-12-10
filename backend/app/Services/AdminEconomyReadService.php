@@ -23,9 +23,7 @@ final readonly class AdminEconomyReadService
             // The welcome gift is authored through the bounded reward-rule
             // family below. Its historical method row is only the immutable
             // audit source used by login and must not appear as a second task.
-            ->where(function ($query): void {
-                $query->whereNull('action_key')->orWhereNotIn('action_key', CoinEarningMethod::AUTOMATIC_ACTION_KEYS);
-            })
+            ->withoutAutomaticRewards()
             ->withCount('userEarnings')
             ->orderBy('sort_order')
             ->orderBy('id');

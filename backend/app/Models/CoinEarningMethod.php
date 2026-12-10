@@ -6,10 +6,12 @@ use App\Services\PublicAppSettingsService;
 use App\Services\WhatsAppLinkService;
 use App\Support\DatabaseCapabilities;
 use App\Traits\RecordsStaffChanges;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @property int|null $total_claim_limit
@@ -122,34 +124,50 @@ class CoinEarningMethod extends Model
             });
     }
 
-    /**
-     * Tasks exposed to learners have a stable action identity and a real
-     * reward. Keep this catalogue boundary separate from `active()` because
-     * the registration reward is consumed internally during social login.
-     */
     public function scopeWithClaimLimitUsage($query)
     {
         return $query->withCount(['userEarnings' => fn ($earnings) => $earnings
             ->whereNotNull('coin_earning_methods.total_claim_limit')]);
     }
 
-    public function scopeLearnerTask($query)
+    /**
+     * Dashboard editing retains incomplete drafts and excludes automatic rewards.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeWithoutAutomaticRewards(Builder $query): Builder
     {
-        return $query->active()
-            ->whereNotNull('action_key')
-            ->where('action_key', '!=', '')
-            ->whereNotIn('action_key', self::AUTOMATIC_ACTION_KEYS)
-            ->where('coins_amount', '>', 0);
+        return $query->where(function (Builder $tasks): void {
+            $tasks->whereNull('action_key')
+                ->orWhereNotIn(DB::raw('LOWER(TRIM(action_key))'), self::AUTOMATIC_ACTION_KEYS);
+        });
+    }
+
+    public static function normalizeActionKey(?string $key): string
+    {
+        return strtolower(trim($key ?? ''));
+    }
+
+    public function hasManualReward(): bool
+    {
+        $actionKey = self::normalizeActionKey($this->action_key);
+
+        return $actionKey !== ''
+            && ! in_array($actionKey, self::AUTOMATIC_ACTION_KEYS, true)
+            && (int) $this->coins_amount > 0;
     }
 
     public function isLearnerTask(): bool
     {
-        $actionKey = trim((string) $this->action_key);
+        return $this->isAvailableNow() && $this->hasManualReward();
+    }
 
-        return $this->isAvailableNow()
-            && $actionKey !== ''
-            && ! in_array($actionKey, self::AUTOMATIC_ACTION_KEYS, true)
-            && (int) $this->coins_amount > 0;
+    public function canBeOffered(int $knownClaimCount): bool
+    {
+        return $this->isLearnerTask()
+            && $this->hasUsableDestination()
+            && $this->hasClaimCapacity($knownClaimCount);
     }
 
     /** @return HasMany<UserCoinEarning, $this> */
@@ -184,7 +202,7 @@ class CoinEarningMethod extends Model
 
     public function acceptsClaimUnderLock(): bool
     {
-        return $this->isAvailableNow() && $this->hasRemainingClaimUnderLock();
+        return $this->isLearnerTask() && $this->hasRemainingClaimUnderLock();
     }
 
     public function hasRemainingClaimUnderLock(): bool
@@ -223,7 +241,7 @@ class CoinEarningMethod extends Model
 
     public function learnerTitleAr(): string
     {
-        $key = strtolower(trim((string) $this->action_key));
+        $key = self::normalizeActionKey($this->action_key);
         $title = trim((string) ($this->title_ar ?: $this->title_en));
 
         if (! $this->titleRevealsMechanism($title) && $title !== '') {
@@ -254,7 +272,7 @@ class CoinEarningMethod extends Model
 
     public function learnerTitleEn(): string
     {
-        $key = strtolower(trim((string) $this->action_key));
+        $key = self::normalizeActionKey($this->action_key);
         $title = trim((string) ($this->title_en ?: $this->title_ar));
 
         if (! $this->titleRevealsMechanism($title) && $title !== '') {
@@ -315,7 +333,7 @@ class CoinEarningMethod extends Model
 
     private function socialChannel(): ?string
     {
-        $key = strtolower(trim((string) $this->action_key));
+        $key = self::normalizeActionKey($this->action_key);
         foreach (array_keys(config('learner_contracts.reward_social_actions')) as $channel) {
             if ($key === $channel || str_contains($key, $channel)) {
                 return $channel;

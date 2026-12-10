@@ -22,6 +22,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class EngagementExperienceTest extends TestCase
@@ -351,6 +352,51 @@ final class EngagementExperienceTest extends TestCase
             ->getJson('/api/v1/engagement/next')
             ->assertOk()
             ->assertJsonPath('data.task_id', (string) $preferred->id);
+    }
+
+    public static function malformedTaskIdentities(): array
+    {
+        return [
+            'blank action in wallet' => ['   ', 'wallet'],
+            'historical welcome action in wallet' => [' welcome_bonus ', 'wallet'],
+            'blank action in offer' => ['   ', 'offer'],
+            'historical welcome action in offer' => [' welcome_bonus ', 'offer'],
+        ];
+    }
+
+    #[DataProvider('malformedTaskIdentities')]
+    public function test_a_legacy_action_identity_cannot_be_offered_as_a_task(string $actionKey, string $surface): void
+    {
+        $student = $this->student('malformed-task@rokn.test');
+        $token = $student->generateApiToken();
+        $fields = [
+            'title_ar' => 'مهمة من المحفظة',
+            'title_en' => 'Wallet task',
+            'coins_amount' => 7,
+            'is_active' => true,
+            'requires_external_visit' => false,
+        ];
+        $malformed = CoinEarningMethod::query()->create([
+            ...$fields, 'action_key' => $actionKey, 'sort_order' => 0,
+        ]);
+        $available = CoinEarningMethod::query()->create([
+            ...$fields, 'action_key' => 'available_task', 'sort_order' => 1,
+        ]);
+
+        if ($surface === 'wallet') {
+            $this->withToken($token)->getJson('/api/v1/coin-earning-methods')
+                ->assertOk()
+                ->assertJsonMissing(['id' => $malformed->id])
+                ->assertJsonFragment(['id' => $available->id, 'task_state' => 'available']);
+        } else {
+            $this->withToken($token)->getJson('/api/v1/engagement/next')
+                ->assertOk()
+                ->assertJsonPath('data.task_id', (string) $available->id);
+        }
+        $this->withToken($token)->postJson('/api/v1/coin-earning-methods/'.$malformed->id.'/start')
+            ->assertNotFound();
+        $this->withToken($token)->postJson('/api/v1/claim-coins', ['method_id' => $malformed->id])
+            ->assertNotFound();
     }
 
     public function test_next_offer_only_promises_a_task_that_fits_the_remaining_reward_room(): void

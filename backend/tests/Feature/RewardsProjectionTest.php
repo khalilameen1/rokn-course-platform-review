@@ -95,13 +95,16 @@ final class RewardsProjectionTest extends TestCase
 
     public function test_registration_and_welcome_are_not_manual_tasks(): void
     {
+        $user = $this->student('automatic-tasks@example.test');
         foreach (CoinEarningMethod::AUTOMATIC_ACTION_KEYS as $action) {
             $method = CoinEarningMethod::query()->firstOrCreate(['action_key' => $action], [
                 'title_ar' => 'ترحيب', 'title_en' => 'Welcome', 'coins_amount' => 50,
                 'is_active' => true, 'requires_external_visit' => false,
             ]);
             self::assertFalse($method->isLearnerTask());
-            self::assertFalse(CoinEarningMethod::learnerTask()->whereKey($method->id)->exists());
+            $this->actingAs($user, 'api')->getJson('/api/v1/coin-earning-methods')
+                ->assertOk()
+                ->assertJsonMissing(['id' => $method->id]);
         }
     }
 

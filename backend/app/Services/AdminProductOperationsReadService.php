@@ -115,6 +115,9 @@ final class AdminProductOperationsReadService
                     ? 'لا توجد قناة إصدار معلنة'
                     : 'لا توجد نسخة فعالة وصالحة: '.$missingReleaseChannels->implode(' و')),
         ];
+        $availableRewardTasks = CoinEarningMethod::query()->active()->withClaimLimitUsage()->get()
+            ->filter(fn (CoinEarningMethod $method): bool => $method->canBeOffered((int) $method->user_earnings_count))
+            ->count();
         $readiness = [
             'hero' => $this->inventory->courses()->where('is_main_course', true)->count() === 1,
             // Measure the public boundary itself. A published database row can
@@ -122,7 +125,7 @@ final class AdminProductOperationsReadService
             'published_course' => $this->catalogue->constrainPublic(Course::query())->exists(),
             'auth_methods' => (bool) data_get($capabilityReport, 'capabilities.social.ready'),
             'packages' => Package::query()->where('price', '>', 0)->where('coins', '>', 0)->exists(),
-            'reward_tasks' => CoinEarningMethod::query()->active()->exists(),
+            'reward_tasks' => $availableRewardTasks > 0,
             'support' => filled((new SiteSettings)->support_whatsapp_url),
             'external_monitoring' => filled(config('sentry.dsn'))
                 && (bool) config('nightwatch.enabled')
@@ -155,7 +158,7 @@ final class AdminProductOperationsReadService
             'published' => (int) $catalogueCounts->published,
             'coming_soon' => (int) $catalogueCounts->coming_soon,
             'packages' => Package::query()->count(),
-            'reward_tasks' => CoinEarningMethod::query()->active()->count(),
+            'reward_tasks' => $availableRewardTasks,
             'grants' => CourseCode::query()
                 ->institutionalGrant()
                 ->count(),
