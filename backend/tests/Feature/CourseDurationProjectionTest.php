@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Models\Lesson;
 use App\Models\LessonMediaState;
 use App\Models\Path;
+use App\Services\AdminCoursePageService;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\LearnerCourseApiTestCase;
 
@@ -89,5 +90,16 @@ final class CourseDurationProjectionTest extends LearnerCourseApiTestCase
             ->assertOk()
             ->assertJsonPath('data.0.courses.0.id', $course->id)
             ->assertJsonPath('data.0.courses.0.metadata.duration_minutes', 15);
+
+        $providerLesson->update(['bunny_video_id' => 'replacement-video']);
+
+        $this->getJson("/api/v1/courses/{$course->id}/details")
+            ->assertOk()
+            ->assertJsonPath('data.metadata.duration_minutes', 13);
+        $this->getJson('/api/v1/courses/list?per_page=50')
+            ->assertOk()
+            ->assertJsonPath('data.courses.0.metadata.duration_minutes', 13);
+        $studio = app(AdminCoursePageService::class)->show($course, false, false, summaryOnly: true);
+        self::assertSame(13, $studio['course']->duration_minutes_computed);
     }
 }

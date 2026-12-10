@@ -45,6 +45,29 @@ class SavedFolderEndpointTest extends ApiTestCase
         }
     }
 
+    public function test_saved_lesson_displays_duration_of_its_current_video(): void
+    {
+        DB::table('lessons')->where('id', 10)->update([
+            'video_source_type' => 'bunny', 'bunny_video_id' => 'current-video',
+        ]);
+        DB::table('lesson_media_states')->updateOrInsert(['lesson_id' => 10], [
+            'provider_media_id' => 'previous-video', 'status' => 'ready', 'duration_seconds' => 125,
+        ]);
+        $this->actingAs($this->user, 'api');
+        foreach (['/api/v1/saved-lessons', '/api/v1/saved-folders/1/lessons'] as $endpoint) {
+            $this->getJson($endpoint)->assertOk()
+                ->assertJsonPath('data.lessons.0.duration_minutes', 15)
+                ->assertJsonPath('data.lessons.0.duration_seconds', 900);
+        }
+
+        DB::table('lesson_media_states')->where('lesson_id', 10)->update([
+            'provider_media_id' => 'current-video', 'status' => 'processing', 'duration_seconds' => 125,
+        ]);
+        $this->getJson('/api/v1/saved-lessons')->assertOk()
+            ->assertJsonPath('data.lessons.0.duration_minutes', 3)
+            ->assertJsonPath('data.lessons.0.duration_seconds', 125);
+    }
+
     public function test_saved_course_covers_are_loaded_in_one_query_for_multiple_courses(): void
     {
         $originalCourse = Course::findOrFail($this->courseId);

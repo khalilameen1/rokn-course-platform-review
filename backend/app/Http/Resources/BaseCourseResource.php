@@ -295,12 +295,8 @@ class BaseCourseResource extends JsonResource
         ];
 
         if ($item instanceof Lesson && $section->isLesson()) {
-            $durationSeconds = $item->providerDurationSeconds();
+            $content += $item->displayDuration();
             $content['is_opened'] = $item->isPlayablePreview();
-            $content['duration_minutes'] = $durationSeconds !== null
-                ? (int) ceil($durationSeconds / 60)
-                : max(0, (int) ($item->duration_minutes ?? 0));
-            $content['duration_seconds'] = $durationSeconds;
             $delivery = $this->delivery ??= app(BunnyDeliveryService::class);
             $content['thumbnail_url'] = $item->thumbnail_path
                 ? $delivery->storageUrl($item->thumbnail_path)

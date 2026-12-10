@@ -80,6 +80,22 @@ final class LessonMediaState extends Model
         ]);
     }
 
+    public function matchesLessonSource(Lesson $lesson): bool
+    {
+        $lessonGuid = strtolower(trim((string) $lesson->bunny_video_id));
+        $stateGuid = strtolower(trim((string) $this->provider_media_id));
+
+        return $lesson->usesBunnyVideo() && $lessonGuid !== '' && hash_equals($lessonGuid, $stateGuid);
+    }
+
+    /** Match the source of the outer lessons row in a correlated query. */
+    public function scopeMatchingLessonSource(Builder $query): void
+    {
+        $query->where('lessons.video_source_type', 'bunny')
+            ->whereRaw("TRIM(lessons.bunny_video_id) <> ''")
+            ->whereRaw('LOWER(TRIM(lesson_media_states.provider_media_id)) = LOWER(TRIM(lessons.bunny_video_id))');
+    }
+
     public function isQuarantined(): bool
     {
         return $this->integrity_status === self::QUARANTINED || $this->quarantined_at !== null;

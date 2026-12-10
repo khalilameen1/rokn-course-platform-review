@@ -107,6 +107,18 @@ class Lesson extends Model
         return $duration > 0 ? $duration : null;
     }
 
+    /** @return array{duration_minutes: int, duration_seconds: ?int} */
+    public function displayDuration(): array
+    {
+        $state = $this->relationLoaded('mediaState') ? $this->mediaState : null;
+        $seconds = $state && $state->matchesLessonSource($this) ? $this->providerDurationSeconds() : null;
+
+        return [
+            'duration_minutes' => $seconds === null ? max(0, (int) $this->duration_minutes) : (int) ceil($seconds / 60),
+            'duration_seconds' => $seconds,
+        ];
+    }
+
     public function isPlayablePreview(): bool
     {
         return (bool) $this->is_opened && $this->hasReadyMediaState();
@@ -116,34 +128,28 @@ class Lesson extends Model
     public function scopePlayablePreview(Builder $query): void
     {
         $query->where('is_opened', true)
-            ->where('video_source_type', 'bunny')
-            ->whereRaw("TRIM(bunny_video_id) <> ''")
             ->whereHas('mediaState', static function (Builder $states): void {
-                $states->where('status', 'ready')
+                $states->matchingLessonSource()
+                    ->where('status', 'ready')
                     ->where('duration_seconds', '>', 0)
                     ->whereNotNull('last_reconciled_at')
-                    ->whereNot(fn (Builder $state) => $state->quarantined())
-                    ->whereRaw('LOWER(TRIM(lesson_media_states.provider_media_id)) = LOWER(TRIM(lessons.bunny_video_id))');
+                    ->whereNot(fn (Builder $state) => $state->quarantined());
             });
     }
 
     /** A lesson is playable only when its loaded authoritative generation is ready. */
     public function hasReadyMediaState(): bool
     {
-        if (! $this->usesBunnyVideo() || ! $this->relationLoaded('mediaState')) {
+        if (! $this->relationLoaded('mediaState')) {
             return false;
         }
 
         $state = $this->mediaState;
-        $lessonGuid = strtolower(trim((string) $this->bunny_video_id));
-        $stateGuid = strtolower(trim((string) ($state?->provider_media_id ?? '')));
 
         return $state !== null
-            && $lessonGuid !== ''
-            && $stateGuid !== ''
-            && hash_equals($lessonGuid, $stateGuid)
+            && $state->matchesLessonSource($this)
             && $state->status === 'ready'
-            && (int) $state->duration_seconds > 0
+            && $this->providerDurationSeconds() !== null
             && $state->last_reconciled_at !== null
             && ! $state->isQuarantined();
     }

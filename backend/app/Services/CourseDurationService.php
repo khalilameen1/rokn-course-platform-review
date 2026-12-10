@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Course;
 use App\Models\CourseSection;
 use App\Models\Lesson;
+use App\Models\LessonMediaState;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -72,12 +73,17 @@ final readonly class CourseDurationService
 
     private function durations(Builder $membership): Collection
     {
-        return DB::query()->fromSub($membership, 'membership')
-            ->join('lessons', 'lessons.id', '=', 'membership.sectionable_id')
-            ->leftJoin('lesson_media_states as media', 'media.lesson_id', '=', 'lessons.id')
-            ->groupBy('membership.course_id')->select('membership.course_id')
-            ->selectRaw('SUM(CASE WHEN media.duration_seconds > 0 THEN media.duration_seconds
-                WHEN lessons.duration_minutes > 0 THEN lessons.duration_minutes * 60 ELSE 0 END) AS seconds')
+        $lessons = Lesson::query()
+            ->joinSub($membership, 'membership', 'membership.sectionable_id', '=', 'lessons.id')
+            ->select('membership.course_id', 'lessons.duration_minutes')
+            ->addSelect(['provider_seconds' => LessonMediaState::query()->matchingLessonSource()
+                ->whereColumn('lesson_media_states.lesson_id', 'lessons.id')
+                ->where('duration_seconds', '>', 0)->select('duration_seconds')->limit(1)]);
+
+        return DB::query()->fromSub($lessons, 'lesson_durations')
+            ->groupBy('course_id')->select('course_id')
+            ->selectRaw('SUM(COALESCE(provider_seconds,
+                CASE WHEN duration_minutes > 0 THEN duration_minutes * 60 ELSE 0 END)) AS seconds')
             ->pluck('seconds', 'course_id')->map(fn ($seconds): int => (int) ceil((int) $seconds / 60));
     }
 }
