@@ -45,6 +45,7 @@ describe('wallet details on demand', () => {
       const [walletModal, setWalletModal] =
         useState<WalletController['walletModal']>(null);
       const controller = {
+        history: {hasMore: false, loadingMore: false, failed: false, loadMoreFailed: false, loadMore: jest.fn(), retry: jest.fn()},
         ownerReady: true,
         serverSession: true,
         usingRemoteWallet: true,

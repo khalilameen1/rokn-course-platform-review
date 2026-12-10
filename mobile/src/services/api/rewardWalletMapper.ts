@@ -65,12 +65,7 @@ export const mapRewardWallet = (
     return {
       id,
       amount: item.direction === 'debit' ? -amount : amount,
-      label:
-        category === 'welcome_bonus'
-          ? 'مكافأة الترحيب'
-          : category === 'course_purchase' && item.direction === 'debit'
-          ? 'خصم على اشتراك كورس'
-          : item.label_ar.trim(),
+      label: item.label_ar.trim(),
       category,
       occurred_at:
         typeof item.occurred_at === 'string' ? item.occurred_at : undefined,

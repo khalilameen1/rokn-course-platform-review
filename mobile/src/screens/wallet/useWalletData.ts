@@ -2,6 +2,7 @@ import {accountSessionQuery} from '../../services/query/accountSessionQuery';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useFocusEffect} from '@react-navigation/native';
 import {
+  useInfiniteQuery,
   useQuery,
   useQueryClient,
   type UseQueryResult,
@@ -14,7 +15,8 @@ import {
 } from '../../services/accountStorage';
 import {isTimedTaskPending} from './rewardsPresentation';
 import {subscribeWalletSettlements} from '../../services/walletSettlement';
-import {useAccountQueryScope} from '../../services/query/accountQueryScope';
+import {getRewardHistoryPage} from '../../services/api/walletEconomy';
+import {captureScopedBoundary, useAccountQueryScope} from '../../services/query/accountQueryScope';
 import {accountQueryKeys} from '../../services/query/queryKeys';
 import {
   coinTasksQueryOptions,
@@ -49,9 +51,9 @@ const areaStatus = (
  * that moment: `invalidateQueries` cancels the older read and starts a new
  * one, so its late response can never overwrite the newer balance.
  */
-export const useWalletData = (identityKey: string) => {
+export const useWalletData = (identityKey: string, historyOpen = false) => {
   const client = useQueryClient();
-  const {scope} = useAccountQueryScope(identityKey);
+  const {scope, failed: scopeFailed, retry: retryScope} = useAccountQueryScope(identityKey);
   const keys = accountQueryKeys(scope);
   const [manualRefreshing, setManualRefreshing] = useState(false);
   const mountedRef = useRef(false);
@@ -62,6 +64,14 @@ export const useWalletData = (identityKey: string) => {
   // Manual queries (TanStack "Disabling/Pausing Queries"): Rewards reads on
   // focus, foreground return, settlements and pull to refresh only.
   const wallet = useQuery({...walletQueryOptions(scope), enabled: false});
+  const history = useInfiniteQuery({
+    queryKey: [...keys.wallet(), 'reward-history'],
+    enabled: historyOpen && signedIn && scope !== null && (wallet.data?.rewardTransactions?.length ?? 0) >= 10,
+    initialPageParam: 1,
+    queryFn: async ({pageParam}) => getRewardHistoryPage(pageParam, await captureScopedBoundary(scope!)),
+    getNextPageParam: page => page.nextPage,
+    staleTime: 0,
+  });
   const tasks = useQuery({...coinTasksQueryOptions(scope), enabled: false});
 
   useEffect(() => {
@@ -141,16 +151,22 @@ export const useWalletData = (identityKey: string) => {
   );
 
   /** Joins a read already in flight (initial focus, pull to refresh). */
-  const refresh = useCallback(() => read(false), [read]);
+  const refresh = useCallback(async () => {
+    if (scopeFailed) retryScope();
+    else await read(false);
+  }, [read, retryScope, scopeFailed]);
   /** A snapshot that starts after now (credit may have landed meanwhile). */
   const refreshAfterCurrent = useCallback(() => read(true), [read]);
 
   useEffect(
     () =>
       subscribeWalletSettlements(boundary => {
-        if (ownsBoundary(boundary)) void refreshAfterCurrent();
+        if (ownsBoundary(boundary)) {
+          void refreshAfterCurrent();
+          void client.invalidateQueries({queryKey: [...accountQueryKeys(boundary.scope).wallet(), 'reward-history']});
+        }
       }),
-    [ownsBoundary, refreshAfterCurrent],
+    [client, ownsBoundary, refreshAfterCurrent],
   );
 
   const refreshManually = useCallback(async () => {
@@ -201,6 +217,7 @@ export const useWalletData = (identityKey: string) => {
   }, [scope]);
 
   return {
+    history,
     identityKey,
     manualRefreshing,
     ownerReady: scope !== null,
@@ -213,7 +230,7 @@ export const useWalletData = (identityKey: string) => {
     tasksStatus: areaStatus(signedIn, tasks),
     updateTask,
     wallet: signedIn ? wallet.data ?? null : null,
-    walletStatus: areaStatus(signedIn, wallet),
+    walletStatus: scopeFailed || session.isError ? 'error' as const : areaStatus(signedIn, wallet),
   };
 };
 

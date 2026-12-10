@@ -1,6 +1,6 @@
+import RotateCw from 'lucide-react-native/icons/rotate-cw';
 import BottomSheet, {BottomSheetScrollView} from '@gorhom/bottom-sheet';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
-import Svg, {Path} from 'react-native-svg';
 import React from 'react';
 import {Modal, Pressable, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -26,14 +26,13 @@ export const RewardsDetailsSheet = ({
     walletModal,
     setWalletModal,
     displayedTransactions,
-    displayedCoinRules,
     walletStatus,
     refreshWallet,
   } = controller;
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
   const {height} = useWindowDimensions();
-  if (walletModal === null) return null;
+  if (walletModal !== 'transactions') return null;
   return (
     <Modal
       animationType={reducedMotion ? 'none' : 'slide'}
@@ -74,9 +73,7 @@ export const RewardsDetailsSheet = ({
           <View style={styles.breakdownHandle} />
           <View style={styles.sheetHeader}>
             <Text accessibilityRole="header" style={styles.rulesTitle}>
-              {walletModal === 'transactions'
-                ? 'سجل المكافآت'
-                : 'كيف يعمل الرصيد'}
+              سجل المكافآت
             </Text>
             <Pressable
               accessibilityRole="button"
@@ -87,8 +84,6 @@ export const RewardsDetailsSheet = ({
             </Pressable>
           </View>
           </View>
-            {walletModal === 'transactions' ? (
-              <>
                 {displayedTransactions.map(item => (
                   <View key={item.id} style={styles.transactionRow}>
                     <View style={styles.transactionCopy}>
@@ -135,7 +130,13 @@ export const RewardsDetailsSheet = ({
                       : 'جارٍ تحميل السجل'}
                   </Text>
                 )}
-                {walletStatus === 'error' && (
+                {controller.history.hasMore && !controller.history.loadMoreFailed && (
+                  <Pressable accessibilityRole="button" disabled={controller.history.loadingMore}
+                    onPress={() => void controller.history.loadMore()}>
+                    <Text style={styles.transactionTitle}>{controller.history.loadingMore ? 'جارٍ التحميل' : 'عرض المزيد'}</Text>
+                  </Pressable>
+                )}
+                {(walletStatus === 'error' || controller.history.failed) && (
                   <View
                     style={{alignItems: 'center', gap: 6, paddingVertical: 12}}>
                     <Text
@@ -151,7 +152,11 @@ export const RewardsDetailsSheet = ({
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel="إعادة المحاولة"
-                      onPress={() => void refreshWallet()}
+                      onPress={() => {
+                        if (controller.history.loadMoreFailed) void controller.history.loadMore();
+                        else if (controller.history.failed) void controller.history.retry();
+                        else void refreshWallet();
+                      }}
                       style={{
                         width: 48,
                         height: 48,
@@ -160,29 +165,10 @@ export const RewardsDetailsSheet = ({
                         borderRadius: 24,
                         backgroundColor: '#1c2532',
                       }}>
-                      <Svg width={21} height={21} viewBox="0 0 24 24">
-                        <Path
-                          d="M20 8a8 8 0 1 0 .2 7M20 3v5h-5"
-                          fill="none"
-                          stroke="#edf4ff"
-                          strokeWidth={1.8}
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </Svg>
+                      <RotateCw size={21} color="#edf4ff" strokeWidth={1.8} />
                     </Pressable>
                   </View>
                 )}
-              </>
-            ) : (
-              <>
-                {displayedCoinRules.map((rule, index) => (
-                  <Text key={`${index}-${rule}`} style={styles.rulesIntro}>
-                    {formatArabicDisplayText(rule)}
-                  </Text>
-                ))}
-              </>
-            )}
           </BottomSheetScrollView>
         </BottomSheet>
       </GestureHandlerRootView>
