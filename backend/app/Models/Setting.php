@@ -217,9 +217,9 @@ class Setting extends Model
 
     public static function defaultRewardsHelp(string $locale): string
     {
-        return $locale === 'ar'
-            ? "اكسب عملات من المهام واستخدمها للحصول على خصم على اشتراك الكورس\nقيمة الخصم والمبلغ المطلوب يظهران لك قبل الدفع"
-            : "Earn coins from tasks and use them for a discount on a course subscription\nYour discount and the amount due are shown before payment";
+        $language = $locale === 'ar' ? 'ar' : 'en';
+
+        return (string) config("learner_contracts.reward_wallet_help.{$language}");
     }
 
     /**

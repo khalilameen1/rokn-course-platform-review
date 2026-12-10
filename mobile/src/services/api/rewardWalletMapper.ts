@@ -1,9 +1,7 @@
+import rewardWalletHelp from '../../config/contracts/reward_wallet_help.json';
 import {isApiRecord, requireNonNegativeNumber} from './responseDecoding';
 
-export const DEFAULT_REWARDS_HELP = [
-  'وقت شراء الكورس بنحسب خصم مكافآتك تلقائي وبتشوف المبلغ المطلوب قبل الدفع',
-  'لو بترقّي اشتراكك بتدفع فرق السعر من غير خصم مكافآت',
-];
+export const DEFAULT_REWARDS_HELP = rewardWalletHelp.ar.split('\n');
 
 export type RewardTransaction = {
   id: string;

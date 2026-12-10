@@ -582,6 +582,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 [WalletQueryService](../backend/app/Services/WalletQueryService.php) يختار من دفتر الحركات ما له جزء من المكافآت لملخص المحفظة والسجل الكامل ويطلب التطبيق صفحة السجل عند فتحها ويعرض جزء المكافآت فقط من الحركات المشتركة
 
+[نص شرح رصيد المكافآت](../backend/resources/learner-contracts/reward_wallet_help.json) هو النص الافتراضي لإعدادات الداش ورد المحفظة والنسخة المرفقة بالتطبيق ويأخذ الرد والتطبيق النص المحفوظ في إعدادات المكافآت متى توفر
+
 **البيانات**<br>
 [WalletTransaction](../backend/app/Models/WalletTransaction.php) → `wallet_transactions` · [WalletCreditLot](../backend/app/Models/WalletCreditLot.php) → `wallet_credit_lots` · [UserCoinTaskAttempt](../backend/app/Models/UserCoinTaskAttempt.php) → `user_coin_task_attempts` · [UserCoinEarning](../backend/app/Models/UserCoinEarning.php) → `user_coin_earnings`
 

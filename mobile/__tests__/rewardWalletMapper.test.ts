@@ -1,7 +1,5 @@
-import {
-  DEFAULT_REWARDS_HELP,
-  mapRewardWallet,
-} from '../src/services/api/rewardWalletMapper';
+import rewardWalletHelp from '../src/config/contracts/reward_wallet_help.json';
+import {mapRewardWallet} from '../src/services/api/rewardWalletMapper';
 
 const row = (overrides: Record<string, unknown> = {}) => ({
   id: 'tx-1',
@@ -36,7 +34,7 @@ describe('reward ledger projection', () => {
       label: 'مكافأة الترحيب',
       category: 'welcome_bonus',
     });
-    expect(result.rules).toEqual(DEFAULT_REWARDS_HELP);
+    expect(result.rules).toEqual(rewardWalletHelp.ar.split('\n'));
   });
   it('prefers the reward-only server history and dashboard help', () => {
     const result = mapRewardWallet(

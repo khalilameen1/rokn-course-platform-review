@@ -56,6 +56,28 @@ final class AdminCoinRewardConfigurationTest extends TestCase
         self::assertSame(5, (int) $setting->getRawOriginal('max_reward_contribution_per_course'));
     }
 
+    public function test_reward_editor_and_wallet_read_the_shared_default_help(): void
+    {
+        $arabic = "شرح الرصيد\nيظهر الخصم قبل الدفع";
+        $english = "Reward balance\nSee your discount before payment";
+        config([
+            'learner_contracts.reward_wallet_help.ar' => $arabic,
+            'learner_contracts.reward_wallet_help.en' => $english,
+        ]);
+        $setting = Setting::query()->firstOrCreate([]);
+        Livewire::test(RewardSettings::class)->assertFormSet([
+            'rewards_help_ar' => $arabic,
+            'rewards_help_en' => $english,
+        ]);
+        $user = User::query()->forceCreate(['name' => 'Reward help', 'role' => 'client', 'active' => true]);
+        $this->actingAs($user, 'api')->getJson('/api/v1/wallet', ['locale' => 'ar'])
+            ->assertOk()->assertJsonPath('data.rewards.help', $arabic);
+        $this->getJson('/api/v1/wallet', ['locale' => 'en'])
+            ->assertOk()->assertJsonPath('data.rewards.help', $english);
+        self::assertNull($setting->fresh()->rewards_help_ar);
+        self::assertNull($setting->fresh()->rewards_help_en);
+    }
+
     public function test_rewards_help_rejects_long_copy(): void
     {
         $setting = Setting::query()->firstOrCreate([]);
