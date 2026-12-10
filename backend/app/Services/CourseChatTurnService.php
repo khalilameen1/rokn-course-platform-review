@@ -41,17 +41,27 @@ final class CourseChatTurnService
         array $attachmentIds = [],
         bool $trainerRequested = false
     ): ?CourseChatTurn {
-        $identity = [
+        $fingerprint = static fn (?int $identityLessonId, string $version): string => hash('sha256', json_encode([
             'course_id' => $courseId,
-            'lesson_id' => $lessonId,
+            'lesson_id' => $identityLessonId,
             'question' => $question,
             'language' => $language,
-        ];
-        $fingerprintForVersion = static fn (string $version): string => hash('sha256', json_encode([
-            ...$identity,
             'prompt_version' => $version,
             'attachment_ids' => array_values($attachmentIds),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $matchesRequest = function (CourseChatTurn $turn) use ($lessonId, $fingerprint): bool {
+            if (
+                $turn->lesson_id !== $lessonId
+                && ($lessonId === null || $turn->lesson_id === null
+                    || ! in_array($turn->lesson_id, $this->revisionResolver->equivalentEntityIds(Lesson::class, $lessonId), true))
+            ) {
+                return false;
+            }
+
+            // Carried lesson state and policy updates do not change the
+            // fingerprint that was accepted for the original send.
+            return hash_equals((string) $turn->request_fingerprint, $fingerprint($turn->lesson_id, $turn->prompt_version));
+        };
 
         return DB::transaction(function () use (
             $userId,
@@ -62,7 +72,8 @@ final class CourseChatTurnService
             $question,
             $language,
             $promptVersion,
-            $fingerprintForVersion,
+            $fingerprint,
+            $matchesRequest,
             $attachmentIds,
             $trainerRequested
         ): ?CourseChatTurn {
@@ -79,9 +90,7 @@ final class CourseChatTurnService
                 if ($existing->hasExpired()) {
                     return null;
                 }
-                // The stored version owns this request. A policy update does
-                // not turn an identical send retry into a different question.
-                if (! hash_equals((string) $existing->request_fingerprint, $fingerprintForVersion($existing->prompt_version))) {
+                if (! $matchesRequest($existing)) {
                     throw new UnexpectedValueException('Course chat request identity conflict.');
                 }
 
@@ -108,7 +117,7 @@ final class CourseChatTurnService
                     'course_id' => $courseId,
                     'enrollment_id' => $enrollmentId,
                     'lesson_id' => $lessonId,
-                    'request_fingerprint' => $fingerprintForVersion($promptVersion),
+                    'request_fingerprint' => $fingerprint($lessonId, $promptVersion),
                     'prompt_version' => $promptVersion,
                     'language' => substr($language, 0, 12),
                     'status' => CourseChatTurn::QUEUED,
@@ -118,7 +127,7 @@ final class CourseChatTurnService
                     'expires_at' => now()->addDays(max(7, (int) config('openrouter.chat_history_days', 90))),
                 ]
             );
-            if (! hash_equals((string) $turn->request_fingerprint, $fingerprintForVersion($turn->prompt_version))) {
+            if (! $matchesRequest($turn)) {
                 throw new UnexpectedValueException('Course chat request identity conflict.');
             }
 

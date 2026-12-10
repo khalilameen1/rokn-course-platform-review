@@ -43,6 +43,7 @@ final class CourseChatReplyDispatcher
         // reservation yet. Keep its ledger identity and prepare fresh context.
         $promptVersion = $requestContext['prompt_version'];
         $requestContext['prompt_version'] = $turn->prompt_version;
+        $requestContext['lesson_id'] = $turn->lesson_id;
         // History is server-owned and scoped to this user/course/lesson. A
         // client cannot inject another account's transcript or turn a local
         // cache corruption into model context.

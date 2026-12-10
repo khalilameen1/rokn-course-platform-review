@@ -110,7 +110,7 @@ final class CourseChatAdmissionService
         $metadata = is_array($prior->metadata) ? $prior->metadata : [];
         $priorContext = is_array($metadata['request_context'] ?? null) ? $metadata['request_context'] : [];
         $sameRequest = ($priorContext['question_hash'] ?? null) === ($requestContext['question_hash'] ?? null)
-            && (int) ($priorContext['lesson_id'] ?? 0) === (int) ($requestContext['lesson_id'] ?? 0)
+            && (int) ($priorContext['lesson_id'] ?? 0) === (int) $turn->lesson_id
             && ($priorContext['language'] ?? null) === ($requestContext['language'] ?? null)
             && ($priorContext['prompt_version'] ?? null) === $turn->prompt_version;
         if (! $sameRequest && ! ($prior->status === 'reserved' && $priorContext === [])) {

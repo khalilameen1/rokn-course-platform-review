@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Jobs\GenerateCourseChatReply;
 use App\Models\AiInputAttachment;
 use App\Models\AiUsageEvent;
+use App\Models\CourseAuthoringRevision;
 use App\Models\CourseChatTurn;
 use App\Models\Lesson;
 use App\Models\Order;
@@ -325,6 +326,86 @@ final class CourseChatLifecycleTest extends LearningPlatformTestCase
                 yield "$first, $second, $last" => [[$first, $second, $last]];
             }
         }
+    }
+
+    public function test_resending_a_queued_question_across_a_retained_lesson_revision_reuses_its_original_turn(): void
+    {
+        Bus::fake();
+        Http::preventStrayRequests();
+        config([
+            'openrouter.api_key' => 'test-key',
+            'openrouter.default_model' => 'test/model',
+            'openrouter.allowed_models' => ['test/model'],
+            'openrouter.fallback_models' => [],
+        ]);
+        $answer = 'جرّب تغيير ترتيب المشاهد';
+        Http::fake(['*' => Http::response(['choices' => [['message' => ['content' => $answer]]]], 200)]);
+        $user = $this->user();
+        app(AiConsentService::class)->record($user, true);
+        $course = $this->course();
+        $plan = $this->paidPlanTerms($course);
+        $order = $this->order($user, $course, Order::PAYMENT_METHOD_WALLET_COINS, 4000, 4000);
+        DB::table('course_enrollments')->insert([
+            'user_id' => $user->id, 'course_id' => $course->id, 'order_id' => $order->id,
+            'access_plan_id' => $plan['id'], 'access_plan_snapshot' => json_encode($plan['snapshot'], JSON_THROW_ON_ERROR),
+            'is_active' => true, 'access_granted_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $module = $course->modules()->create(['title_ar' => 'الوحدة', 'order' => 1]);
+        $reel = fn (string $title) => DB::table('lessons')->insertGetId([
+            'list_id' => $course->id, 'title' => $title, 'is_opened' => true,
+        ]);
+        $oldLesson = $reel('ترتيب المشاهد');
+        $section = $course->sections()->create([
+            'module_id' => $module->id, 'section_type' => 'lesson',
+            'sectionable_type' => Lesson::class, 'sectionable_id' => $oldLesson, 'order' => 1,
+        ]);
+        $requestId = (string) Str::uuid();
+        $question = 'إزاي أرتب المشاهد';
+        $send = fn (int $lessonId, string $text) => $this->postJson("/api/v1/courses/{$course->id}/chat", [
+            'client_request_id' => $requestId, 'lesson_id' => $lessonId, 'message' => $text,
+        ]);
+        $this->actingAs($user, 'api')->withHeader('Accept-Language', 'ar');
+        $send($oldLesson, $question)->assertOk()->assertJsonPath('data.turn_status', 'queued');
+        $worker = Bus::dispatched(GenerateCourseChatReply::class)->sole();
+        $turn = CourseChatTurn::query()->sole();
+
+        $currentLesson = $reel('ترتيب المشاهد بعد النشر');
+        $section->update(['sectionable_id' => $currentLesson]);
+        $otherLesson = $reel('الصوت');
+        $course->sections()->create([
+            'module_id' => $module->id, 'section_type' => 'lesson',
+            'sectionable_type' => Lesson::class, 'sectionable_id' => $otherLesson, 'order' => 2,
+        ]);
+        DB::table('courses')->where('id', $course->id)->update(['description_ar' => 'الوصف المنشور بعد التعديل']);
+        $revision = DB::table('course_authoring_revisions')->insertGetId([
+            'canonical_course_id' => $course->id, 'revision_course_id' => $course->id,
+            'base_authoring_version' => 1, 'published_authoring_version' => 2,
+            'status' => CourseAuthoringRevision::ARCHIVED, 'clone_key' => (string) Str::uuid(), 'published_at' => now(),
+        ]);
+        DB::table('course_authoring_revision_entities')->insert([
+            'course_authoring_revision_id' => $revision, 'entity_type' => Lesson::class,
+            'source_entity_id' => $oldLesson, 'revision_entity_id' => $currentLesson,
+            'survives_publish' => true, 'carries_learner_state' => true, 'learner_root_entity_id' => $oldLesson,
+        ]);
+
+        $history = "/api/v1/course-chat/messages?course_id={$course->id}&lesson_id=$currentLesson";
+        $this->getJson($history)->assertOk()->assertJsonCount(2, 'data.messages')
+            ->assertJsonPath('data.messages.0.text', $question);
+        $send($oldLesson, $question)->assertOk()->assertJsonPath('data.turn_status', 'queued');
+        $send($currentLesson, $question)->assertOk()->assertJsonPath('data.turn_status', 'queued');
+        $send($currentLesson, 'سؤال تاني')->assertStatus(409)->assertJsonPath('code', 'chat_request_identity_conflict');
+        $send($otherLesson, $question)->assertStatus(409)->assertJsonPath('code', 'chat_request_identity_conflict');
+        Bus::assertDispatchedTimes(GenerateCourseChatReply::class, 1);
+
+        app()->call([$worker, 'handle']);
+        $send($currentLesson, $question)->assertOk()->assertJsonPath('data.message', $answer);
+        $this->getJson($history)->assertOk()->assertJsonCount(2, 'data.messages')
+            ->assertJsonPath('data.messages.0.client_request_id', $requestId)
+            ->assertJsonPath('data.messages.1.text', $answer);
+        self::assertSame($turn->getKey(), CourseChatTurn::query()->sole()->getKey());
+        self::assertSame($oldLesson, $turn->fresh()->lesson_id);
+        self::assertSame('completed', AiUsageEvent::query()->sole()->status);
+        Http::assertSentCount(1);
     }
 
     public static function technicalCourseChatQuestions(): array

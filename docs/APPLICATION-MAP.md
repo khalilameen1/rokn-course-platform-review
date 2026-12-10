@@ -900,6 +900,9 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 **اختبارات قريبة**<br>
 [CourseChatLifecycleTest.php](../backend/tests/Feature/CourseChatLifecycleTest.php) · [AiConsentAndReportingTest.php](../backend/tests/Feature/API/AiConsentAndReportingTest.php) · [courseChatTurnOwner.test.tsx](../mobile/__tests__/courseChatTurnOwner.test.tsx)
 
+[CourseChatTurnService](../backend/app/Services/CourseChatTurnService.php) يحافظ على بصمة السؤال ومعرّف الريل الأصلي مع إعادة الطلب من نسخة تحمل حالته بعد النشر
+سجل المحادثة والإرسال يرجعان لنفس تسلسل نسخ الريل ويظل السؤال الجديد مربوطًا بالمحتوى المنشور
+
 **تنفيذ في الخلفية**<br>
 [GenerateCourseChatReply.php](../backend/app/Jobs/GenerateCourseChatReply.php)
 
