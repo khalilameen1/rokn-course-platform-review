@@ -1,6 +1,7 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {VideoComponentProps} from '../src/components/VideoPlayer/VideoComponent';
+import type {CourseLearningData} from '../src/components/VideoPlayer/types';
 
 const mockNoop = () => undefined;
 const mockRef = <T,>(current: T) => ({current});
@@ -10,6 +11,8 @@ let mockCourseAccessLost: (() => void) | undefined;
 const mockReplace = jest.fn();
 const mockRequestPlaybackManifest = jest.fn();
 const mockPersistReelProgress = jest.fn();
+const mockRefreshProjectState = jest.fn();
+const mockWatchProjectUntilResolved = jest.fn();
 const mockReels = [1, 2, 3].map(index => ({
   id: `reel-${index}`,
   lessonId: `lesson-${index}`,
@@ -56,7 +59,8 @@ const mockCourseState = {
   loadedCourseRef: mockRef(mockCourse),
   serverSession: true,
   setConnectionNote: mockNoop,
-  setCourse: mockNoop,
+  setCourse: (_value: React.SetStateAction<CourseLearningData | null>) =>
+    undefined,
   setCourseRevisionRefreshing: mockNoop,
   setLearningMapRetryIndex: mockNoop,
   setLoadError: mockNoop,
@@ -178,8 +182,8 @@ jest.mock('../src/screens/reels/useReelsCourseRevision', () => ({
 }));
 jest.mock('../src/screens/reels/useProjectReview', () => ({
   useProjectReview: () => ({
-    refreshProjectState: mockNoop,
-    watchProjectUntilResolved: mockNoop,
+    refreshProjectState: mockRefreshProjectState,
+    watchProjectUntilResolved: mockWatchProjectUntilResolved,
     applyReviewResolution: mockNoop,
   }),
 }));
@@ -227,6 +231,7 @@ jest.mock('../src/components/VideoPlayer/ProjectTransition', () => ({
 }));
 
 import {useReelsController} from '../src/screens/reels/useReelsController';
+import {submitProjectAttempt} from '../src/services/courseLearningApi';
 import {ReelsFeedContext} from '../src/screens/reels/useReelsFeedRenderer';
 import {requestAccountQueryScope} from '../src/services/query/accountQueryScope';
 import {queryClient} from '../src/services/query/queryClient';
@@ -359,6 +364,97 @@ it('rejects retained row callbacks after changing the learner view of the same c
     generation.current = previousGeneration;
     mockRequestPlaybackManifest.mockClear();
     mockPersistReelProgress.mockClear();
+  }
+});
+
+it('keeps a finished submission out of another learner’s view when the map reload finishes late', async () => {
+  const generation = mockCourseState.accountViewGenerationRef;
+  const initialGeneration = generation.current;
+  let mapReturned!: (value: null) => void;
+  mockRefreshProjectState.mockReturnValueOnce(
+    new Promise<null>(resolve => {
+      mapReturned = resolve;
+    }),
+  );
+  jest.mocked(submitProjectAttempt).mockResolvedValueOnce({
+    accepted: true,
+    submissionStatus: 'passed',
+    canContinue: true,
+  });
+  let replacementCourse: CourseLearningData | null = {
+    ...mockCourse,
+    modules: [
+      {
+        ...mockCourse.modules[0],
+        reels: [],
+        projects: [
+          {
+            id: '7',
+            moduleId: 'module-1',
+            sectionId: 'project-section',
+            title: 'المشروع',
+            requirements: 'نفّذ المشروع',
+            status: 'draft',
+            isGraduationProject: false,
+            canSubmit: true,
+          },
+        ],
+      },
+    ],
+  };
+  const setCourse = jest
+    .spyOn(mockCourseState, 'setCourse')
+    .mockImplementation(update => {
+      replacementCourse =
+        typeof update === 'function' ? update(replacementCourse) : update;
+      return undefined;
+    });
+  let controller!: ReturnType<typeof useReelsController>;
+  const Harness = () => {
+    controller = useReelsController();
+    return null;
+  };
+  let renderer!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = TestRenderer.create(<Harness />);
+  });
+  try {
+    let submission!: ReturnType<
+      typeof controller.feedState.actions.current.submitProject
+    >;
+    await act(async () => {
+      submission = controller.feedState.actions.current.submitProject(
+        '7',
+        [],
+        'محاولة الطالب الأول',
+      );
+      await Promise.resolve();
+    });
+    expect(submitProjectAttempt).toHaveBeenCalledWith(
+      '7',
+      [],
+      'محاولة الطالب الأول',
+    );
+    expect(mockRefreshProjectState).toHaveBeenCalledWith('7');
+
+    generation.current += 1;
+    await act(async () => renderer.update(<Harness />));
+    await act(async () => {
+      mapReturned(null);
+      expect(await submission).toMatchObject({
+        accepted: true,
+        submissionStatus: 'passed',
+        canContinue: false,
+      });
+    });
+    expect(replacementCourse?.modules[0].projects?.[0].status).toBe('draft');
+    expect(mockWatchProjectUntilResolved).not.toHaveBeenCalled();
+  } finally {
+    generation.current = initialGeneration;
+    mockRefreshProjectState.mockReset();
+    mockWatchProjectUntilResolved.mockReset();
+    setCourse.mockRestore();
+    await act(async () => renderer.unmount());
   }
 });
 

@@ -6,7 +6,8 @@ import {
   registerVisibleReel,
 } from '../../navigation/rootNavigation';
 import {submitProjectAttempt} from '../../services/courseLearningApi';
-import {
+import type {
+  CourseLearningData,
   CourseReel,
   SelectedProjectFile,
 } from '../../components/VideoPlayer/types';
@@ -534,27 +535,41 @@ export const useReelsController = () => {
 
   const submitProject = useCallback(
     async (projectId: string, files: SelectedProjectFile[], note?: string) => {
+      const courseId = loadedCourseRef.current?.id;
+      const generation = accountViewGenerationRef.current;
+      const ownsView = () =>
+        mountedRef.current &&
+        accountViewGenerationRef.current === generation &&
+        loadedCourseRef.current?.id === courseId;
+      const updateMap = (
+        update: (current: CourseLearningData) => CourseLearningData,
+      ) =>
+        setCourse(current =>
+          current && ownsView() && current.id === courseId
+            ? update(current)
+            : current,
+        );
       const result = await submitProjectAttempt(projectId, files, note);
+      if (!ownsView()) return {...result, canContinue: false};
       if (result.submissionStatus === 'passed') {
         // Unlock only after refreshed media entitlements arrive.
         const refreshed = await refreshProjectState(projectId);
+        // The attempt remains accepted by its outbox. The reload and any
+        // fallback update belong to the view that showed this submission.
+        if (!ownsView()) return {...result, canContinue: false};
         if (refreshed?.status === 'passed') {
           return {...result, canContinue: refreshed.canContinue};
         }
-        setCourse(current =>
-          current
-            ? updateProjectStatusOnly(current, projectId, 'passed')
-            : current,
+        updateMap(current =>
+          updateProjectStatusOnly(current, projectId, 'passed'),
         );
         watchProjectUntilResolved(projectId);
         return {...result, accepted: true, canContinue: false};
       }
 
       if (result.submissionStatus === 'evaluating') {
-        setCourse(current =>
-          current
-            ? updateProjectStatusOnly(current, projectId, 'evaluating')
-            : current,
+        updateMap(current =>
+          updateProjectStatusOnly(current, projectId, 'evaluating'),
         );
         watchProjectUntilResolved(projectId);
       } else if (
@@ -562,36 +577,38 @@ export const useReelsController = () => {
         result.submissionStatus === 'needs_changes'
       ) {
         const status = result.submissionStatus;
-        setCourse(current =>
-          current
-            ? {
-                ...current,
-                modules: current.modules.map(module => ({
-                  ...module,
-                  projects: module.projects?.map(project =>
-                    project.id === projectId
-                      ? {
-                          ...project,
-                          status,
-                          reviewFeedback: result.reviewFeedback,
-                          canContinue: false,
-                          canSubmit: status === 'needs_changes',
-                          canRetryReview: result.canRetryReview,
-                          humanReviewRequested: result.humanReviewRequested,
-                          humanReviewEndpoint: result.humanReviewEndpoint,
-                          reviewRetryEndpoint: result.reviewRetryEndpoint,
-                          reviewFailureCategory: result.reviewFailureCategory,
-                        }
-                      : project,
-                  ),
-                })),
-              }
-            : current,
-        );
+        updateMap(current => ({
+          ...current,
+          modules: current.modules.map(module => ({
+            ...module,
+            projects: module.projects?.map(project =>
+              project.id === projectId
+                ? {
+                    ...project,
+                    status,
+                    reviewFeedback: result.reviewFeedback,
+                    canContinue: false,
+                    canSubmit: status === 'needs_changes',
+                    canRetryReview: result.canRetryReview,
+                    humanReviewRequested: result.humanReviewRequested,
+                    humanReviewEndpoint: result.humanReviewEndpoint,
+                    reviewRetryEndpoint: result.reviewRetryEndpoint,
+                    reviewFailureCategory: result.reviewFailureCategory,
+                  }
+                : project,
+            ),
+          })),
+        }));
       }
       return result;
     },
-    [refreshProjectState, setCourse, watchProjectUntilResolved],
+    [
+      accountViewGenerationRef,
+      loadedCourseRef,
+      refreshProjectState,
+      setCourse,
+      watchProjectUntilResolved,
+    ],
   );
 
   const {feedState, renderItem} = useReelsFeedRenderer({

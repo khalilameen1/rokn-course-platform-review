@@ -991,6 +991,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 لتأكيد النتيجة اقرأ حالة نفس التسليم من الموبايل وراجع [اختبار القرار اليدوي](../backend/tests/Feature/ProjectSubmissionReviewTest.php)
 
+[المشغل](../mobile/src/screens/reels/useReelsController.tsx) يعرض نتيجة المحاولة في عرض الكورس اللي بدأها ويستنى خريطة التعلم الجديدة قبل إتاحة الانتقال للمقطع التالي
+
 لو التعديل في رابط المرفق أو مدة صلاحيته فمكانه [ProjectAttachmentDownloadService](../backend/app/Services/ProjectAttachmentDownloadService.php) وبيستخدمه تقرير المشروع والشات وطلب تجديد الرابط
 
 **البيانات**<br>
