@@ -558,6 +558,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 - [CoinTaskService::claim](../backend/app/Services/CoinTaskService.php) ← `POST /api/v1/claim-coins`
 - [LearningRewardConfigurationService::configuration](../backend/app/Services/LearningRewardConfigurationService.php) ← `GET /api/v1/economy-config`
 
+[LearningRewardConfigurationService](../backend/app/Services/LearningRewardConfigurationService.php) هو مصدر سقف رصيد المكافآت والمساحة المتاحة تحته ويستخدمه عرض العروض واعتماد إعداداتها وكتابة الرصيد
+
 **البيانات**<br>
 [WalletTransaction](../backend/app/Models/WalletTransaction.php) → `wallet_transactions` · [WalletCreditLot](../backend/app/Models/WalletCreditLot.php) → `wallet_credit_lots` · [UserCoinTaskAttempt](../backend/app/Models/UserCoinTaskAttempt.php) → `user_coin_task_attempts` · [UserCoinEarning](../backend/app/Models/UserCoinEarning.php) → `user_coin_earnings`
 

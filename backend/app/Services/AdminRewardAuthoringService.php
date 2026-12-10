@@ -39,12 +39,14 @@ final class AdminRewardAuthoringService
             }
             $proposed = clone $setting;
             $proposed->forceFill($validated);
-            if ((int) $proposed->reward_balance_cap < (int) $setting->reward_balance_cap
+            $proposedBalanceCap = LearningRewardConfigurationService::effectiveBalanceCap($proposed->reward_balance_cap);
+            $currentBalanceCap = LearningRewardConfigurationService::effectiveBalanceCap($setting->reward_balance_cap);
+            if ($proposedBalanceCap < $currentBalanceCap
                 && \App\Models\InternalSignal::query()
                     ->whereIn('type', ['course.completed', 'course.completed.reward', 'project.passed.first_reward'])
                     ->whereIn('status', [\App\Models\InternalSignal::STATUS_PENDING, \App\Models\InternalSignal::STATUS_PROCESSING])
-                    ->where('payload->reward_contract->coins_amount', '>', (int) $proposed->reward_balance_cap)
-                    ->where('payload->reward_contract->coins_amount', '<=', (int) $setting->reward_balance_cap)
+                    ->where('payload->reward_contract->coins_amount', '>', $proposedBalanceCap)
+                    ->where('payload->reward_contract->coins_amount', '<=', $currentBalanceCap)
                     ->exists()) {
                 throw ValidationException::withMessages(['reward_balance_cap' => 'فيه مكافأة إنجاز مستحقة أكبر من السقف الجديد']);
             }
@@ -314,7 +316,7 @@ final class AdminRewardAuthoringService
         if ($event === 'welcome_bonus') {
             $promised += max(0, (int) ($settings?->recommended_provider_bonus_coins ?? 0));
         }
-        $balanceCap = max(0, (int) ($settings?->reward_balance_cap ?? LearningRewardConfigurationService::DEFAULT_REWARD_BALANCE_CAP));
+        $balanceCap = LearningRewardConfigurationService::effectiveBalanceCap($settings?->reward_balance_cap);
         $this->ensurePositiveCapFundsAmount(
             $promised,
             $balanceCap,
@@ -330,7 +332,7 @@ final class AdminRewardAuthoringService
         }
 
         $amount = max(0, (int) ($payload['coins_amount'] ?? 0));
-        $balanceCap = max(0, (int) ($settings?->reward_balance_cap ?? LearningRewardConfigurationService::DEFAULT_REWARD_BALANCE_CAP));
+        $balanceCap = LearningRewardConfigurationService::effectiveBalanceCap($settings?->reward_balance_cap);
         $this->ensurePositiveCapFundsAmount(
             $amount,
             $balanceCap,
@@ -360,7 +362,7 @@ final class AdminRewardAuthoringService
         iterable $rules,
         iterable $methods
     ): void {
-        $balanceCap = max(0, (int) $settings->reward_balance_cap);
+        $balanceCap = LearningRewardConfigurationService::effectiveBalanceCap($settings->reward_balance_cap);
         if ($balanceCap === 0) {
             return;
         }

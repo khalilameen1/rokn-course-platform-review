@@ -38,7 +38,7 @@ final class WelcomeRewardOfferService
         // WalletService treats acquisition offers as indivisible. Advertising
         // an amount above the reward-wallet ceiling would promise coins that
         // the canonical ledger must reject in full.
-        $cap = max(0, (int) ($settings?->reward_balance_cap ?? LearningRewardConfigurationService::DEFAULT_REWARD_BALANCE_CAP));
+        $cap = LearningRewardConfigurationService::effectiveBalanceCap($settings?->reward_balance_cap);
 
         return $amount > 0 && $amount <= $cap ? $amount : 0;
     }

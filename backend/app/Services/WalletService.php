@@ -6,7 +6,6 @@ namespace App\Services;
 
 use App\Exceptions\InsufficientWalletBalanceException;
 use App\Models\Course;
-use App\Models\Setting;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Support\DatabaseCapabilities;
@@ -19,6 +18,8 @@ use Illuminate\Support\Str;
 
 final readonly class WalletService
 {
+    public function __construct(private LearningRewardConfigurationService $rewardConfiguration) {}
+
     /**
      * @return array{cap:int,used:int,remaining:int}
      */
@@ -185,8 +186,8 @@ final readonly class WalletService
             }
 
             [, $rewardBalance] = $this->ledgerBalances($user);
-            $rewardCap = $this->rewardBalanceCap();
-            $rewardRoom = max(0, $rewardCap - $rewardBalance);
+            $rewardCap = $this->rewardConfiguration->balanceCap();
+            $rewardRoom = LearningRewardConfigurationService::balanceRoom($rewardBalance, $rewardCap);
             // A one-time offer is indivisible. Silently granting only the
             // remaining room would consume the task while paying less than
             // the amount shown to the learner.
@@ -214,12 +215,7 @@ final readonly class WalletService
     /** Read projection only; claiming still rechecks the ceiling under the user lock. */
     public function rewardCreditRoom(int $rewardBalance): int
     {
-        return max(0, $this->rewardBalanceCap() - max(0, $rewardBalance));
-    }
-
-    private function rewardBalanceCap(): int
-    {
-        return max(0, (int) (Setting::query()->value('reward_balance_cap') ?? LearningRewardConfigurationService::DEFAULT_REWARD_BALANCE_CAP));
+        return LearningRewardConfigurationService::balanceRoom($rewardBalance, $this->rewardConfiguration->balanceCap());
     }
 
     /** Refunds preserve the original paid and reward attribution. */
@@ -434,8 +430,8 @@ final readonly class WalletService
                     && $forcedPaidAmount === null
                     && $forcedRewardAmount === null
                 ) {
-                    $rewardCap = $this->rewardBalanceCap();
-                    if ($rewardBalance + $rewardAmount > $rewardCap) {
+                    $rewardCap = $this->rewardConfiguration->balanceCap();
+                    if ($rewardAmount > LearningRewardConfigurationService::balanceRoom($rewardBalance, $rewardCap)) {
                         throw new \DomainException('reward_balance_cap_exceeded');
                     }
                 }

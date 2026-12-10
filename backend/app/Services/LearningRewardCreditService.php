@@ -70,16 +70,12 @@ final class LearningRewardCreditService
             $rollingTotal = (int) $recentCredits->sum('amount');
             $rollingRoom = max(0, $rollingCap - $rollingTotal);
             $balances = $this->wallet->balances($lockedUser);
-            $balanceRoom = max(
-                0,
-                $configuredBalanceCap - $balances['reward']
-            );
+            $balanceRoom = LearningRewardConfigurationService::balanceRoom($balances['reward'], $configuredBalanceCap);
             // A displayed reward is one commercial promise. Crediting a
             // smaller remainder would consume its one-time idempotency key
             // while silently paying fewer coins than the configured amount.
             if ($requested > $rollingRoom || $requested > $balanceRoom) {
-                $balanceCap = max(0, $configuredBalanceCap);
-                $canEverFit = $requested <= $rollingCap && $requested <= $balanceCap;
+                $canEverFit = $requested <= $rollingCap && $requested <= $configuredBalanceCap;
                 if ($deferOnCap && $canEverFit) {
                     $retryAt = $businessNow
                         ->addHours(self::TEMPORARY_BALANCE_CAP_RETRY_HOURS)

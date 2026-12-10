@@ -8,7 +8,7 @@ use App\Models\RewardRule;
 use App\Models\Setting;
 use App\Support\BusinessClock;
 
-/** Read-only dashboard configuration; never creates settings or credits a learner. */
+/** Reads reward configuration without creating settings or crediting a learner. */
 final class LearningRewardConfigurationService
 {
     public const HELP_MAX_LENGTH = 600;
@@ -36,7 +36,7 @@ final class LearningRewardConfigurationService
             'reward_coin_piastres' => (int) $settings->reward_coin_piastres,
             'reward_discount_percent' => (int) $settings->reward_discount_percent,
             'welcome_bonus_coins' => (int) ($welcome?->coins_amount ?? 0),
-            'reward_balance_cap' => (int) $settings->reward_balance_cap,
+            'reward_balance_cap' => self::effectiveBalanceCap($settings->reward_balance_cap),
             'max_reward_contribution_per_course' => (int) $settings->max_reward_contribution_per_course,
             'max_course_promotion_percent' => CoursePromotionPolicy::effectivePercent($settings->max_course_promotion_percent),
             'daily' => [
@@ -84,7 +84,17 @@ final class LearningRewardConfigurationService
 
     public function balanceCap(): int
     {
-        return (int) $this->settings()->reward_balance_cap;
+        return self::effectiveBalanceCap(Setting::query()->value('reward_balance_cap'));
+    }
+
+    public static function effectiveBalanceCap(?int $configured): int
+    {
+        return max(0, $configured ?? self::DEFAULT_REWARD_BALANCE_CAP);
+    }
+
+    public static function balanceRoom(int $balance, int $cap): int
+    {
+        return max(0, $cap - max(0, $balance));
     }
 
     private function settings(): Setting
