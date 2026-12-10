@@ -1046,6 +1046,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 **خدمات مرتبطة بالرحلة**<br>
 [CertificateIssuanceSnapshotService](../backend/app/Services/CertificateIssuanceSnapshotService.php) · [CertificateQrDestinationService](../backend/app/Services/CertificateQrDestinationService.php)
 
+فحص ملفات الشهادات في [استعادة النسخة الاحتياطية](../backend/app/Console/Commands/VerifyRestoreDrill.php) يستخدم `Certificate::activeCredential` على قاعدة الاستعادة قبل تحديد حجم العينة ولا يحسب ملفات الشهادات الملغية ضمن الملفات المطلوبة
+
 وقت الإصدار بيتحفظ الاسم وإصدار التصميم ووجهة الـQR في سجل الشهادة<br>
 لو الطالب اجتاز مشاريع الكورس وعنده أعمال منشورة فالرمز بيفتح أعماله وفي باقي الحالات بيفتح التحقق من الشهادة<br>
 [مولّد الصورة](../backend/app/Services/CertificateArtworkRenderer.php) بيرسم بيانات الإصدار المحفوظة على [خلفية الشهادة المعتمدة](../backend/resources/certificates/paper/paper.png) و[مولّد الـPDF](../backend/app/Services/CertificatePdfService.php) بيضمّن نفس الصورة

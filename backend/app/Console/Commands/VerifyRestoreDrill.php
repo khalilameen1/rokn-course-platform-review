@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Services\StoredFileReferenceService;
-
 use App\Models\AiInputAttachment;
+use App\Models\Certificate;
 use App\Services\BunnyDeliveryService;
 use App\Services\BunnyService;
 use App\Services\RecoveryEvidenceService;
+use App\Services\StoredFileReferenceService;
 use Illuminate\Console\Command;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Schema\Builder;
@@ -411,22 +411,28 @@ final class VerifyRestoreDrill extends Command
         $sampled = 0;
         $missing = 0;
         $families = [
-            ['course_pdfs', 'file_path', 'storage_disk', null, 'local'],
-            ['feedback_attachments', 'path', 'disk', null, 'feedback'],
-            ['certificates', 'image_path', null, 'active', (string) config('certificate.disk', 'public')],
-            ['ai_input_attachments', 'storage_path', 'storage_disk', AiInputAttachment::READY, 'local'],
-            ['photos', 'path', null, null, 'public'],
-            ['photos', 'preview_path', null, null, 'public'],
+            ['course_pdfs', 'file_path', 'storage_disk', 'local'],
+            ['feedback_attachments', 'path', 'disk', 'feedback'],
+            ['certificates', 'image_path', null, (string) config('certificate.disk', 'public')],
+            ['ai_input_attachments', 'storage_path', 'storage_disk', 'local'],
+            ['photos', 'path', null, 'public'],
+            ['photos', 'preview_path', null, 'public'],
         ];
-        foreach ($families as [$table, $pathColumn, $diskColumn, $requiredStatus, $defaultDisk]) {
+        foreach ($families as [$table, $pathColumn, $diskColumn, $defaultDisk]) {
             if (! $schema->hasTable($table) || ! $schema->hasColumn($table, $pathColumn)) {
                 continue;
             }
             $query = $connection->table($table)->whereNotNull($pathColumn)->where($pathColumn, '<>', '');
-            if ($requiredStatus !== null && $schema->hasColumn($table, 'status')) {
-                $query->where('status', $requiredStatus);
+            if ($table === 'certificates') {
+                // Keep the scope on the restored database, independently of the default connection.
+                $certificate = new Certificate;
+                $query = $certificate->newEloquentBuilder($query)->setModel($certificate)
+                    ->activeCredential()->toBase();
             }
             if ($table === 'ai_input_attachments') {
+                if ($schema->hasColumn($table, 'status')) {
+                    $query->where('status', AiInputAttachment::READY);
+                }
                 // Staged uploads do not belong to a persisted submission or conversation yet.
                 $query->whereNotNull('owner_type')->whereNotNull('owner_id');
             }

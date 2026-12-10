@@ -14,6 +14,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\BunnyDeliveryService;
 use App\Services\BunnyService;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -103,6 +104,50 @@ final class RestoreDrillStorageConsistencyTest extends TestCase
         self::assertSame([2, 0], $sample->invoke(...[...$arguments, 20]));
         self::assertSame([2, 1], $sample->invoke(...[...$arguments, 1]));
         Http::assertNotSent(fn ($request) => str_starts_with($request->url(), "https://assets.example.test/{$guid}"));
+    }
+
+    public function test_restore_samples_active_certificates_from_its_own_connection_before_applying_the_limit(): void
+    {
+        Http::preventStrayRequests();
+        Storage::fake('public');
+        config([
+            'certificate.disk' => 'public',
+            'database.connections.restore_certificate_fixture' => [
+                'driver' => 'sqlite',
+                'database' => ':memory:',
+            ],
+        ]);
+        $connection = DB::connection('restore_certificate_fixture');
+
+        try {
+            $schema = $connection->getSchemaBuilder();
+            $schema->create('certificates', function (Blueprint $table): void {
+                $table->id();
+                $table->string('status');
+                $table->timestamp('revoked_at')->nullable();
+                $table->string('image_path');
+            });
+            $connection->table('certificates')->insert([
+                ['status' => 'active', 'revoked_at' => now(), 'image_path' => 'certificates/revoked-by-date.png'],
+                ['status' => 'revoked', 'revoked_at' => null, 'image_path' => 'certificates/revoked-by-status.png'],
+                ['status' => 'active', 'revoked_at' => null, 'image_path' => 'certificates/current.png'],
+            ]);
+            Storage::disk('public')->put('certificates/current.png', 'certificate artifact');
+            $sample = new ReflectionMethod(VerifyRestoreDrill::class, 'sampleStoredObjects');
+            $arguments = [
+                app(VerifyRestoreDrill::class), $connection, $schema,
+                app(BunnyService::class), app(BunnyDeliveryService::class), 1,
+            ];
+
+            self::assertNotSame($connection, DB::connection());
+            self::assertSame([1, 0], $sample->invoke(...$arguments));
+
+            Storage::disk('public')->delete('certificates/current.png');
+            self::assertSame([1, 1], $sample->invoke(...$arguments));
+            Http::assertNothingSent();
+        } finally {
+            DB::purge('restore_certificate_fixture');
+        }
     }
 
     private function learner(): User
