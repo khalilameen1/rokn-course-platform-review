@@ -33,6 +33,8 @@ final class LearningRewardConfigurationService
 
         return [
             'reward_timezone' => BusinessClock::timezoneName(),
+            'reward_coin_piastres' => (int) $settings->reward_coin_piastres,
+            'reward_discount_percent' => (int) $settings->reward_discount_percent,
             'welcome_bonus_coins' => (int) ($welcome?->coins_amount ?? 0),
             'reward_balance_cap' => (int) $settings->reward_balance_cap,
             'max_reward_contribution_per_course' => (int) $settings->max_reward_contribution_per_course,
