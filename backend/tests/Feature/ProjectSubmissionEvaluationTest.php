@@ -14,6 +14,7 @@ use App\Models\CourseEnrollment;
 use App\Models\CourseModule;
 use App\Models\CourseSection;
 use App\Models\InternalSignal;
+use App\Models\Lesson;
 use App\Models\Order;
 use App\Models\Project;
 use App\Models\ProjectSubmission;
@@ -32,6 +33,7 @@ use App\Services\ProjectSubmissionPresenter;
 use App\Services\ProjectSubmissionReviewService;
 use App\Services\ProjectSubmissionService;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -412,7 +414,7 @@ final class ProjectSubmissionEvaluationTest extends TestCase
 
     public function test_daily_limit_does_not_spend_a_retry_or_offer_one_before_the_day_resets(): void
     {
-        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-10 21:59:30 UTC'));
+        $this->travelTo(Carbon::parse('2026-12-10 21:59:30 UTC'));
         config(['projects.evaluation_daily_attempt_limit' => 1]);
         [$submission, $user, $enrollment] = $this->submit();
         app(AiEntitlementBudgetService::class)->reserveProjectReview($enrollment, 1000, 'test/model', (string) Str::uuid());
@@ -473,6 +475,89 @@ final class ProjectSubmissionEvaluationTest extends TestCase
         self::assertSame('project_review', AiUsageEvent::query()->sole()->feature);
         self::assertSame(0, AiEntitlementUsage::query()->count());
         Http::assertSentCount(1);
+    }
+
+    #[DataProvider('projectReportDeliveryOrders')]
+    public function test_project_return_and_resubmission_keep_one_attempt_as_the_report_arrives(array $delivery): void
+    {
+        [$user, $course, $project] = $this->submissionContext(report: true);
+        $module = CourseModule::query()->create(['course_id' => $course->id, 'title_ar' => 'الوحدة التالية', 'order' => 2]);
+        $mediaId = (string) Str::uuid();
+        $lesson = Lesson::factory()->create([
+            'list_id' => $course->id, 'is_opened' => false, 'bunny_video_id' => $mediaId,
+            'video_source_type' => 'bunny',
+        ]);
+        $lesson->mediaState()->create([
+            'provider' => 'bunny', 'provider_media_id' => $mediaId,
+            'status' => 'ready', 'duration_seconds' => 60, 'last_reconciled_at' => now(),
+        ]);
+        CourseSection::factory()->lesson()->create([
+            'course_id' => $course->id, 'module_id' => $module->id,
+            'sectionable_type' => Lesson::class, 'sectionable_id' => $lesson->id,
+        ]);
+        $report = 'جرّب تبسيط الأشكال المستخدمة في الشعار';
+        Http::fake(['*' => Http::sequence()
+            ->push($this->providerResult('{"decision":"relevant_effort","reason":"محاولة مناسبة"}'))
+            ->push([...$this->providerResult($report), 'id' => 'generation-report'])]);
+        $this->actingAs($user, 'api')->withHeader('Accept-Language', 'ar');
+
+        $attempt = (string) Str::uuid();
+        $endpoint = "/api/v1/projects/{$project->id}/submissions";
+        $send = fn () => $this->postJson($endpoint, [
+            'client_submission_id' => $attempt,
+            'submission_text' => 'استخدمت مثلثين لتكوين الشجرة ومستطيل للجذع وجربت تقليل عدد الألوان',
+        ])->assertStatus(202);
+        $submissionId = $send()->assertJsonPath('data.can_continue', false)->json('data.id');
+        $map = "/api/v1/courses/{$course->id}/details";
+        $status = '/api/v1/project-submissions/'.$submissionId;
+        $this->getJson($map)->assertOk()->assertJsonPath('data.modules.1.sections.0.is_locked', true)
+            ->assertJsonPath('data.modules.1.sections.0.lock_reason', 'module_project_not_passed');
+        $this->getJson($endpoint.'/lookup?client_submission_id='.$attempt)->assertOk()
+            ->assertJsonPath('data.id', $submissionId)->assertJsonPath('data.submission_status', 'evaluating');
+
+        $review = Bus::dispatched(EvaluateProjectSubmission::class)->sole();
+        app()->call([$review, 'handle']);
+        $this->getJson($status)->assertOk()->assertJsonPath('data.can_continue', true)
+            ->assertJsonPath('data.report_status', 'queued');
+        $reportWorker = Bus::dispatched(GenerateProjectFeedback::class)->sole();
+        $expectedReport = 'queued';
+        foreach ($delivery as $event) {
+            if ($event === 'report') {
+                app()->call([$reportWorker, 'handle']);
+                $expectedReport = 'ready';
+            } elseif ($event === 'retry') {
+                $send()->assertJsonPath('data.id', $submissionId)
+                    ->assertJsonPath('data.can_continue', true)->assertJsonPath('data.report_status', $expectedReport);
+            } else {
+                $this->getJson($status)->assertOk()->assertJsonPath('data.id', $submissionId)
+                    ->assertJsonPath('data.report_status', $expectedReport);
+                $this->getJson($map)->assertOk()->assertJsonPath('data.modules.1.sections.0.is_locked', false)
+                    ->assertJsonPath('data.modules.0.sections.0.content.latest_submission.id', $submissionId)
+                    ->assertJsonPath('data.modules.0.sections.0.content.latest_submission.report_status', $expectedReport);
+            }
+        }
+
+        app()->call([$reportWorker, 'handle']);
+        $this->getJson($status)->assertOk()->assertJsonPath('data.report_status', 'ready')
+            ->assertJsonCount(1, 'data.feedback_thread.messages')
+            ->assertJsonPath('data.feedback_thread.messages.0.text', $report);
+        self::assertSame($submissionId, ProjectSubmission::query()->sole()->public_id);
+        Bus::assertDispatchedTimes(EvaluateProjectSubmission::class, 1);
+        Bus::assertDispatchedTimes(GenerateProjectFeedback::class, 1);
+        Http::assertSentCount(2);
+    }
+
+    /** @return iterable<string, array{list<string>}> */
+    public static function projectReportDeliveryOrders(): iterable
+    {
+        $events = ['reopen', 'retry', 'report'];
+        foreach ($events as $first) {
+            foreach (array_diff($events, [$first]) as $second) {
+                $last = array_values(array_diff($events, [$first, $second]))[0];
+
+                yield "$first, $second, $last" => [[$first, $second, $last]];
+            }
+        }
     }
 
     public function test_exhausted_report_quota_does_not_block_submission_or_platform_funded_review(): void
@@ -612,7 +697,8 @@ final class ProjectSubmissionEvaluationTest extends TestCase
             'usage' => ['prompt_tokens' => 100, 'completion_tokens' => 30, 'total_tokens' => 130, 'cost' => .01]];
     }
 
-    private function submit(bool $image = false, ?string $text = null, bool $report = false, ?UploadedFile $file = null): array
+    /** @return array{User, Course, Project, CourseEnrollment} */
+    private function submissionContext(bool $report): array
     {
         $user = new User;
         $user->forceFill(['name' => 'Review learner', 'email' => Str::uuid().'@test.rokn',
@@ -651,6 +737,13 @@ final class ProjectSubmissionEvaluationTest extends TestCase
         $enrollment->forceFill(['tenant_id' => 1, 'user_id' => $user->id, 'course_id' => $course->id,
             'order_id' => $order?->id, 'access_plan_id' => $plan->id, 'access_plan_snapshot' => $terms,
             'is_active' => true, 'enrolled_at' => now()])->save();
+
+        return [$user, $course, $project, $enrollment];
+    }
+
+    private function submit(bool $image = false, ?string $text = null, bool $report = false, ?UploadedFile $file = null): array
+    {
+        [$user, , $project, $enrollment] = $this->submissionContext($report);
         $files = $file ? [$file] : [];
         if ($image) {
             $canvas = imagecreatetruecolor(180, 180);
