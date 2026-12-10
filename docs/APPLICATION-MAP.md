@@ -440,6 +440,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 - [CourseCodeRedemptionService::redeem](../backend/app/Services/CourseCodeRedemptionService.php) ← `POST /api/v1/course-codes/redeem`
 
 صرف الكود بيراجع تفعيل الحساب بعد قفل سجل الطالب وقبل إنشاء الاستخدام أو إيصال المنحة. صلاحية الكورس للالتحاق الجديد مشتركة بين فحص الكود وصرفه وشراء الكورس.
+`CourseCode` يحدد حالة الكود حسب التفعيل ونافذة الاستخدام والعدد المتبقي. فحص المنحة وفلتر الداش وملفات التصدير بيرجعوا للقواعد دي.
 
 **البيانات**<br>
 [CourseCode](../backend/app/Models/CourseCode.php) → `course_codes` · [CourseCodeUsage](../backend/app/Models/CourseCodeUsage.php) → `course_code_usages` · [CourseGrantClaim](../backend/app/Models/CourseGrantClaim.php) → `course_grant_claims`

@@ -105,6 +105,7 @@ class CourseCode extends Model
         return $this->availabilityStatus() === 'active';
     }
 
+    /** @return 'inactive'|'expired'|'not_yet_active'|'exhausted'|'active' */
     public function availabilityStatus(?CarbonInterface $at = null): string
     {
         $at ??= now();
@@ -115,6 +116,22 @@ class CourseCode extends Model
             $this->start_date?->gt($at) === true => 'not_yet_active',
             $this->used_count >= $this->max_uses => 'exhausted',
             default => 'active',
+        };
+    }
+
+    /** @param Builder<self> $query @return Builder<self> */
+    public function scopeForAvailabilityStatus(Builder $query, string $status, ?CarbonInterface $at = null): Builder
+    {
+        $at ??= now();
+
+        return match ($status) {
+            'active' => $query->valid($at),
+            'inactive' => $query->where('is_active', false),
+            'expired' => $query->active()->where('expiry_date', '<', $at),
+            'not_yet_active' => $query->active()->where('start_date', '>', $at)
+                ->where(fn (Builder $current) => $current->whereNull('expiry_date')->orWhere('expiry_date', '>=', $at)),
+            'exhausted' => $query->active()->withinAvailabilityWindow($at)->whereColumn('used_count', '>=', 'max_uses'),
+            default => $query,
         };
     }
 

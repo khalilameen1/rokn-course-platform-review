@@ -84,17 +84,7 @@ final class AdminCourseCodeReadService
             $query->where($field, '>=', $from)->where($field, '<', $to);
         }
 
-        $at ??= now();
-
-        return match ((string) ($filters['status'] ?? '')) {
-            'active' => $query->valid($at),
-            'inactive' => $query->where('is_active', false),
-            'expired' => $query->active()->where('expiry_date', '<', $at),
-            'not_yet_active' => $query->active()->where('start_date', '>', $at)
-                ->where(fn (Builder $current) => $current->whereNull('expiry_date')->orWhere('expiry_date', '>=', $at)),
-            'exhausted' => $query->active()->withinAvailabilityWindow($at)->whereColumn('used_count', '>=', 'max_uses'),
-            default => $query,
-        };
+        return $query->forAvailabilityStatus((string) ($filters['status'] ?? ''), $at);
     }
 
     /**
