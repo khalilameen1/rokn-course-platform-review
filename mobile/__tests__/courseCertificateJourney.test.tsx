@@ -8,6 +8,7 @@ let mockFocused = true;
 let mockForeground = true;
 let mockUnavailableCourseIds: string[] = [];
 const mockCertificates = jest.fn();
+const mockStatus = jest.fn();
 const mockLearning = jest.fn();
 const mockIssue = jest.fn();
 const mockRecover = jest.fn();
@@ -52,6 +53,7 @@ jest.mock('../src/services/roknApi', () => ({
     unavailableCourseIds: mockUnavailableCourseIds,
   }),
   getCachedCertificates: async () => [],
+  getCertificateStatus: (...args: unknown[]) => mockStatus(...args),
   getLearningCourses: () => mockLearning(),
   hasSession: async () => true,
   issueCertificate: (...args: unknown[]) => mockIssue(...args),
@@ -153,6 +155,7 @@ jest.mock(
 
 import CourseCertificate from '../src/screens/CourseCertificate';
 import Certificates from '../src/screens/Profile/Certificates';
+import {CERTIFICATE_NAME_MAX_LENGTH} from '../src/utils/certificateHolderName';
 
 const course = (id = '52', certificateAvailable = true) => ({
   id,
@@ -213,6 +216,7 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
     mockForeground = true;
     mockUnavailableCourseIds = [];
     mockCertificates.mockReset().mockResolvedValue([]);
+    mockStatus.mockReset().mockResolvedValue(null);
     mockLearning.mockReset().mockResolvedValue([course()]);
     mockIssue.mockReset().mockResolvedValue(credential());
     mockRecover.mockReset().mockResolvedValue(null);
@@ -309,7 +313,12 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
     expect(texts()).toContain('اكتب اسمك الثلاثي بالعربي');
     expect(name.props.accessibilityLabel).toBe('اكتب اسمك الثلاثي بالعربي');
     expect(name.props.value).toBe('أحمد حسن علي');
-    for (const invalid of ['أحمد حسن', 'أحمد   حسن   ', 'أحمد حسن ٣', 'Ahmed Hassan Ali']) {
+    for (const invalid of [
+      'أحمد حسن',
+      'أحمد   حسن   ',
+      'أحمد حسن ٣',
+      'Ahmed Hassan Ali',
+    ]) {
       await act(async () => name.props.onChangeText(invalid));
       expect(
         renderer!.root.findAll(
@@ -335,6 +344,32 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
     expect(mockIssue).toHaveBeenCalledTimes(1);
   });
 
+  it('does not shorten the permanent holder name before validating it', async () => {
+    await mount();
+    const name = renderer!.root.findByType(TextInput);
+    const overlong = `خليل أمين حسن ${'م'.repeat(CERTIFICATE_NAME_MAX_LENGTH)}`;
+    await act(async () => name.props.onChangeText(overlong));
+    expect(name.props.value).toBe(overlong);
+    expect(texts()).toContain('الاسم أطول من المسموح بيه');
+    expect(
+      renderer!.root.findAll(
+        node =>
+          node.props.accessibilityLabel === 'إصدار الشهادة' &&
+          typeof node.props.onPress === 'function',
+      ),
+    ).toHaveLength(0);
+    expect(mockIssue).not.toHaveBeenCalled();
+
+    const pasted = `خليل أمين حسن${' '.repeat(
+      CERTIFICATE_NAME_MAX_LENGTH,
+    )}إبراهيم`;
+    await act(async () => name.props.onChangeText(pasted));
+    await press('إصدار الشهادة');
+    expect(mockIssue).toHaveBeenCalledWith('52', 'خليل أمين حسن إبراهيم', {
+      scope: 'account-a',
+    });
+  });
+
   it('does not infer certificate eligibility from 100 percent progress', async () => {
     mockLearning.mockResolvedValue([course('52', false), course('71')]);
     await mount();
@@ -354,10 +389,7 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
     ]);
     await mount();
     expect(texts()).toContain('شهادتك قيد التجهيز');
-    mockCertificates.mockResolvedValue([
-      credential(),
-      credential('71', 'pending'),
-    ]);
+    mockStatus.mockResolvedValue(credential());
     await act(async () => {
       jest.advanceTimersByTime(3000);
     });
@@ -365,8 +397,38 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
       renderer!.root.findByProps({testID: 'issued-artifact'}).props
         .certificateUrl,
     ).toBe(credential().certificateUrl);
+    expect(mockStatus).toHaveBeenCalledWith({scope: 'account-a'}, '52');
+    expect(mockCertificates).toHaveBeenCalledTimes(1);
+    expect(mockLearning).toHaveBeenCalledTimes(1);
     expect(mockIssue).not.toHaveBeenCalled();
     expect(mockRecover).not.toHaveBeenCalled();
+  });
+
+  it('only offers a paid certificate upgrade in Profile when the server has an offer', async () => {
+    mockLearning.mockResolvedValue([
+      {
+        ...course('52', false),
+        certificateIncluded: false,
+        certificateUpgradeAvailable: true,
+      },
+      {
+        ...course('71', false),
+        certificateIncluded: false,
+        certificateUpgradeAvailable: false,
+      },
+    ]);
+    await act(async () => {
+      renderer = TestRenderer.create(<Certificates />);
+    });
+    expect(
+      renderer!.root.findAllByProps({accessibilityLabel: 'تفعيل شهادة كورس 52'})
+        .length,
+    ).toBeGreaterThan(0);
+    expect(
+      renderer!.root.findAllByProps({
+        accessibilityLabel: 'تفعيل شهادة كورس 71',
+      }),
+    ).toHaveLength(0);
   });
 
   it('recovers only the requested pending credential after an explicit retry', async () => {
@@ -495,7 +557,9 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
     mockCertificates.mockResolvedValue([]);
     mockLearning.mockResolvedValue([course()]);
     await press('إعادة المحاولة');
-    expect(renderer!.root.findByType(TextInput).props.value).toBe('خليل أمين حسن');
+    expect(renderer!.root.findByType(TextInput).props.value).toBe(
+      'خليل أمين حسن',
+    );
     expect(mockIssue).not.toHaveBeenCalled();
     expect(mockRecover).not.toHaveBeenCalled();
     await press('إصدار الشهادة');

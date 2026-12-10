@@ -87,6 +87,27 @@ describe('certificate screen read ownership', () => {
     jest.useRealTimers();
   });
 
+  it('offers a grant upgrade only when the learning response explicitly excludes the certificate', async () => {
+    const {mapLearningCoursesPayload} = jest.requireActual(
+      '../src/services/api/learningCourseContract',
+    );
+    const courses = [false, true, undefined].map((included, index) => ({
+      course_id: index + 1, title: 'كورس', learning_started: true,
+      progress_percentage: 100, completed_sections: 3, total_sections: 3,
+      access_type: 'scholarship', certificate_included: included,
+      certificate_available: false, chat_available: false,
+      resume: {available: false}, next_section: null,
+    }));
+    mockGetLearningCourses.mockResolvedValue(mapLearningCoursesPayload({items: courses}));
+    let renderer!: TestRenderer.ReactTestRenderer;
+    try {
+      await act(async () => { renderer = TestRenderer.create(<Harness />); });
+      expect(controller.grantCourses.map(course => course.id)).toEqual(['1']);
+    } finally {
+      await act(async () => { renderer.unmount(); });
+    }
+  });
+
   it.each([undefined, '52'])(
     'publishes issued artifacts while eligibility remains pending (course scope=%s)',
     async courseId => {

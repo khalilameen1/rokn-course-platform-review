@@ -21,6 +21,8 @@ const course = z
     category: z.enum(['freelance', 'language', 'religious']),
     accessType: z.string().min(1),
     chatAvailable: z.boolean(),
+    certificateIncluded: z.boolean().optional(),
+    certificateUpgradeAvailable: z.boolean().optional(),
     certificateAvailable: z.boolean(),
     nextSectionType: z.enum(['lesson', 'project']).optional(),
   })

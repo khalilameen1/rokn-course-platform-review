@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature\API;
 
 use App\Http\Middleware\AppFrontNameSpace;
-use App\Http\Middleware\WebsiteVisitorCount;
 use App\Models\Course;
 use App\Models\CourseSection;
 use App\Models\Lesson;
@@ -21,7 +20,7 @@ final class LearningDashboardEndpointTest extends TestCase
 
     public function test_my_corner_returns_multiple_enrolled_courses_with_independent_module_orders(): void
     {
-        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
         $student = $this->user('client');
         $teacher = $this->user('teacher');
         $expected = [];
@@ -123,6 +122,17 @@ final class LearningDashboardEndpointTest extends TestCase
             ->assertJsonPath('data.shelf.remaining_course_ids', [array_key_last($expected)]);
         $this->getJson('/api/v1/learning/courses?course_ids[]='.array_key_last($expected))->assertOk()
             ->assertJsonCount(1, 'data.items')->assertJsonPath('data.items.0.course_id', array_key_last($expected));
+        foreach (CourseSection::query()->where('course_id', $olderCourseId)->where('id', '<>', $recentSection)->pluck('id') as $id) {
+            DB::table('student_section_progress')->insert([
+                'user_id' => $student->id, 'course_section_id' => $id, 'is_completed' => true,
+                'completed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        foreach ([1, 24] as $size) {
+            $this->getJson('/api/v1/learning/courses?shelf=1&per_page='.$size)->assertOk()
+                ->assertJsonPath('data.items.0.course_id', $olderCourseId)
+                ->assertJsonPath('data.items.0.is_completed', true);
+        }
         $scope = '/api/v1/learning/courses?per_page=1&include_earned_certificates=1&course_id='.$olderCourseId;
         $this->getJson($scope)
             ->assertOk()

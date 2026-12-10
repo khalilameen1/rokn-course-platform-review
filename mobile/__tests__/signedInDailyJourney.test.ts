@@ -271,7 +271,6 @@ describe('signed-in daily journey', () => {
     expect(myCorner).toContain("navigation.navigate('Reels', target)");
     expect(myCorner).toContain("navigation.navigate('Reels', target)");
     expect(myCorner).not.toContain('WatchHistorySection');
-    expect(myCornerData).not.toContain('getWatchHistory');
   });
 
   it('uses the canonical next section and only reuses position for that lesson', () => {

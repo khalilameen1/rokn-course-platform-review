@@ -1,3 +1,4 @@
+import {ProgressBar} from 'react-native-paper';
 import React, {useCallback} from 'react';
 import {
   FlatList,
@@ -14,7 +15,11 @@ import {
 import type {LearningCourse} from '../../services/roknApi';
 import {learningResumeTarget, type LearningResumeTarget} from './model';
 import {styles} from './styles';
-import {Spacing, useResponsiveLayout} from '../../constants/designSystem';
+import {
+  Palette,
+  Spacing,
+  useResponsiveLayout,
+} from '../../constants/designSystem';
 
 type Props = {
   error: string;
@@ -104,15 +109,11 @@ export const CourseShelf = ({
                   <Text
                     numberOfLines={largeText ? 3 : 2}
                     style={styles.nextLesson}>
-                    {completed
-                      ? 'راجع أي مقطع وقتما تريد'
-                      : course.nextSectionTitle
+                    {course.nextSectionTitle
                       ? formatAuthoredDisplayText(course.nextSectionTitle)
-                      : course.lastLessonTitle
-                      ? `أكمل بعد ${formatAuthoredDisplayText(
+                      : `أكمل بعد ${formatAuthoredDisplayText(
                           course.lastLessonTitle,
-                        )}`
-                      : 'أكمل من مكانك'}
+                        )}`}
                   </Text>
                 )}
             </View>
@@ -122,17 +123,12 @@ export const CourseShelf = ({
               ? 'مكتمل'
               : formatArabicDisplayText(Math.round(progress) + '٪')}
           </Text>
-          <View
-            accessibilityRole="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(progress)}
-            style={[
-              styles.progressTrack,
-              {direction: 'ltr', alignItems: 'flex-end'},
-            ]}>
-            <View style={[styles.progressFill, {width: `${progress}%`}]} />
-          </View>
+          <ProgressBar
+            accessibilityLabel="تقدم الكورس"
+            progress={progress / 100}
+            color={Palette.primary}
+            style={styles.progressTrack}
+          />
           <View style={styles.resumeAction}>
             <View style={styles.resumeButton}>
               <Text style={styles.resumeButtonText}>استكمل</Text>

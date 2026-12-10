@@ -210,6 +210,47 @@ describe('certificate issue and recovery presentation ownership', () => {
     mockLearning.mockReset().mockResolvedValue([readyCourse]);
     jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   });
+  it('honors the real 202 receipt and polls only the course status after its delay', async () => {
+    const accepted = {
+      status: 202,
+      data: {
+        success: true,
+        code: 'certificate_generating',
+        data: {poll_after_seconds: 12, certificate: pendingDto},
+      },
+    };
+    mockPost.mockResolvedValueOnce(accepted);
+    await mount();
+    await openIssue();
+    await act(async () => controller.confirmIssueCertificate());
+    expect(controller.certificates[0]).toMatchObject({
+      status: 'pending',
+      pollAfterSeconds: 12,
+    });
+    expect(mockGet).toHaveBeenCalledTimes(1);
+
+    mockGet.mockResolvedValueOnce({
+      data: {
+        data: {
+          ...pendingDto,
+          status: 'active',
+          certificate_url: verificationUrl + '/artifact',
+          certificate_pdf_url: verificationUrl + '/download',
+        },
+      },
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(11_999);
+    });
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(mockGet).toHaveBeenLastCalledWith('certificates/52');
+    expect(mockLearning).toHaveBeenCalledTimes(1);
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    expect(controller.certificates[0].status).toBe('active');
+  });
   afterEach(async () => {
     if (renderer) await act(async () => renderer!.unmount());
     renderer = undefined;
@@ -218,7 +259,9 @@ describe('certificate issue and recovery presentation ownership', () => {
   });
 
   it('keeps unvisited certificates pageable after a failed refresh and clears them on account change', async () => {
-    mockGet.mockResolvedValueOnce({data: {data: [], remaining_course_ids: [72]}});
+    mockGet.mockResolvedValueOnce({
+      data: {data: [], remaining_course_ids: [72]},
+    });
     await mount();
     expect(controller.hasMoreCertificates).toBe(true);
     mockGet.mockRejectedValueOnce(new Error('offline'));
@@ -229,17 +272,29 @@ describe('certificate issue and recovery presentation ownership', () => {
   });
 
   it('retries the same certificate page after an offline read and appends it once', async () => {
-    mockGet.mockResolvedValueOnce({data: {data: [], remaining_course_ids: [52]}});
+    mockGet.mockResolvedValueOnce({
+      data: {data: [], remaining_course_ids: [52]},
+    });
     await mount();
     mockGet.mockRejectedValueOnce(new Error('offline'));
-    await act(async () => { await controller.loadMoreCertificates(); });
-    await act(async () => { jest.advanceTimersByTime(1); });
+    await act(async () => {
+      await controller.loadMoreCertificates();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
     expect(controller.moreError).toBe(true);
     expect(controller.hasMoreCertificates).toBe(true);
     mockGet.mockResolvedValueOnce({data: {data: [pendingDto]}});
-    await act(async () => { await controller.loadMoreCertificates(); });
-    await act(async () => { jest.advanceTimersByTime(1); });
-    expect(controller.certificates.map(item => item.publicId)).toEqual([credential]);
+    await act(async () => {
+      await controller.loadMoreCertificates();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(controller.certificates.map(item => item.publicId)).toEqual([
+      credential,
+    ]);
     expect(controller.hasMoreCertificates).toBe(false);
     expect(controller.moreError).toBe(false);
   });

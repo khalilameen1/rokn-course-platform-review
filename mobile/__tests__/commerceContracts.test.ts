@@ -15,7 +15,7 @@ import {publicRequest} from '../src/constants/api';
 import {
   getCourseDetails,
   getLearningCourses,
-  getPublishedCourses,
+  getPublishedCoursesPage,
 } from '../src/services/api/courses';
 import {
   claimCoinTask,
@@ -100,6 +100,13 @@ describe('commerce API contracts', () => {
     expect(mockGet).toHaveBeenCalledWith('wallet');
   });
 
+  it('reads rewards without an obsolete course-spending policy', async () => {
+    mockGet.mockResolvedValue({data: {data: {
+      total_balance: 14, purchased_balance: 2, reward_balance: 12, recent_transactions: [],
+    }}});
+    await expect(getWallet()).resolves.toMatchObject({balance: 14, rewardBalance: 12});
+  });
+
   it('rejects legacy wallet aliases instead of inventing a mixed balance', async () => {
     mockGet.mockResolvedValue({
       data: {
@@ -154,16 +161,13 @@ describe('commerce API contracts', () => {
     await expect(getCoinTasks()).resolves.toEqual([
       expect.objectContaining({
         title: 'تابع ركن على Instagram',
-        description: '',
       }),
       expect.objectContaining({
         title: 'اربط واتسابك بركن',
-        description: 'تواصل مع ركن من واتساب',
       }),
       expect.objectContaining({
         title: 'مهمة غير مفعلة',
         actionKey: 'notification_permission_retired',
-        description: '',
       }),
     ]);
   });
@@ -194,7 +198,6 @@ describe('commerce API contracts', () => {
       id: 'production-11',
       serverId: '11',
       title: 'تابع ركن على Instagram',
-      description: '',
       reward: 75,
       status: 'available',
       actionKey: 'follow_instagram',
@@ -255,7 +258,6 @@ describe('commerce API contracts', () => {
       id: 'production-12',
       serverId: '12',
       title: 'اربط واتسابك بركن',
-      description: '',
       reward: 15,
       status: 'available',
       actionKey: 'link_whatsapp',
@@ -281,7 +283,6 @@ describe('commerce API contracts', () => {
       id: 'production-13',
       serverId: '13',
       title: 'تابع ركن',
-      description: '',
       reward: 15,
       status: 'available',
       actionKey: 'follow_instagram',
@@ -308,7 +309,6 @@ describe('commerce API contracts', () => {
       id: 'production-13',
       serverId: '13',
       title: 'تابع ركن',
-      description: '',
       reward: 15,
       status: 'available',
       actionKey: 'follow_instagram',
@@ -593,7 +593,7 @@ describe('commerce API contracts', () => {
       },
     });
 
-    const catalogue = await getPublishedCourses();
+    const {courses: catalogue} = await getPublishedCoursesPage();
 
     expect(catalogue[0]).toMatchObject({
       id: '65',

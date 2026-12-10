@@ -1,6 +1,7 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Text} from 'react-native';
+import {ScrollView, Text} from 'react-native';
+import * as ReactNative from 'react-native';
 import FeedFooter from '../src/components/VideoPlayer/FeedFooter';
 import SearchAssist from '../src/components/search/SearchAssist';
 import CoursesSection from '../src/components/view/CoursesSection';
@@ -119,6 +120,51 @@ describe('authored text is not localized as interface copy', () => {
         expect(texts).toContainEqual(['٣', ' من ١٠']);
       },
     );
+  });
+
+  it('opens every line of a long reel description at large font scale and returns to the reel', () => {
+    const dimensions = jest
+      .spyOn(ReactNative, 'useWindowDimensions')
+      .mockReturnValue({
+        height: 560,
+        width: 320,
+        scale: 2,
+        fontScale: 2,
+      });
+    const caption = Array.from({length: 18}, (_, i) => 'شرح الخطوة ' + i).join(
+      '\n',
+    );
+    try {
+      renderText(
+        <FeedFooter
+          data={
+            {id: 'long', reelNumber: 1, title: 'درس', caption} as CourseReel
+          }
+        />,
+        renderer => {
+          const root = renderer.root;
+          const measure = root
+            .findAllByType(Text)
+            .find(node => node.props.onTextLayout)!;
+          act(() =>
+            measure.props.onTextLayout({
+              nativeEvent: {lines: caption.split('\n')},
+            }),
+          );
+          const button = (label: string) =>
+            root.findByProps({accessibilityLabel: label});
+          act(() => button('عرض وصف الريل كاملًا').props.onPress());
+          const description = root.findByType(ScrollView).findByType(Text);
+          expect(cleanUnicodeText(description.props.children)).toBe(caption);
+          expect(description.props.numberOfLines).toBeUndefined();
+          expect(description.props.allowFontScaling).not.toBe(false);
+          act(() => button('إغلاق الوصف').props.onPress());
+          expect(root.findAllByType(ScrollView)).toHaveLength(0);
+        },
+      );
+    } finally {
+      dimensions.mockRestore();
+    }
   });
 
   it('preserves the learner portfolio title and summary beneath direction-only formatting', () => {

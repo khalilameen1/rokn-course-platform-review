@@ -32,9 +32,15 @@ const invalidLearningCourse = (
   const next = item.next_section;
   const learningStarted = firstBoolean(item.learning_started);
 
-  const access = String(item.access_type || '').trim().toLowerCase();
-  const archived = includeEarnedCertificates && access === 'none' &&
-    resumeAvailable === false && next === null && firstBoolean(item.chat_available) === false;
+  const access = String(item.access_type || '')
+    .trim()
+    .toLowerCase();
+  const archived =
+    includeEarnedCertificates &&
+    access === 'none' &&
+    resumeAvailable === false &&
+    next === null &&
+    firstBoolean(item.chat_available) === false;
 
   return (
     !/^\d+$/.test(courseId) ||
@@ -83,6 +89,10 @@ const mapLearningCourse = (item: CourseDto): CourseProgress => {
     category: courseCategory(item),
     accessType: item.access_type ? String(item.access_type) : undefined,
     chatAvailable: valueAsBoolean(item.chat_available),
+    certificateIncluded: firstBoolean(item.certificate_included),
+    certificateUpgradeAvailable: firstBoolean(
+      item.certificate_upgrade_available,
+    ),
     certificateAvailable:
       item.certificate_available === undefined
         ? false
@@ -133,7 +143,13 @@ export const mapLearningCoursesPayload = (
     throw new Error('LEARNING_COURSES_CONTRACT_INVALID');
   }
   const items = resourceList<CourseDto>(rawData.items);
-  if (items.some(item => !isApiRecord(item) || invalidLearningCourse(item, includeEarnedCertificates))) {
+  if (
+    items.some(
+      item =>
+        !isApiRecord(item) ||
+        invalidLearningCourse(item, includeEarnedCertificates),
+    )
+  ) {
     throw new Error('LEARNING_COURSES_CONTRACT_INVALID');
   }
   return items.map(mapLearningCourse);
