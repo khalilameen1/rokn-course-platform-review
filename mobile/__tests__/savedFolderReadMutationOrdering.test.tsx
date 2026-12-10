@@ -251,8 +251,8 @@ describe('saved folder reads across committed mutations', () => {
         (await AsyncStorage.getItem('@rokn/saved-folder-options/v1:user-1'))!,
       ),
     ).toEqual([
-      expect.objectContaining({id: '8', name: 'القائمة السابقة'}),
       expect.objectContaining({id: '7', name: 'قائمتي'}),
+      expect.objectContaining({id: '8', name: 'القائمة السابقة'}),
     ]);
   });
 
