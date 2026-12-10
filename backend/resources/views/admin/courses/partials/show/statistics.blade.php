@@ -45,7 +45,7 @@
             </div>
             @if($canViewCommercialReport)
                 <div class="mt-4">
-                    <a class="btn btn-primary-center btn-modern" href="{{ route('admin.student-progress.index', ['course_id' => $course->id]) }}">
+                    <a class="btn btn-primary-center btn-modern" href="{{ route('admin.student-progress.index', ['course_id' => $reportCourse->id]) }}">
                         <i class="fa fa-users" aria-hidden="true"></i>
                         تفاصيل تقدم الطلاب
                     </a>

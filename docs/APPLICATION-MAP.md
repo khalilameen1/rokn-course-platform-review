@@ -692,6 +692,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 **الداش**<br>
 [StudentProgressResource](../backend/app/Filament/Resources/StudentProgressResource.php)
+استوديو الكورس يفتح تفاصيل تقدم الطلاب على نفس الكورس المنشور اللي بيحسب منه الأداء حتى لو المحرر فاتح مسودة.
 
 **اختبارات قريبة**<br>
 [LearningDashboardResumeTest.php](../backend/tests/Feature/LearningDashboardResumeTest.php) · [WatchHistoryReadWritePathTest.php](../backend/tests/Feature/API/WatchHistoryReadWritePathTest.php)

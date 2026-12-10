@@ -9,6 +9,7 @@ use App\Filament\Resources\StudentProgressResource\Pages\ListStudentProgress;
 use App\Filament\Resources\StudentProgressResource\Pages\ViewStudentProgress;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Models\Course;
+use App\Models\CourseAuthoringRevision;
 use App\Models\CourseEnrollment;
 use App\Models\CourseModule;
 use App\Models\CourseSection;
@@ -70,6 +71,31 @@ final class AdminStudentProgressViewsTest extends TestCase
         self::assertSame(1, data_get($row->getAttribute('learning_progress'), 'progress.total_sections'));
         $page->filterTable('course_id', null)->assertCountTableRecords(27)->set('paginators.page', 2);
         self::assertCount(2, $page->instance()->getTableRecords()->items());
+    }
+
+    public function test_studio_progress_link_opens_the_live_cohort_while_editing_a_draft(): void
+    {
+        [$admin, $student, $course] = $this->records();
+        $draft = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'مسودة التقدم',
+            'is_coming_soon' => true, 'authoring_version' => 1]);
+        CourseAuthoringRevision::create([
+            'canonical_course_id' => $course->id, 'revision_course_id' => $draft->id,
+            'base_authoring_version' => 1, 'status' => CourseAuthoringRevision::DRAFT,
+            'active_slot' => 'course-draft:'.$course->id, 'clone_key' => Str::uuid(),
+        ]);
+        $target = StudentProgressResource::listUrl(['course_id' => $course->id]);
+
+        foreach ([$course, $draft] as $openedCourse) {
+            $studio = $this->adminGet($admin, route('admin.courses.show', [$openedCourse, 'tab' => 'statistics']))
+                ->assertOk()->assertViewHas('course', fn (Course $editing): bool => $editing->is($draft));
+            $link = $this->dom($studio->getContent())->evaluate('string(//a[normalize-space(.)="تفاصيل تقدم الطلاب"]/@href)');
+            self::assertNotEmpty($link);
+            $this->get($link)->assertRedirect($target);
+        }
+
+        $this->adminGet($admin, $target)->assertOk()
+            ->assertSee(StudentProgressResource::getUrl('view', ['record' => $student]), false)
+            ->assertSee('كورس التقدم');
     }
 
     public function test_detail_and_page_projection_do_not_write_and_cover_the_empty_student(): void
