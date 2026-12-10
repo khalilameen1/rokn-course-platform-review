@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\FeedbackAttachment;
 use App\Jobs\DeliverReportMessage;
+use App\Models\FeedbackAttachment;
 use App\Models\FeedbackReport;
 use App\Models\SupportCaseEvent;
 use App\Models\SupportCaseMessage;
@@ -107,7 +107,7 @@ final class SupportCaseService
         }
 
         $stagedAttachment = $screenshot
-            ? $this->screenshots->stage($report, $clientRequestId, $screenshot)
+            ? $this->screenshots->stage($report, $screenshot)
             : null;
 
         return DB::transaction(function () use (

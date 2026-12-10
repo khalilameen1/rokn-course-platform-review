@@ -13,6 +13,7 @@ use App\Services\StoredFileReferenceService;
 use App\Services\SupportCaseReadService;
 use App\Services\SupportCaseScreenshotService;
 use App\Services\SupportCaseService;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -166,6 +167,49 @@ final class SupportCaseOwnershipTest extends TestCase
         $this->travel(16)->minutes();
         $this->get($url)->assertForbidden();
         Http::assertNothingSent();
+    }
+
+    public function test_screenshot_write_failure_can_retry_the_same_message_without_reusing_failed_bytes(): void
+    {
+        $owner = $this->owner();
+        $report = $this->report(['user_id' => $owner->id]);
+        $image = UploadedFile::fake()->image('screen.png', 20, 20)->size(2);
+        $token = $owner->generateApiToken();
+        $data = ['client_request_id' => (string) Str::uuid(), 'message' => 'الصورة توضح المشكلة عند فتح الكورس'];
+        $send = fn () => $this->call(
+            'POST', '/api/v1/feedback/'.$report->public_id.'/messages', $data, [], ['screenshot' => $image],
+            ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$token]
+        );
+        $storage = Storage::disk('feedback');
+        $failedPath = null;
+        $failing = \Mockery::mock(FilesystemAdapter::class);
+        $failing->shouldReceive('put')->once()->andReturnUsing(
+            function (string $path, string $bytes, array $options) use ($storage, &$failedPath): bool {
+                self::assertSame([], $options);
+                self::assertSame($path, AccountFileDeletion::query()->sole()->path);
+                $failedPath = $path;
+                $storage->put($path, substr($bytes, 0, 5));
+
+                return false;
+            }
+        );
+        Storage::set('feedback', $failing);
+        $send()->assertStatus(503)->assertJsonPath('code', 'service_unavailable');
+        self::assertSame(0, $report->messages()->count());
+        self::assertSame(0, $report->attachments()->count());
+        $failedCleanup = AccountFileDeletion::query()->sole();
+        Storage::set('feedback', $storage);
+        $send()->assertOk();
+        $attachment = $report->attachments()->sole();
+        self::assertNotSame($failedPath, $attachment->path);
+        $this->travel(61)->minutes();
+        (new DeleteAccountFile($failedCleanup->id))->handle(app(StoredFileReferenceService::class));
+        $storage->assertMissing($failedPath);
+        $storage->assertExists($attachment->path);
+        $send()->assertOk();
+        self::assertSame(1, $report->messages()->count());
+        self::assertSame(1, $report->attachments()->count());
+        self::assertCount(1, $storage->allFiles());
     }
 
     public function test_staff_reply_replay_does_not_repeat_events_and_internal_notes_stay_private(): void

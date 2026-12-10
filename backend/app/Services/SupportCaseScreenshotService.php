@@ -8,20 +8,18 @@ use App\Models\FeedbackAttachment;
 use App\Models\FeedbackReport;
 use App\Models\SupportCaseMessage;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Intervention\Image\Encoders\JpegEncoder;
 use Intervention\Image\Laravel\Facades\Image;
+use League\Flysystem\UnableToWriteFile;
 
 /** Screenshot identity, sanitization and staged attachment persistence. */
 final readonly class SupportCaseScreenshotService
 {
-    public function __construct(private StoredFileDeletionService $deletions) {}
+    public function __construct(private StoredFileUploadService $uploads) {}
 
     /** @return array{path:string,mime_type:string,size_bytes:int,width:int,height:int,sha256:string} */
     public function stage(
         FeedbackReport $report,
-        string $clientRequestId,
         UploadedFile $upload
     ): array {
         try {
@@ -35,14 +33,14 @@ final readonly class SupportCaseScreenshotService
         abort_if($encoded === '', 422, "تعذّرت قراءة الصورة\nاختر صورة أخرى");
         $sha = hash('sha256', $encoded);
         $directory = ($report->created_at ?: now())->format('Y/m');
-        // Message receipts handle replay. Failed admission retries need new
-        // bytes that cannot be deleted by the previous attempt's orphan job.
-        $path = $directory.'/'.$report->public_id.'/'.hash(
-            'sha256',
-            'support-message|'.$report->public_id.'|'.strtolower($clientRequestId).'|'.$sha.'|'.Str::uuid()
-        ).'.jpg';
-        $this->deletions->trackPotentialOrphan('feedback', $path, 60);
-        abort_unless(Storage::disk('feedback')->put($path, $encoded), 503, 'تعذّر حفظ الصورة الآن');
+        // Receipts own replay; every new admission gets a separate physical file.
+        try {
+            $path = $this->uploads->storeTrackedBytes(
+                $encoded, $directory.'/'.$report->public_id, 'jpg', 'feedback', options: []
+            );
+        } catch (UnableToWriteFile) {
+            abort(503, 'تعذّر حفظ الصورة الآن');
+        }
 
         return [
             'path' => $path,
