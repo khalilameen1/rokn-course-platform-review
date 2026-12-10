@@ -48,7 +48,10 @@ final class CourseCodeRedemptionService
                 if (! $code) {
                     throw new CourseCodeUnavailable(CourseCodeRejection::NOT_FOUND);
                 }
-                $course = Course::query()->lockForUpdate()->find($code->targetCourseId());
+                $targetCourseId = $code->targetCourseId();
+                $course = $targetCourseId !== null
+                    ? Course::query()->lockForUpdate()->find($targetCourseId)
+                    : null;
                 $code->setRelation('course', $course);
                 $decision = $this->eligibility->assess($code, $learner, $expectedCourseId);
                 if ($decision['rejection'] !== null) {

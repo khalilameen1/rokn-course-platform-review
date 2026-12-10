@@ -476,11 +476,20 @@ final class CourseCodeRedemptionOwnershipTest extends ApiTestCase
             $this->postJson('/api/v1/course-codes/'.$action, ['code' => 'MISSING'])
                 ->assertNotFound()->assertJsonPath('success', false);
         }
-        $this->code()->update(['type' => 'multiple_lessons']);
-        foreach (['check', 'redeem'] as $action) {
-            $this->postJson('/api/v1/course-codes/'.$action, ['code' => 'TESTCODE'])
-                ->assertStatus(410)->assertJsonPath('code', 'legacy_partial_code_retired');
-        }
+        $other = Course::query()->create(['name_ar' => 'كورس آخر', 'name_en' => 'Other course', 'active' => true]);
+        $locks = $this->recordLocks(function () use ($other): void {
+            foreach (['lesson', 'multiple_lessons'] as $type) {
+                $this->code()->update(['type' => $type, 'lesson_id' => $type === 'lesson' ? 10 : null]);
+                foreach (['check', 'redeem'] as $action) {
+                    foreach ([null, $this->courseId, $other->id] as $courseId) {
+                        $this->postJson('/api/v1/course-codes/'.$action, [
+                            'code' => 'TESTCODE', 'course_id' => $courseId,
+                        ])->assertStatus(410)->assertJsonPath('code', 'legacy_partial_code_retired');
+                    }
+                }
+            }
+        });
+        self::assertNotContains('courses:update', $locks);
         $this->assertNoGrantWrites();
     }
 

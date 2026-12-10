@@ -155,37 +155,16 @@ class CourseCode extends Model
             ->isNotEmpty();
     }
 
-    /**
-     * Resolve the target for current codes and read-only historical lesson codes
-     *
-     * @return int|null The course ID for enrollment, or null if no course is associated
-     */
+    public function targetsCourse(): bool
+    {
+        return $this->type === 'course';
+    }
+
     public function targetCourseId(): ?int
     {
-        switch ($this->type) {
-            case 'course':
-                return $this->course_id;
-
-            case 'multiple_lessons':
-                return $this->course_id;
-
-            case 'lesson':
-                if ($this->lesson && $this->lesson->course) {
-                    return $this->lesson->course->id;
-                }
-                \Log::warning('Lesson type but no lesson or course found', [
-                    'lesson_id' => $this->lesson_id,
-                    'has_lesson' => $this->lesson ? 'yes' : 'no',
-                    'has_course' => $this->lesson && $this->lesson->course ? 'yes' : 'no',
-                ]);
-
-                return null;
-
-            default:
-                \Log::warning('Unknown code type', ['type' => $this->type]);
-
-                return null;
-        }
+        return $this->targetsCourse() && $this->course_id !== null
+            ? (int) $this->course_id
+            : null;
     }
 
     /**

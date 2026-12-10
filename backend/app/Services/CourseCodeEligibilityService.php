@@ -18,10 +18,10 @@ final class CourseCodeEligibilityService
     /** @return array{already_enrolled: bool, rejection: ?CourseCodeRejection} */
     public function assess(CourseCode $code, User $user, ?int $expectedCourseId, ?Course $course = null): array
     {
-        if ($expectedCourseId !== null && $expectedCourseId !== $code->targetCourseId()) {
-            $rejection = CourseCodeRejection::COURSE_MISMATCH;
-        } elseif ($code->type !== 'course') {
+        if (! $code->targetsCourse()) {
             $rejection = CourseCodeRejection::LEGACY_RETIRED;
+        } elseif ($expectedCourseId !== null && $expectedCourseId !== $code->targetCourseId()) {
+            $rejection = CourseCodeRejection::COURSE_MISMATCH;
         } elseif (! $this->courseAvailable($code, $course ?? $code->course)) {
             $rejection = CourseCodeRejection::COURSE_UNAVAILABLE;
         } elseif ($this->access->hasLearningAccess((int) $user->id, (int) $code->course_id)) {

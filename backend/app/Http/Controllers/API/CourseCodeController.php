@@ -81,7 +81,7 @@ final class CourseCodeController extends Controller
     {
         $this->validateCode($request);
 
-        $code = CourseCode::query()->with('course')->where('code', UnicodeText::identifier($request->input('code')))->first();
+        $code = CourseCode::query()->where('code', UnicodeText::identifier($request->input('code')))->first();
         if (! $code) {
             return $this->rejectionResponse(CourseCodeRejection::NOT_FOUND);
         }
@@ -178,10 +178,14 @@ final class CourseCodeController extends Controller
 
         $lessons = CourseCode::historicalLessonsById($codes);
 
-        $entitlements = $this->courseAccess->entitlementsFor((int) $user->id, $codes->where('type', 'course')->pluck('course_id'));
+        $entitlements = $this->courseAccess->entitlementsFor(
+            (int) $user->id,
+            $codes->map(fn (CourseCode $code): ?int => $code->targetCourseId())->filter()->all(),
+        );
         $formattedCodes = $codes->map(function (CourseCode $code) use ($lessons, $entitlements) {
             $isGrant = $code->isInstitutionalGrant();
-            $entitlement = $code->type === 'course' ? ($entitlements[(int) $code->course_id] ?? null) : null;
+            $targetCourseId = $code->targetCourseId();
+            $entitlement = $targetCourseId !== null ? ($entitlements[$targetCourseId] ?? null) : null;
 
             return [
                 'code' => $code->code,
