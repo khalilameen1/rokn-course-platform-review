@@ -9,6 +9,8 @@ use App\Http\Middleware\RequireAdminMfa;
 use App\Models\AiUsageEvent;
 use App\Models\Course;
 use App\Models\CourseEnrollment;
+use App\Models\Order;
+use App\Models\StaffMember;
 use App\Models\User;
 use App\Services\CourseCommercialReportService;
 use App\Services\PlatformCommercialReportService;
@@ -20,6 +22,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 final class FilamentCommercialReportTest extends TestCase
@@ -144,5 +147,44 @@ final class FilamentCommercialReportTest extends TestCase
     {
         $this->actingAs(User::query()->forceCreate(['role' => 'moderator', 'active' => true]), 'web');
         $this->get(CommercialReport::getUrl())->assertForbidden();
+    }
+
+    public function test_finance_only_drills_down_to_the_permitted_report_with_the_same_period(): void
+    {
+        $operator = User::query()->forceCreate(['role' => 'moderator', 'active' => true]);
+        StaffMember::query()->create(['user_id' => $operator->id])->givePermissionTo(Permission::findOrCreate('finance.read', 'web'));
+        $this->actingAs($operator, 'web');
+        $student = User::query()->forceCreate(['role' => 'client', 'active' => true]);
+        $course = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'كورس التقرير']);
+        CourseEnrollment::query()->forceCreate(['tenant_id' => 1, 'user_id' => $student->id, 'course_id' => $course->id, 'is_active' => true]);
+
+        $page = Livewire::withQueryParams(['filters' => ['period' => '7d']])->test(CommercialReport::class)->assertOk();
+        $entry = $page->instance()->getSchema('infolist')->getComponentByStatePath('courses.0.name', withHidden: true);
+        $this->get($entry->getUrl())->assertOk()->assertSee('كورس التقرير');
+        self::assertSame(CommercialReport::getUrl(['filters' => ['course_id' => $course->id, 'period' => '7d']]), $entry->getUrl());
+    }
+
+    public function test_partial_gross_is_labelled_and_not_compared_but_known_gross_does_not_require_net(): void
+    {
+        $student = User::query()->forceCreate(['role' => 'client', 'active' => true]);
+        $course = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'كورس التحصيل']);
+        CourseEnrollment::query()->forceCreate(['tenant_id' => 1, 'user_id' => $student->id, 'course_id' => $course->id, 'is_active' => true]);
+        $cash = ['user_id' => $student->id, 'course_id' => $course->id, 'payment_method' => Order::PAYMENT_METHOD_KASHIER,
+            'status' => Order::STATUS_APPROVED, 'financial_status' => Order::FINANCIAL_SETTLED, 'gateway_gross_amount' => 60,
+            'amount' => 60, 'final_amount' => 60, 'gateway_settlement_status' => 'captured'];
+        Order::query()->create($cash + ['gateway_currency' => 'EGP', 'approved_at' => now()->subDays(10)]);
+        Order::query()->create($cash + ['gateway_currency' => 'EGP', 'approved_at' => now()->subDay()]);
+        $report = app(PlatformCommercialReportService::class);
+        $known = $report->overview(['period' => '7d']);
+        self::assertTrue($known['cash_gross_complete']);
+        self::assertNull($known['net_egp']);
+        self::assertSame(0.0, $known['comparisons']['gross_egp']['percentage']);
+
+        Order::query()->create($cash + ['gateway_currency' => 'USD', 'approved_at' => now()->subDay()]);
+        $page = Livewire::withQueryParams(['filters' => ['period' => '7d']])->test(CommercialReport::class)
+            ->assertSee('60.00 ج.م · مؤكد جزئيًا')->assertSee('تكلفة OpenRouter المؤكدة USD');
+        $partial = $page->instance()->report();
+        self::assertFalse($partial['cash_gross_complete']);
+        self::assertSame('unavailable', $partial['comparisons']['gross_egp']['status']);
     }
 }
