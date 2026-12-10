@@ -50,7 +50,7 @@ final class ProjectSubmissionFileRetentionService
                 ->delete();
 
             $retained = array_intersect_key($metadata, array_flip([
-                'request_fingerprint', 'assessment_type', 'skill_verified',
+                'request_fingerprint', 'staged_request_hash', 'assessment_type', 'skill_verified',
                 'progression_credit', 'ai_feedback', 'evaluation',
             ]));
             $retained['files_purged_at'] = now()->toIso8601String();
