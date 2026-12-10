@@ -1,10 +1,5 @@
-import {STORE_RECONCILIATION_KEY} from './financialRecoveryKeys';
 import {LRUCache} from 'lru-cache';
-import {
-  accountScopedStorageKey,
-  captureAccountSessionBoundary,
-  type AccountSessionBoundary,
-} from './accountStorage';
+import {captureAccountSessionBoundary} from './accountStorage';
 import type {CoinCheckoutResult} from './coinCheckoutTypes';
 import {notifyWalletSettlement} from './walletSettlement';
 
@@ -21,24 +16,12 @@ export const emitNativeStoreCreditOnce = async (
   accountScope: string,
 ): Promise<void> => {
   if (!result.success || emittedCredits.has(receiptKey)) return;
-  let boundary: AccountSessionBoundary;
-  let currentScope: string;
   try {
-    boundary = await captureAccountSessionBoundary();
-    currentScope = await accountScopedStorageKey(
-      STORE_RECONCILIATION_KEY,
-      boundary,
-    );
-  } catch {
-    // An unavailable local account key cannot turn an accepted payment into a
-    // rejection. Do not consume the notification key; recovery may retry it.
-    return;
-  }
-  if (currentScope !== accountScope || emittedCredits.has(receiptKey)) return;
-  emittedCredits.set(receiptKey, true);
-  try {
+    const boundary = await captureAccountSessionBoundary();
+    if (boundary.scope !== accountScope || emittedCredits.has(receiptKey)) return;
     notifyWalletSettlement(boundary);
+    emittedCredits.set(receiptKey, true);
   } catch {
-    // The account changed after verification. Its balance is no longer shown.
+    // Wallet delivery can retry after account storage or ownership changes.
   }
 };

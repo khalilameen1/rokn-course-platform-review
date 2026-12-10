@@ -1,7 +1,10 @@
-import {STORE_RECONCILIATION_KEY} from './financialRecoveryKeys';
 import {finishTransaction, type Purchase} from 'expo-iap';
 import {publicRequest} from '../constants/api';
-import {accountScopedStorageKey} from './accountStorage';
+import {
+  accountScopedStorageKey,
+  assertAccountSessionBoundary,
+  type AccountSessionBoundary,
+} from './accountStorage';
 import {
   IS_APP_STORE_DISTRIBUTION,
   IS_PLAY_DISTRIBUTION,
@@ -43,44 +46,30 @@ export const nativePurchaseKey = (purchase: Purchase) =>
 
 export const verifyAndFinishNativePurchase = async (
   purchase: Purchase,
-  accountScope: string,
+  boundary: AccountSessionBoundary,
 ): Promise<CoinCheckoutResult> => {
-  if (purchase.purchaseState === 'pending') {
-    return {
-      success: false,
-      pending: true,
-      cancelled: false,
-      coinsAdded: 0,
-      orderRef: purchaseTransactionId(purchase),
-    };
-  }
   if (purchase.purchaseState !== 'purchased') {
     throw new Error('STORE_PURCHASE_NOT_COMPLETED');
   }
+  assertAccountSessionBoundary(boundary);
   const purchaseToken = String(purchase.purchaseToken || '').trim();
   if (!purchaseToken) throw new Error('STORE_PURCHASE_TOKEN_MISSING');
 
   const key = nativePurchaseKey(purchase);
   const existing = processing.get(key);
   if (existing) {
-    if (existing.accountScope !== accountScope) {
+    if (existing.accountScope !== boundary.scope) {
       throw new Error('STORE_PURCHASE_ACCOUNT_CHANGED');
     }
     return existing.promise;
   }
 
   const operation: Promise<CoinCheckoutResult> = (async () => {
-    const currentScope = await accountScopedStorageKey(
-      STORE_RECONCILIATION_KEY,
-    );
-    if (currentScope !== accountScope) {
-      throw new Error('STORE_PURCHASE_ACCOUNT_CHANGED');
-    }
     const obsoleteBindingKey = await accountScopedStorageKey(
       `@rokn/native-course-checkout/v1/${encodeURIComponent(purchase.productId)}`,
+      boundary,
     );
-    if (await accountScopedStorageKey(STORE_RECONCILIATION_KEY) !== accountScope)
-      throw new Error('STORE_PURCHASE_ACCOUNT_CHANGED');
+    assertAccountSessionBoundary(boundary);
     const response = await publicRequest.post('store-purchases/verify', {
       provider: provider(),
       product_id: purchase.productId,
@@ -125,7 +114,7 @@ export const verifyAndFinishNativePurchase = async (
       orderRef: purchaseTransactionId(purchase),
     };
   })();
-  processing.set(key, {accountScope, promise: operation});
+  processing.set(key, {accountScope: boundary.scope, promise: operation});
   try {
     return await operation;
   } finally {

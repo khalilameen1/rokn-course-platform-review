@@ -14,22 +14,22 @@ const mockApi = {
   post: jest.fn(),
 };
 let mockAccountScope = 'user-a';
+let mockAccountEpoch = 1;
 let mockScopeUnavailable = false;
 
 jest.mock('expo-iap', () => mockExpoIap);
 jest.mock('../src/constants/api', () => ({publicRequest: mockApi}));
 jest.mock('../src/services/accountStorage', () => ({
-  captureAccountSessionBoundary: async () => ({
-    scope: mockAccountScope,
-    epoch: 1,
-  }),
-  assertAccountSessionBoundary: jest.fn(),
-  accountScopedStorageKey: jest.fn(
-    async (key: string) => {
-      if (mockScopeUnavailable) throw new Error('Account storage unavailable');
-      return `${key}:${mockAccountScope}`;
-    },
-  ),
+  captureAccountSessionBoundary: async () => {
+    if (mockScopeUnavailable) throw new Error('Account storage unavailable');
+    return {scope: mockAccountScope, epoch: mockAccountEpoch};
+  },
+  assertAccountSessionBoundary: (boundary: {scope: string; epoch: number}) => {
+    if (boundary.scope !== mockAccountScope || boundary.epoch !== mockAccountEpoch)
+      throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+  },
+  accountScopedStorageKey: async (key: string, boundary: {scope: string}) =>
+    `${key}:${boundary.scope}`,
 }));
 jest.mock('../src/constants/distribution', () => ({
   DISTRIBUTION_CHANNEL: 'play',
@@ -50,6 +50,7 @@ describe('native store billing', () => {
     mockApi.get.mockReset();
     mockApi.post.mockReset();
     mockAccountScope = 'user-a';
+    mockAccountEpoch = 1;
     mockScopeUnavailable = false;
     mockExpoIap.initConnection.mockResolvedValue(true);
     mockExpoIap.getAvailablePurchases.mockResolvedValue([]);
@@ -64,7 +65,7 @@ describe('native store billing', () => {
     const {reconcileNativeStorePurchases} = require('../src/services/nativeStoreBilling');
     mockScopeUnavailable = true;
     await expect(reconcileNativeStorePurchases()).resolves.toEqual({
-      pending: false, pendingProductIds: [], reconciled: 0,
+      pending: false,
     });
     expect(mockApi.get).not.toHaveBeenCalled();
     expect(mockApi.post).not.toHaveBeenCalled();
@@ -73,7 +74,7 @@ describe('native store billing', () => {
   });
 
   it('leaves store receipts untouched while Rokn is in guest mode', async () => {
-    mockApi.get.mockRejectedValue({response: {status: 401}});
+    mockAccountScope = 'guest-recovery';
     mockExpoIap.getAvailablePurchases.mockResolvedValue([
       {
         id: 'guest-visible-receipt',
@@ -90,9 +91,8 @@ describe('native store billing', () => {
 
     await expect(reconcileNativeStorePurchases()).resolves.toEqual({
       pending: false,
-      pendingProductIds: [],
-      reconciled: 0,
     });
+    expect(mockApi.get).not.toHaveBeenCalled();
     expect(mockApi.post).not.toHaveBeenCalled();
     expect(mockExpoIap.finishTransaction).not.toHaveBeenCalled();
   });
@@ -124,8 +124,6 @@ describe('native store billing', () => {
 
     await expect(reconcileNativeStorePurchases()).resolves.toEqual({
       pending: false,
-      pendingProductIds: [],
-      reconciled: 0,
     });
     expect(mockApi.post).not.toHaveBeenCalled();
     expect(mockExpoIap.finishTransaction).not.toHaveBeenCalled();
@@ -133,11 +131,55 @@ describe('native store billing', () => {
     mockAccountScope = 'user-a';
     await expect(reconcileNativeStorePurchases()).resolves.toMatchObject({
       pending: false,
-      reconciled: 1,
     });
     expect(mockApi.post).toHaveBeenCalledTimes(1);
     expect(mockExpoIap.finishTransaction).toHaveBeenCalledTimes(1);
   });
+  it('starts a fresh store scan after a replacement session for the same account', async () => {
+    mockApi.get.mockResolvedValue({
+      data: {data: {google_obfuscated_account_id: 'binding-user-a'}},
+    });
+    mockApi.post.mockResolvedValue({
+      data: {data: {coins_added: 600, finalize_transaction: true}},
+    });
+    const purchase = {
+      id: 'current-purchase',
+      store: 'google',
+      productId: 'rokn.coins.600',
+      purchaseState: 'purchased',
+      purchaseToken: 'current-receipt',
+      obfuscatedAccountIdAndroid: 'binding-user-a',
+    };
+    let started!: () => void;
+    const reading = new Promise<void>(resolve => (started = resolve));
+    let completeOldScan!: (purchases: Array<typeof purchase>) => void;
+    mockExpoIap.getAvailablePurchases
+      .mockImplementationOnce(() => {
+        started();
+        return new Promise(resolve => (completeOldScan = resolve));
+      })
+      .mockResolvedValueOnce([purchase]);
+    const {reconcileNativeStorePurchases} = require('../src/services/nativeStoreBilling');
+
+    const prior = reconcileNativeStorePurchases();
+    await reading;
+    mockAccountEpoch += 1;
+    const resumed = reconcileNativeStorePurchases();
+    completeOldScan([{...purchase, id: 'previous-purchase', purchaseToken: 'previous-receipt'}]);
+
+    await Promise.all([
+      expect(prior).rejects.toThrow('ACCOUNT_CHANGED_DURING_REQUEST'),
+      expect(resumed).resolves.toEqual({pending: false}),
+    ]);
+    expect(mockExpoIap.getAvailablePurchases).toHaveBeenCalledTimes(2);
+    expect(mockApi.post).toHaveBeenCalledTimes(1);
+    expect(mockApi.post).toHaveBeenCalledWith(
+      'store-purchases/verify',
+      expect.objectContaining({purchase_token: 'current-receipt'}),
+    );
+    expect(mockExpoIap.finishTransaction).toHaveBeenCalledWith({purchase, isConsumable: true});
+  });
+
   it('processes a later purchased receipt through the store listener', async () => {
     mockApi.get.mockResolvedValue({data: {data: {google_obfuscated_account_id: 'owner'}}});
     mockApi.post.mockResolvedValue({data: {data: {coins_added: 10, finalize_transaction: true}}});

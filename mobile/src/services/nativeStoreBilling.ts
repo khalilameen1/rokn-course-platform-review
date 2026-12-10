@@ -1,4 +1,3 @@
-import {STORE_RECONCILIATION_KEY} from './financialRecoveryKeys';
 import {
   getAvailablePurchases,
   initConnection,
@@ -6,7 +5,11 @@ import {
   type Purchase,
 } from 'expo-iap';
 import {publicRequest} from '../constants/api';
-import {accountScopedStorageKey} from './accountStorage';
+import {
+  assertAccountSessionBoundary,
+  captureAccountSessionBoundary,
+  type AccountSessionBoundary,
+} from './accountStorage';
 import {
   IS_APP_STORE_DISTRIBUTION,
   IS_PLAY_DISTRIBUTION,
@@ -26,16 +29,13 @@ type StoreBillingContext = {
 };
 
 type StoreBillingOwner = {
-  accountScope: string;
+  boundary: AccountSessionBoundary;
   accountBinding: string;
 };
 
 let connectionPromise: Promise<void> | null = null;
 let listenersReady = false;
-const reconciliationFlights = new Map<
-  string,
-  Promise<{pending: boolean; pendingProductIds: string[]; reconciled: number}>
->();
+const reconciliationFlights = new Map<string, Promise<{pending: boolean}>>();
 const normalizedBinding = (value: unknown) =>
   String(value || '')
     .trim()
@@ -60,19 +60,14 @@ const purchaseBinding = (purchase: Purchase) =>
 const currentStoreBillingOwner =
   async (): Promise<StoreBillingOwner | null> => {
     try {
-      const accountScope = await accountScopedStorageKey(
-        STORE_RECONCILIATION_KEY,
-      );
+      const boundary = await captureAccountSessionBoundary();
+      if (boundary.scope.startsWith('guest-')) return null;
       const context = payload<StoreBillingContext>(
         await publicRequest.get('store-billing/context'),
       );
+      assertAccountSessionBoundary(boundary);
       const accountBinding = contextBinding(context);
-      const confirmedAccountScope = await accountScopedStorageKey(
-        STORE_RECONCILIATION_KEY,
-      );
-      return accountBinding && confirmedAccountScope === accountScope
-        ? {accountScope, accountBinding}
-        : null;
+      return accountBinding ? {boundary, accountBinding} : null;
     } catch {
       // Guests and interrupted sessions do not own an authenticated store
       // receipt. Leave it in the provider queue for its bound Rokn account.
@@ -103,19 +98,16 @@ const handlePurchaseUpdate = async (purchase: Purchase) => {
   try {
     const result = await verifyAndFinishNativePurchase(
       purchase,
-      owner.accountScope,
+      owner.boundary,
     );
     void emitNativeStoreCreditOnce(
       nativePurchaseKey(purchase),
       result,
-      owner.accountScope,
+      owner.boundary.scope,
     );
   } catch (error: unknown) {
     if (receiptBelongsToAnotherAccount(error)) {
-      // An unbound callback from a previous Rokn account can be published by
-      // the store while this account has its own sheet open. The backend has
-      // rejected its owner authoritatively; it must not reject the new
-      // account's unrelated active purchase.
+      // The receipt remains in the provider queue for its bound account.
       return;
     }
     reportClientError(
@@ -150,14 +142,13 @@ const ensureConnection = async () => {
   await connectionPromise;
 };
 
-const reconcileOutstandingPurchases = async (
-  suppliedOwner?: StoreBillingOwner | null,
-) => {
-  const owner = suppliedOwner ?? (await currentStoreBillingOwner());
-  if (!owner) {
-    return {pending: false, pendingProductIds: [], reconciled: 0};
-  }
-  const existing = reconciliationFlights.get(owner.accountScope);
+const reconcileOutstandingPurchases = async () => {
+  const owner = await currentStoreBillingOwner();
+  if (!owner) return {pending: false};
+
+  const {boundary} = owner;
+  const flightKey = `${boundary.scope}:${boundary.epoch}`;
+  const existing = reconciliationFlights.get(flightKey);
   if (existing) return existing;
 
   const operation = (async () => {
@@ -165,35 +156,27 @@ const reconcileOutstandingPurchases = async (
       alsoPublishToEventListenerIOS: false,
       onlyIncludeActiveItemsIOS: false,
     });
-    const pendingProductIds = new Set<string>();
-    let reconciled = 0;
+    assertAccountSessionBoundary(boundary);
+    let pending = false;
     for (const purchase of purchases) {
       if (!purchaseBelongsTo(purchase, owner)) continue;
       if (purchase.purchaseState === 'pending') {
-        pendingProductIds.add(purchase.productId);
+        pending = true;
         continue;
       }
       if (purchase.purchaseState !== 'purchased') continue;
 
       try {
-        const result = await verifyAndFinishNativePurchase(
-          purchase,
-          owner.accountScope,
-        );
+        const result = await verifyAndFinishNativePurchase(purchase, boundary);
         void emitNativeStoreCreditOnce(
           nativePurchaseKey(purchase),
           result,
-          owner.accountScope,
+          boundary.scope,
         );
-        reconciled += result.success ? 1 : 0;
       } catch (error: unknown) {
-        // One unresolved receipt must not hide later receipts in the queue.
-        // A receipt authoritatively bound to another Rokn account must not
-        // block this learner from buying the same SKU. Other failures remain
-        // pending because ignoring those could lose a genuinely paid receipt.
-        if (!receiptBelongsToAnotherAccount(error)) {
-          pendingProductIds.add(purchase.productId);
-        }
+        assertAccountSessionBoundary(boundary);
+        // Continue through the queue and retry unresolved receipts for this account.
+        if (!receiptBelongsToAnotherAccount(error)) pending = true;
         reportClientError(
           error instanceof Error
             ? error
@@ -202,18 +185,15 @@ const reconcileOutstandingPurchases = async (
         );
       }
     }
-    return {
-      pending: pendingProductIds.size > 0,
-      pendingProductIds: [...pendingProductIds],
-      reconciled,
-    };
+    assertAccountSessionBoundary(boundary);
+    return {pending};
   })();
-  reconciliationFlights.set(owner.accountScope, operation);
+  reconciliationFlights.set(flightKey, operation);
   try {
     return await operation;
   } finally {
-    if (reconciliationFlights.get(owner.accountScope) === operation) {
-      reconciliationFlights.delete(owner.accountScope);
+    if (reconciliationFlights.get(flightKey) === operation) {
+      reconciliationFlights.delete(flightKey);
     }
   }
 };

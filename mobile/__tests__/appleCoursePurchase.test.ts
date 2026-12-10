@@ -15,6 +15,8 @@ const mockApi = {get: jest.fn(), post: jest.fn()};
 jest.mock('expo-iap', () => mockSdk);
 jest.mock('../src/constants/api', () => ({publicRequest: mockApi}));
 jest.mock('../src/services/accountStorage', () => ({
+  captureAccountSessionBoundary: async () => ({scope: 'user-14', epoch: 1}),
+  assertAccountSessionBoundary: jest.fn(),
   accountScopedStorageKey: async (key: string) => `${key}:user-14`,
 }));
 jest.mock('../src/constants/distribution', () => ({
@@ -54,7 +56,7 @@ describe('Apple wallet receipt recovery', () => {
     await store.setItem(oldKey, mockCheckout);
     mockApi.post.mockResolvedValue({data: {data: {credited: true, coins_added: 900, finalize_transaction: true}}});
     const {reconcileNativeStorePurchases} = require('../src/services/nativeStoreBilling');
-    await expect(reconcileNativeStorePurchases()).resolves.toMatchObject({reconciled: 1});
+    await expect(reconcileNativeStorePurchases()).resolves.toEqual({pending: false});
     expect(mockApi.post).toHaveBeenCalledWith('store-purchases/verify', {
       provider: 'apple', product_id: purchase.productId, purchase_token: purchase.purchaseToken,
       transaction_id: purchase.transactionId,
@@ -67,7 +69,7 @@ describe('Apple wallet receipt recovery', () => {
   it('leaves an unverified transaction in StoreKit for a later retry', async () => {
     mockApi.post.mockRejectedValue(new Error('verification unavailable'));
     const {reconcileNativeStorePurchases} = require('../src/services/nativeStoreBilling');
-    await expect(reconcileNativeStorePurchases()).resolves.toMatchObject({pending: true, reconciled: 0});
+    await expect(reconcileNativeStorePurchases()).resolves.toEqual({pending: true});
     expect(mockSdk.finishTransaction).not.toHaveBeenCalled();
   });
 });

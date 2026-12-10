@@ -3,6 +3,7 @@ import type {Purchase} from 'expo-iap';
 const mockFinish = jest.fn();
 const mockVerify = jest.fn();
 const mockScope = jest.fn();
+const mockAssert = jest.fn();
 const mockClearBinding = jest.fn();
 let mockPlay = true;
 
@@ -12,6 +13,7 @@ jest.mock('../src/constants/api', () => ({
 }));
 jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: (...args: unknown[]) => mockScope(...args),
+  assertAccountSessionBoundary: (...args: unknown[]) => mockAssert(...args),
 }));
 jest.mock('../src/constants/distribution', () => ({
   get IS_PLAY_DISTRIBUTION() { return mockPlay; },
@@ -26,6 +28,7 @@ describe('native receipt verification ownership', () => {
     id: 'purchase', store: 'google', productId: 'coins.600',
     purchaseState: 'purchased', purchaseToken: 'signed-token', transactionId: 'transaction-1',
   } as unknown as Purchase;
+  const owner = {scope: 'owner-a', epoch: 1};
   const accepted = {
     data: {data: {coins_added: 600, credited: true, finalize_transaction: true}},
   };
@@ -35,15 +38,16 @@ describe('native receipt verification ownership', () => {
     mockPlay = true;
     mockFinish.mockReset().mockResolvedValue(undefined);
     mockVerify.mockReset().mockResolvedValue(accepted);
-    mockScope.mockReset().mockResolvedValue('owner-a');
+    mockScope.mockReset().mockResolvedValue('obsolete-course-key');
+    mockAssert.mockReset();
     mockClearBinding.mockReset().mockResolvedValue(undefined);
   });
 
   it('leaves pending purchases in the store without verification or finalization', async () => {
     const {verifyAndFinishNativePurchase} = require('../src/services/nativeStoreReceipt');
     await expect(verifyAndFinishNativePurchase(
-      {...purchase, purchaseState: 'pending'}, 'owner-a',
-    )).resolves.toMatchObject({pending: true, success: false, coinsAdded: 0});
+      {...purchase, purchaseState: 'pending'}, owner,
+    )).rejects.toThrow('STORE_PURCHASE_NOT_COMPLETED');
     expect(mockVerify).not.toHaveBeenCalled();
     expect(mockFinish).not.toHaveBeenCalled();
   });
@@ -57,10 +61,10 @@ describe('native receipt verification ownership', () => {
       posted();
       return new Promise(resolve => (accept = resolve));
     });
-    const first = verifyAndFinishNativePurchase(purchase, 'owner-a');
-    const duplicate = verifyAndFinishNativePurchase(purchase, 'owner-a');
+    const first = verifyAndFinishNativePurchase(purchase, owner);
+    const duplicate = verifyAndFinishNativePurchase(purchase, owner);
     await posting;
-    await expect(verifyAndFinishNativePurchase(purchase, 'owner-b'))
+    await expect(verifyAndFinishNativePurchase(purchase, {scope: 'owner-b', epoch: 2}))
       .rejects.toThrow('STORE_PURCHASE_ACCOUNT_CHANGED');
     expect(mockFinish).not.toHaveBeenCalled();
     accept(accepted);
@@ -73,11 +77,11 @@ describe('native receipt verification ownership', () => {
   it('releases a failed verification for retry without finishing or clearing its binding', async () => {
     const {verifyAndFinishNativePurchase} = require('../src/services/nativeStoreReceipt');
     mockVerify.mockRejectedValueOnce(new Error('Server unavailable'));
-    await expect(verifyAndFinishNativePurchase(purchase, 'owner-a'))
+    await expect(verifyAndFinishNativePurchase(purchase, owner))
       .rejects.toThrow('Server unavailable');
     expect(mockFinish).not.toHaveBeenCalled();
     expect(mockClearBinding).not.toHaveBeenCalled();
-    await expect(verifyAndFinishNativePurchase(purchase, 'owner-a'))
+    await expect(verifyAndFinishNativePurchase(purchase, owner))
       .resolves.toMatchObject({success: true, coinsAdded: 600});
     expect(mockVerify).toHaveBeenCalledTimes(2);
   });
@@ -90,7 +94,7 @@ describe('native receipt verification ownership', () => {
   ])('never finishes an unauthorized or malformed server result %j', async data => {
     const {verifyAndFinishNativePurchase} = require('../src/services/nativeStoreReceipt');
     mockVerify.mockResolvedValue({data: {data}});
-    await expect(verifyAndFinishNativePurchase(purchase, 'owner-a')).rejects.toThrow();
+    await expect(verifyAndFinishNativePurchase(purchase, owner)).rejects.toThrow();
     expect(mockFinish).not.toHaveBeenCalled();
     expect(mockClearBinding).not.toHaveBeenCalled();
   });
@@ -101,7 +105,7 @@ describe('native receipt verification ownership', () => {
     mockVerify.mockResolvedValue({
       data: {data: {...accepted.data.data, store_finalized: true}},
     });
-    await verifyAndFinishNativePurchase(purchase, 'owner-a');
+    await verifyAndFinishNativePurchase(purchase, owner);
     expect(mockFinish).toHaveBeenCalledTimes(play ? 0 : 1);
     expect(mockVerify).toHaveBeenCalledWith(
       'store-purchases/verify', expect.objectContaining({provider: play ? 'google' : 'apple'}),
@@ -111,9 +115,9 @@ describe('native receipt verification ownership', () => {
   it('discards the obsolete course hint after finishing a wallet-only receipt', async () => {
     const {verifyAndFinishNativePurchase} = require('../src/services/nativeStoreReceipt');
     mockFinish.mockRejectedValueOnce(new Error('Store temporarily unavailable'));
-    await expect(verifyAndFinishNativePurchase(purchase, 'owner-a')).rejects.toThrow();
+    await expect(verifyAndFinishNativePurchase(purchase, owner)).rejects.toThrow();
     expect(mockClearBinding).not.toHaveBeenCalled();
-    await verifyAndFinishNativePurchase(purchase, 'owner-a');
+    await verifyAndFinishNativePurchase(purchase, owner);
     expect(mockClearBinding).toHaveBeenCalledTimes(1);
     expect(mockVerify.mock.calls[1][1]).not.toHaveProperty('checkout_id');
   });
