@@ -35,6 +35,7 @@ final class AdminCourseDraftRatingPreviewTest extends TestCase
         ]);
         $this->rating($canonical, $firstStudent, 4);
         $this->rating($canonical, $secondStudent, 5);
+        $this->rating($canonical, $this->user('client', 'rating-preview-three@example.test'), 5);
 
         $this->withoutMiddleware(RequireAdminMfa::class);
         $response = $this->actingAs($moderator, 'web')
@@ -42,7 +43,7 @@ final class AdminCourseDraftRatingPreviewTest extends TestCase
             ->assertOk();
 
         $response->assertSee('المسودة الجارية');
-        $response->assertSee('4.5 · 2');
+        $response->assertSee('4.7 · 3');
         $response->assertDontSee('لا تقييمات');
         $response->assertDontSee('الطلاب والدخل');
         $response->assertDontSee('إجمالي نقدي مؤكد');

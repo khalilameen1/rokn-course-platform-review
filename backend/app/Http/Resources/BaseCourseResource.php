@@ -96,12 +96,7 @@ class BaseCourseResource extends JsonResource
         $plans = app(CourseAccessPlanService::class);
         $activePlans = $plans->loadedPublicPlans($this->resource);
         $planFacts = $plans->catalogueFacts($this->resource);
-        $ratingsCount = array_key_exists('ratings_count', $attributes)
-            ? (int) $attributes['ratings_count']
-            : 0;
-        $ratingsAverage = array_key_exists('ratings_avg_rating', $attributes)
-            ? (float) $attributes['ratings_avg_rating']
-            : null;
+        $ratingSummary = $this->resource->loadedRatingSummary();
         $loadedSections = $this->relationLoaded('modules')
             ? app(CourseSectionSequenceService::class)->fromModules($this->modules)
             : ($this->relationLoaded('sections') ? $this->sections : null);
@@ -190,8 +185,8 @@ class BaseCourseResource extends JsonResource
                     : ($this->catalog_badge_en ?: $this->catalog_badge_ar)),
                 'tone' => CourseBadge::tone($this->catalog_badge_tone),
             ],
-            'average_rating' => $ratingsCount > 0 ? $ratingsAverage : null,
-            'ratings_count' => $ratingsCount,
+            'average_rating' => $ratingSummary['average'],
+            'ratings_count' => $ratingSummary['count'],
             'path_id' => $this->path_id,
             'path_title' => $this->coursePath ? $this->coursePath->title : null,
             'ratings' => CourseRatingResource::collection($this->whenLoaded('ratings')),

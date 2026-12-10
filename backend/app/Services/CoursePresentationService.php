@@ -64,8 +64,7 @@ final readonly class CoursePresentationService
         $items = $courses->getCollection()->map(function (Course $course) use ($locale): array {
             $teacher = $course->teachers->first() ?: $course->teacher;
             $planFacts = $this->plans->catalogueFacts($course);
-            $ratingsCount = (int) $course->ratings_count;
-            $ratingAverage = round((float) ($course->ratings_avg_rating ?? 0), 1);
+            $ratingSummary = $course->loadedRatingSummary();
 
             return [
                 'course_id' => (int) $course->id,
@@ -82,9 +81,9 @@ final readonly class CoursePresentationService
                 'is_coming_soon' => (bool) $course->is_coming_soon,
                 'preview_count' => (int) $course->preview_reels_count,
                 'duration_minutes' => max(0, (int) ($course->duration_minutes_computed ?? 0)),
-                'ratings_count' => $ratingsCount,
-                'rating_average' => $ratingAverage,
-                'average_rating' => $ratingsCount > 0 ? $ratingAverage : null,
+                'ratings_count' => $ratingSummary['count'],
+                'rating_average' => $ratingSummary['average'] ?? 0.0,
+                'average_rating' => $ratingSummary['average'],
                 'students_count' => (int) $course->active_enrollments_count,
             ];
         })->values()->all();

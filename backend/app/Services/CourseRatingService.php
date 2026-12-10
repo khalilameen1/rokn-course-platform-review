@@ -170,22 +170,16 @@ final readonly class CourseRatingService
         ?CourseRating $rating,
         ?int $version = null
     ): array {
-        $aggregate = CourseRating::query()
-            ->where('course_id', $course->id)
-            ->whereBetween('rating', CourseRating::bounds())
-            ->selectRaw('COUNT(*) AS ratings_count, AVG(rating) AS average_rating')
-            ->toBase()
-            ->first();
-        $count = (int) ($aggregate->ratings_count ?? 0);
+        $summary = Course::query()->select('id')->whereKey($course->id)
+            ->withCount('ratings')->withAvg('ratings', 'rating')
+            ->firstOrFail()->loadedRatingSummary();
 
         return [
             'rating' => $rating && ! $rating->trashed() ? (int) $rating->rating : null,
             'comment' => $rating && ! $rating->trashed() ? $rating->comment : null,
             'version' => $version ?? (int) ($rating->version ?? 0),
-            'average_rating' => $count > 0
-                ? round((float) $aggregate->average_rating, 1)
-                : null,
-            'ratings_count' => $count,
+            'average_rating' => $summary['average'],
+            'ratings_count' => $summary['count'],
         ];
     }
 }

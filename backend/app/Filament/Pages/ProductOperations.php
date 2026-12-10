@@ -86,17 +86,21 @@ final class ProductOperations extends Page implements HasTable
             $courses = app(AdminProductOperationsReadService::class)->coursePage($search, $page, $recordsPerPage);
             // Display-only projection; never serialize private course configuration into table records.
             $rows = $courses->getCollection()
-                ->mapWithKeys(fn (Course $course): array => [$course->id => [
-                    'id' => $course->id, 'name' => $course->name_ar ?: $course->name_en,
-                    'state' => ($course->is_coming_soon ? ($course->is_catalog_visible ? 'قريبًا ظاهر' : 'مسودة مخفية') : 'منشور').($course->is_main_course ? ' · الكورس الرئيسي' : ''),
-                    'price' => $course->getAttribute('catalog_min_price_egp'),
-                    'map' => number_format($course->modules_count).' وحدة · '.number_format($course->sections_count).' عنصرًا',
-                    'students' => $course->active_enrollments_count,
-                    'rating' => $course->ratings_count ? number_format((float) $course->getAttribute('ratings_avg_rating'), 1).' / ٥ · '.$course->ratings_count.' تقييم' : 'لا يوجد تقييم',
-                    'coins' => number_format((int) $course->getAttribute('paid_coins_spent')).' / '.number_format((int) $course->getAttribute('reward_coins_spent')),
-                    'incomplete' => (int) $course->getAttribute('coin_ledger_incomplete_orders'),
-                    'ai' => (int) $course->getAttribute('ai_plans_count') > 0 ? 'حسب الفئة' : 'غير مشمول',
-                ]]);
+                ->mapWithKeys(function (Course $course): array {
+                    $rating = $course->loadedRatingSummary();
+
+                    return [$course->id => [
+                        'id' => $course->id, 'name' => $course->name_ar ?: $course->name_en,
+                        'state' => ($course->is_coming_soon ? ($course->is_catalog_visible ? 'قريبًا ظاهر' : 'مسودة مخفية') : 'منشور').($course->is_main_course ? ' · الكورس الرئيسي' : ''),
+                        'price' => $course->getAttribute('catalog_min_price_egp'),
+                        'map' => number_format($course->modules_count).' وحدة · '.number_format($course->sections_count).' عنصرًا',
+                        'students' => $course->active_enrollments_count,
+                        'rating' => $rating['average'] !== null ? number_format($rating['average'], 1).' / ٥ · '.$rating['count'].' تقييم' : 'لا يوجد تقييم',
+                        'coins' => number_format((int) $course->getAttribute('paid_coins_spent')).' / '.number_format((int) $course->getAttribute('reward_coins_spent')),
+                        'incomplete' => (int) $course->getAttribute('coin_ledger_incomplete_orders'),
+                        'ai' => (int) $course->getAttribute('ai_plans_count') > 0 ? 'حسب الفئة' : 'غير مشمول',
+                    ]];
+                });
 
             return $courses->setCollection($rows);
         })->searchable()->searchPlaceholder('اسم الكورس')->paginated([10, 25, 50])->defaultPaginationPageOption(10)->poll(null)->columns([

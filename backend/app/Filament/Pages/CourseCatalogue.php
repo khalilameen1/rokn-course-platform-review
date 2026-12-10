@@ -104,9 +104,10 @@ final class CourseCatalogue extends Page implements HasTable
                 'version' => (int) $course->authoring_version,
             ];
             if ($result['canViewFinance']) {
+                $rating = $course->loadedRatingSummary();
                 $record += [
                     'enrollments' => (int) $course->active_enrollments_count,
-                    'rating' => ($course->ratings_count ? number_format((float) $course->getAttribute('ratings_avg_rating'), 1) : '—').' · '.(int) $course->ratings_count,
+                    'rating' => ($rating['average'] !== null ? number_format($rating['average'], 1) : '—').' · '.$rating['count'],
                     'paid' => (int) $course->getAttribute('paid_coins_spent'), 'reward' => (int) $course->getAttribute('reward_coins_spent'),
                     'total' => (int) $course->getAttribute('total_coins_spent'), 'incomplete' => (int) $course->getAttribute('coin_ledger_incomplete_orders'),
                 ];

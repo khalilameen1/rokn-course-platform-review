@@ -319,6 +319,24 @@ class Course extends Model
     }
 
     /**
+     * Read aggregates selected by the catalogue query without lazy-loading ratings.
+     * Missing aggregates stay empty in display-only previews.
+     *
+     * @return array{count:int, average:float|null}
+     */
+    public function loadedRatingSummary(): array
+    {
+        $count = max(0, (int) ($this->attributes['ratings_count'] ?? 0));
+
+        return [
+            'count' => $count,
+            'average' => $count > 0 && isset($this->attributes['ratings_avg_rating'])
+                ? $this->average_rating
+                : null,
+        ];
+    }
+
+    /**
      * Get the total number of ratings for this course.
      */
     public function getRatingsCountAttribute($value): int

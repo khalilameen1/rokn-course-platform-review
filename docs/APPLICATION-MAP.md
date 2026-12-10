@@ -756,6 +756,9 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 - [CourseAttachmentService::currentPublishedFile](../backend/app/Services/CourseAttachmentService.php) ← `GET /api/v1/courses/{courseId}/pdfs/{pdfId}`
 - [CourseRatingService::rate](../backend/app/Services/CourseRatingService.php) ← `POST /api/v1/courses/{courseId}/rate`
 
+`Course::loadedRatingSummary` يوحّد عدد التقييمات ومتوسطها في الكتالوج والبحث والداش ورد الحفظ من البيانات المجمّعة دون استعلامات أثناء العرض
+`CourseRatingEligibilityService` يحدد أهلية التقييم ويعيد `CourseRatingService` فحصها تحت القفل وقت الحفظ
+
 **البيانات**<br>
 [CoursePdf](../backend/app/Models/CoursePdf.php) → `course_pdfs` · [CourseRating](../backend/app/Models/CourseRating.php) → `course_ratings`
 
