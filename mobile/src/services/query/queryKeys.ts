@@ -23,11 +23,21 @@ export const isAccountScopedQueryKey = (queryKey: readonly unknown[]) =>
 
 export const publicQueryKeys = {
   all: [PUBLIC_QUERY_SCOPE] as const,
+  appSettings: (api: string) =>
+    [PUBLIC_QUERY_SCOPE, 'app-settings', api, 'ar'] as const,
+  contentPage: (api: string, page: string) =>
+    [PUBLIC_QUERY_SCOPE, 'content-page', api, 'ar', page] as const,
+  productFeatures: (api: string) =>
+    [PUBLIC_QUERY_SCOPE, 'product-features', api] as const,
   socialAuthMethods: (api: string) =>
     [PUBLIC_QUERY_SCOPE, 'social-auth-methods', api] as const,
   catalogue: () => [PUBLIC_QUERY_SCOPE, 'catalogue'] as const,
   cataloguePages: (search: string, classificationId?: string) =>
-    [PUBLIC_QUERY_SCOPE, 'catalogue', classificationId ? {classificationId} : search] as const,
+    [
+      PUBLIC_QUERY_SCOPE,
+      'catalogue',
+      classificationId ? {classificationId} : search,
+    ] as const,
 };
 
 /**
@@ -43,6 +53,8 @@ export const accountQueryKeys = (scope: string | null) => {
     /** Whether this scope currently holds a signed-in bearer. */
     session: () => [owner, 'session'] as const,
     learningCourses: () => [owner, 'learning-courses'] as const,
+    certificateStatus: (courseId: string) =>
+      [owner, 'certificate-status', courseId] as const,
     courseDetails: (courseId: string) =>
       [owner, 'course-details', courseId] as const,
     learningDashboard: () => [owner, 'learning-dashboard'] as const,
@@ -54,8 +66,9 @@ export const accountQueryKeys = (scope: string | null) => {
       [owner, 'saved-lessons', folderId] as const,
     notifications: (epoch?: number) =>
       [owner, 'notifications', epoch ?? null] as const,
-    feedbackHistory: (routeCaseId: string, epoch?: number) =>
-      [owner, 'feedback-history', routeCaseId, epoch ?? null] as const,
+    supportCase: (id: string) => [owner, 'support-case', id] as const,
+    deviceSessions: () => [owner, 'device-sessions'] as const,
+    openSupportReports: () => [owner, 'open-support-reports'] as const,
     wallet: () => [owner, 'wallet'] as const,
     coinTasks: () => [owner, 'coin-tasks'] as const,
     /** The account profile (name, avatar, headline) behind the أنا tab. */
@@ -64,7 +77,17 @@ export const accountQueryKeys = (scope: string | null) => {
     portfolioProfile: () => [owner, 'portfolio-profile'] as const,
     /** The owner's portfolio project list. */
     portfolio: () => [owner, 'portfolio'] as const,
-    eligiblePortfolioProjects: (epoch: number, visit: number, sourceId?: string) =>
-      [owner, 'eligible-portfolio-projects', epoch, visit, sourceId ?? null] as const,
+    eligiblePortfolioProjects: (
+      epoch: number,
+      visit: number,
+      sourceId?: string,
+    ) =>
+      [
+        owner,
+        'eligible-portfolio-projects',
+        epoch,
+        visit,
+        sourceId ?? null,
+      ] as const,
   };
 };

@@ -16,7 +16,7 @@ export const useWalletController = () => {
   const showCoinRules = useCallback(() => setWalletModal('rules'), []);
   useEffect(() => setWalletModal(null), [identityKey]);
   // Rewards never load the store catalogue or initiate a top-up.
-  const data = useWalletData(identityKey);
+  const data = useWalletData(identityKey, walletModal === 'transactions');
   const tasks = useWalletTasks(data, showCoinRules);
   const usingRemoteWallet = data.serverSession === true;
 
@@ -27,7 +27,20 @@ export const useWalletController = () => {
     ? data.wallet?.rewardBalance ?? 0
     : 0;
 
+  const historyRows = data.history.data?.pages.flatMap(page => page.entries);
+  const entries = historyRows
+    ? Array.from(new Map(historyRows.map(item => [item.id, item])).values())
+    : data.wallet?.rewardTransactions ?? [];
+
   return {
+    history: {
+      hasMore: data.history.hasNextPage,
+      loadingMore: data.history.isFetchingNextPage,
+      failed: data.history.isError,
+      loadMoreFailed: data.history.isFetchNextPageError,
+      loadMore: () => { void data.history.fetchNextPage(); },
+      retry: () => { void data.history.refetch(); },
+    },
     displayedBalance,
     displayedCoinRules: usingRemoteWallet
       ? data.wallet?.rewardRules ?? DEFAULT_REWARDS_HELP
@@ -35,7 +48,7 @@ export const useWalletController = () => {
     displayedRewardBalance,
     displayedTasks: usingRemoteWallet ? learnerRewardTasks(data.tasks) : [],
     displayedTransactions: usingRemoteWallet
-      ? (data.wallet?.rewardTransactions ?? []).map(item => ({
+      ? entries.map(item => ({
           id: item.id,
           title: item.label,
           amount: item.amount,

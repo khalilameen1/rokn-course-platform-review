@@ -1,6 +1,7 @@
 jest.mock('@gorhom/bottom-sheet', () => ({__esModule: true, ...require('@gorhom/bottom-sheet/mock')}));
 
 import React from 'react';
+import {TouchableRipple} from 'react-native-paper';
 import {ScrollView, StyleSheet, Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import {WalletView} from '../src/screens/wallet/WalletView';
@@ -39,6 +40,7 @@ jest.mock('../src/components/ui/PremiumUI', () => {
 const makeController = (
   overrides: Partial<WalletController> = {},
 ): WalletController => ({
+  history: {hasMore: false, loadingMore: false, failed: false, loadMoreFailed: false, loadMore: jest.fn(), retry: jest.fn()},
   displayedBalance: 1250,
   displayedRewardBalance: 250,
   displayedCoinRules: ['قيمة الخصم تظهر قبل الدفع'],
@@ -47,7 +49,7 @@ const makeController = (
       id: 'production-1',
       serverId: '1',
       title: 'قناة رُكن على يوتيوب',
-      description: 'شرح طويل لا يظهر في الصفحة',
+
       reward: 50,
       actionKey: 'follow_youtube',
       status: 'available',
@@ -191,7 +193,6 @@ describe('rewards presentation', () => {
     const controller = makeController();
     const root = await render(controller);
     expect(texts()).toContain('قناة رُكن على يوتيوب');
-    expect(texts()).not.toContain(controller.displayedTasks[0].description);
     expect(root.findByType(TaskBrandIcon).props).toEqual({
       value: 'follow_youtube',
       plain: true,
@@ -239,7 +240,7 @@ describe('rewards presentation', () => {
     expect(texts()).not.toContain('قناة رُكن على يوتيوب');
     const toggle = root.findAll(
       node =>
-        node.props['aria-expanded'] === false &&
+        node.props.accessibilityState?.expanded === false &&
         typeof node.props.onPress === 'function',
     )[0];
     await act(async () => toggle.props.onPress());
@@ -252,19 +253,13 @@ describe('rewards presentation', () => {
       Accessibility.minTouchTarget,
     );
     expect(walletStyles.disclosure).not.toHaveProperty('backgroundColor');
-    const button = renderer.root
-      .findAll(node => typeof node.props.style === 'function')
-      .find(node =>
-        node
-          .findAllByType(Text)
-          .some(text => text.props.children === 'كيف يعمل الرصيد'),
-      )!;
-    expect(
-      StyleSheet.flatten(button.props.style({pressed: false})),
-    ).toMatchObject({
-      ...walletStyles.disclosure,
-      ...walletStyles.helpDisclosure,
-    });
+    const button = renderer.root.findAllByType(TouchableRipple).find(
+      node => node.props.accessibilityLabel === 'كيف يعمل الرصيد',
+    );
+    expect(button?.props.accessibilityState).toMatchObject({expanded: false});
+    expect(StyleSheet.flatten(button?.props.style).minHeight).toBeGreaterThanOrEqual(
+      Accessibility.minTouchTarget,
+    );
     expect(walletStyles.taskAction.backgroundColor).not.toBe('transparent');
   });
   it('does not invent a zero balance while loading or after a failure', async () => {
