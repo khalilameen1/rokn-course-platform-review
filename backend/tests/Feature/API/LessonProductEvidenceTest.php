@@ -56,11 +56,7 @@ final class LessonProductEvidenceTest extends ApiTestCase
 
     public function test_verified_completion_and_retries_emit_one_pair_and_one_outbox_event_per_stage(): void
     {
-        WebhookEndpoint::query()->create([
-            'name' => 'Confirmed lessons', 'url' => 'https://webhook.test', 'secret' => str_repeat('s', 32),
-            'events' => ['product.lesson_started', 'product.lesson_completed'],
-            'is_active' => true,
-        ]);
+        $this->subscribeToLessonTransitions();
         $lesson = $this->lesson();
         $service = app(LearningEvidenceService::class);
         $service->recordHeartbeat($this->user, $lesson, 0, 25);
@@ -117,6 +113,7 @@ final class LessonProductEvidenceTest extends ApiTestCase
 
     public function test_event_failure_rolls_back_evidence_and_the_same_heartbeat_can_be_retried(): void
     {
+        $this->subscribeToLessonTransitions();
         $lesson = $this->lesson();
         $service = app(LearningEvidenceService::class);
         $service->recordHeartbeat($this->user, $lesson, 0, 25);
@@ -242,6 +239,15 @@ final class LessonProductEvidenceTest extends ApiTestCase
         $this->deleteJson($clear)->assertOk()->assertJsonPath('data.deleted_entries', 0);
         self::assertEquals(15, DB::table('watching_logs')->value('position_seconds'));
         self::assertSame(15, (int) LessonWatchEvidence::query()->sole()->verified_seconds);
+    }
+
+    private function subscribeToLessonTransitions(): void
+    {
+        WebhookEndpoint::query()->create([
+            'name' => 'Confirmed lessons', 'url' => 'https://webhook.test', 'secret' => str_repeat('s', 32),
+            'events' => ['product.lesson_started', 'product.lesson_completed'],
+            'is_active' => true,
+        ]);
     }
 
     private function lesson(): Lesson
