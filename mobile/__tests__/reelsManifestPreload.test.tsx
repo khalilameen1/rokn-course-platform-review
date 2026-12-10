@@ -7,10 +7,15 @@ import type {
 } from '../src/components/VideoPlayer/types';
 
 const mockRequestManifest = jest.fn();
+let mockSetManifestNotice: (message: string) => void;
 jest.mock('../src/screens/reels/usePlaybackManifest', () => ({
-  usePlaybackManifest: () => mockRequestManifest,
+  usePlaybackManifest: ({setConnectionNote}: {setConnectionNote: (message: string) => void}) => {
+    mockSetManifestNotice = setConnectionNote;
+    return mockRequestManifest;
+  },
 }));
 
+import {buildAccessibleFeed} from '../src/screens/reels/presentation';
 import {useReelsManifestOwner} from '../src/screens/reels/useReelsManifestOwner';
 
 const reels: CourseReel[] = [1, 2, 3].map(index => ({
@@ -61,9 +66,7 @@ const createParams = (): Params => ({
   revisionReloadPending: {current: false},
   scheduleDelayedAction: jest.fn(),
   scopeKey: 'user-1:course-1',
-  selectedQuality: 'auto',
   serverSession: true,
-  setConnectionNote: jest.fn(),
   setCourse: jest.fn(),
   sessionsClosed: {current: new Set()},
 });
@@ -73,6 +76,16 @@ const Harness = ({params}: {params: Params}) => {
 };
 
 describe('bounded adjacent-reel manifest preloading', () => {
+  it.each(['media_not_ready', 'lesson_unavailable', 'module_project_not_passed'])(
+    'only progression gates stop later accessible lessons after %s',
+    lockReason => {
+      const middle = {...reels[1], isLocked: true, lockReason};
+      const current = {...course, modules: [{...course.modules[0], reels: [reels[0], middle, reels[2]]}]};
+      const ids = buildAccessibleFeed(current).map(item => item.key);
+      expect(ids).toEqual(lockReason === 'module_project_not_passed' ? ['reel-reel-1'] : ['reel-reel-1', 'reel-reel-3']);
+    },
+  );
+
   beforeEach(() => {
     mockRequestManifest.mockReset();
     // No response: the next request must not depend on the current response.
@@ -86,6 +99,40 @@ describe('bounded adjacent-reel manifest preloading', () => {
     });
     return renderer;
   };
+
+  it('keeps the processing notice while waiting on the same reel and clears it on the next reel', () => {
+    jest.useFakeTimers();
+    const params = createParams();
+    let notice = '';
+    let renderer: TestRenderer.ReactTestRenderer | undefined;
+    const Probe = ({index}: {index: number}) => {
+      notice = useReelsManifestOwner({
+        ...params,
+        currentIndex: index,
+        currentReel: reels[index],
+      }).manifestNotice;
+      return null;
+    };
+    try {
+      act(() => {
+        renderer = TestRenderer.create(<Probe index={0} />);
+      });
+      act(() => {
+        mockSetManifestNotice('الفيديو قيد التجهيز');
+      });
+      act(() => {
+        jest.advanceTimersByTime(15_000);
+      });
+      expect(notice).toBe('الفيديو قيد التجهيز');
+      act(() => {
+        renderer?.update(<Probe index={1} />);
+      });
+      expect(notice).toBe('');
+    } finally {
+      act(() => renderer?.unmount());
+      jest.useRealTimers();
+    }
+  });
 
   it('requests the current and next source immediately on a cold opening, not the third', async () => {
     const renderer = await render(createParams());

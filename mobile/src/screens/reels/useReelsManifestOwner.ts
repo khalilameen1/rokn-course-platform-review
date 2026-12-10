@@ -1,4 +1,5 @@
 import {createSingleFlight} from '../../utils/singleFlight';
+import {LRUCache} from 'lru-cache';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {Dispatch, MutableRefObject, SetStateAction} from 'react';
 import {Platform} from 'react-native';
@@ -11,7 +12,6 @@ import type {
   CourseFeedItem,
   CourseLearningData,
   CourseReel,
-  VideoQuality,
 } from '../../components/VideoPlayer/types';
 import {usePlaybackManifest} from './usePlaybackManifest';
 
@@ -35,11 +35,9 @@ type Params = {
   revisionReloadPending: MutableRefObject<boolean>;
   scheduleDelayedAction: (action: () => void, delayMs: number) => void;
   scopeKey: string;
-  selectedQuality: VideoQuality;
   serverSession: boolean | null;
-  setConnectionNote: Dispatch<SetStateAction<string>>;
   setCourse: Dispatch<SetStateAction<CourseLearningData | null>>;
-  sessionsClosed: MutableRefObject<Set<string>>;
+  sessionsClosed: MutableRefObject<Pick<Set<string>, 'has'>>;
 };
 
 /**
@@ -66,16 +64,18 @@ export const useReelsManifestOwner = ({
   revisionReloadPending,
   scheduleDelayedAction,
   scopeKey,
-  selectedQuality,
   serverSession,
-  setConnectionNote,
   setCourse,
   sessionsClosed,
 }: Params) => {
+  const [manifestNotice, setConnectionNote] = useState('');
+  useEffect(() => {
+    setConnectionNote('');
+  }, [scopeKey, currentReel?.lessonId]);
   const flights = useRef(createSingleFlight<void>());
   const versions = useRef<Record<string, number>>({});
   const retries = useRef<Record<string, number>>({});
-  const scheduledRefreshes = useRef(new Set<string>());
+  const scheduledRefreshes = useRef(new LRUCache<string, true>({max: 64}));
   const playbackActive = useRef(false);
   const [refreshNonce, setRefreshNonce] = useState(0);
 
@@ -101,13 +101,7 @@ export const useReelsManifestOwner = ({
       revisionReloadPending,
       versions,
     }),
-    [
-      activeReel,
-      courseRef,
-      mounted,
-      ownerGeneration,
-      revisionReloadPending,
-    ],
+    [activeReel, courseRef, mounted, ownerGeneration, revisionReloadPending],
   );
 
   const requestPlaybackManifest = usePlaybackManifest({
@@ -119,7 +113,6 @@ export const useReelsManifestOwner = ({
     playbackPreferencesReady,
     refs,
     scheduleDelayedAction,
-    selectedQuality,
     serverSession,
     setConnectionNote,
     setCourse,
@@ -167,12 +160,7 @@ export const useReelsManifestOwner = ({
     ].join(':');
     if (scheduledRefreshes.current.has(refreshKey)) return;
     const timer = setTimeout(() => {
-      scheduledRefreshes.current.add(refreshKey);
-      while (scheduledRefreshes.current.size > 64) {
-        const oldest = scheduledRefreshes.current.values().next().value;
-        if (typeof oldest !== 'string') break;
-        scheduledRefreshes.current.delete(oldest);
-      }
+      scheduledRefreshes.current.set(refreshKey, true);
       void requestPlaybackManifest(currentReel, expectedSessionId);
     }, delay);
     return () => clearTimeout(timer);
@@ -245,6 +233,7 @@ export const useReelsManifestOwner = ({
   }, []);
 
   return {
+    manifestNotice,
     canPreloadAdjacentVideo,
     invalidateManifests,
     refreshSources,
