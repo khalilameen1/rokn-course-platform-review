@@ -8,11 +8,9 @@ use App\Models\Course;
 use App\Models\CourseAccessPlan;
 use App\Models\CourseEnrollment;
 use App\Models\Order;
-use App\Support\DatabaseCapabilities;
 use App\Support\EnrollmentSource;
 use App\Support\Money;
 use App\Support\ReportPeriod;
-use App\Support\RoknLocale;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -72,11 +70,10 @@ final class CourseCommercialReportService
         Course $course,
         ?ReportPeriod $period = null,
         bool $withComparisons = true,
-        bool $searchNames = false,
         ?Collection $detailUsers = null,
     ): array {
         $period ??= ReportPeriod::fromKey('all');
-        $enrollments = $this->enrollmentFacts($course, $searchNames);
+        $enrollments = $this->enrollmentFacts($course);
         $report = $this->periodReport($course, $enrollments, $period, $detailUsers ?? collect());
         $previousPeriod = $withComparisons ? $period->previous() : null;
         $previous = $previousPeriod === null
@@ -121,7 +118,7 @@ final class CourseCommercialReportService
     }
 
     /** Read only contract and eligibility facts; identities and full models belong to display rows. */
-    private function enrollmentFacts(Course $course, bool $searchNames, ?Collection $enrollmentIds = null): Collection
+    private function enrollmentFacts(Course $course, ?Collection $enrollmentIds = null): Collection
     {
         $query = CourseEnrollment::query()->toBase()
             ->from('course_enrollments as e')->where('e.course_id', $course->id)
@@ -135,11 +132,6 @@ final class CourseCommercialReportService
             ->selectRaw('COALESCE(CASE WHEN plan_order.id IS NULL THEN initial_order.approved_at ELSE plan_order.approved_at END, e.access_granted_at) AS purchased_at')
             ->selectRaw("CASE WHEN active_enrollment.id IS NOT NULL AND u.deleted_at IS NULL AND u.active AND LOWER(u.role) = 'client' THEN 1 ELSE 0 END AS active")
             ->orderByDesc('e.is_active')->orderByDesc('e.access_granted_at')->orderBy('e.id');
-        if ($searchNames) {
-            [$preferred, $fallback] = RoknLocale::isArabic() ? ['name_ar', 'name_en'] : ['name_en', 'name_ar'];
-            $legacy = DatabaseCapabilities::hasColumn('users', 'name') ? 'u.name' : "''";
-            $query->addSelect('u.email')->selectRaw("COALESCE(NULLIF(TRIM(u.{$preferred}), ''), NULLIF(TRIM(u.{$fallback}), ''), {$legacy}) AS search_name");
-        }
         $facts = $query->get();
         $planIds = $facts->pluck('access_plan_id')->filter()->unique();
         $plans = $planIds->isEmpty() ? collect() : CourseAccessPlan::query()->whereIntegerInRaw('id', $planIds)
@@ -216,9 +208,9 @@ final class CourseCommercialReportService
     }
 
     /** @return Collection<int, non-empty-array<string, mixed>> */
-    public function exportFacts(Course $course, ReportPeriod $period, Collection $enrollmentIds, bool $searchNames = false, bool $withDetails = false): Collection
+    public function exportFacts(Course $course, ReportPeriod $period, Collection $enrollmentIds, bool $withDetails = false): Collection
     {
-        $enrollments = $this->enrollmentFacts($course, $searchNames, $enrollmentIds);
+        $enrollments = $this->enrollmentFacts($course, $enrollmentIds);
         $users = $enrollments->pluck('user_id')->unique()->values();
         $orders = $this->periodOrders($course, $period)->whereIntegerInRaw('user_id', $users)->get();
 
@@ -269,7 +261,7 @@ final class CourseCommercialReportService
                 $allocationsByOrder,
                 $coinAllocationsByOrder
             );
-            $snapshot = $enrollment->snapshot;
+            $snapshot = $enrollment->snapshot ?? [];
             $origin = $sourceOrders->get($enrollment->order_id);
             $isCode = $origin?->payment_method === Order::PAYMENT_METHOD_COURSE_CODE;
             $isGrant = $isCode && $origin->courseCode?->isInstitutionalGrant();
@@ -305,8 +297,6 @@ final class CourseCommercialReportService
             $row = [
                 'user_id' => (int) $enrollment->user_id,
                 'enrollment_id' => (int) $enrollment->id,
-                'search_name' => $enrollment->search_name ?? null,
-                'search_email' => $enrollment->email ?? null,
                 'is_active' => (bool) $enrollment->active,
                 'source' => $source->value,
                 'source_label' => $source->reportLabel(),
@@ -368,7 +358,7 @@ final class CourseCommercialReportService
                         ->values()
                         ->all(),
                     'orders_count' => $learnerOrders->count(),
-                    'purchased_at' => $enrollment->purchased_at,
+                    'purchased_at' => $enrollment->purchased_at ?? null,
                 ];
                 $row += $this->summaries->unitEconomics(
                     $row['cash_net_complete'] ? (float) $row['cash_net_known_egp'] : null,
@@ -382,9 +372,9 @@ final class CourseCommercialReportService
     }
 
     /** Supply the platform collector without building a second course presentation. */
-    public function platformFacts(Course $course, ReportPeriod $period, bool $searchNames): array
+    public function platformFacts(Course $course, ReportPeriod $period): array
     {
-        $facts = $this->periodFacts($course, $this->enrollmentFacts($course, $searchNames), $period, collect());
+        $facts = $this->periodFacts($course, $this->enrollmentFacts($course), $period, collect());
         $costs = $facts['costs'];
 
         return [

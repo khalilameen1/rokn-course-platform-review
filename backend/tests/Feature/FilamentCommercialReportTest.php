@@ -143,6 +143,30 @@ final class FilamentCommercialReportTest extends TestCase
         self::assertSame([$ids[0], $ids[250]], $filtered);
     }
 
+    public function test_commercial_cohort_search_finds_other_language_names_and_titles_in_table_and_csv(): void
+    {
+        app()->setLocale('ar');
+        $student = User::query()->forceCreate(['name_ar' => 'طالب التقرير', 'name_en' => 'Learner 20%_off',
+            'email' => 'bilingual@example.test', 'role' => 'client', 'active' => true]);
+        $other = User::query()->forceCreate(['name_ar' => 'طالب آخر', 'name_en' => 'Learner 20Xoff',
+            'email' => 'unmatched@example.test', 'role' => 'client', 'active' => true]);
+        $course = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'كورس التصميم', 'name_en' => 'Design 30%_live']);
+        $unrelated = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'كورس آخر', 'name_en' => 'Design 30Xlive']);
+        foreach ([[$student, $course], [$other, $unrelated]] as [$learner, $enrolledCourse]) {
+            CourseEnrollment::query()->forceCreate(['tenant_id' => 1, 'user_id' => $learner->id,
+                'course_id' => $enrolledCourse->id, 'is_active' => true, 'enrolled_at' => now()]);
+        }
+
+        foreach (['20%_off', '30%_live'] as $search) {
+            Livewire::withQueryParams(['filters' => ['q' => $search]])->test(CommercialReport::class)
+                ->assertSee('طالب التقرير')->assertDontSee('طالب آخر');
+            $response = $this->get(route('admin.operating-costs.report.export', ['q' => $search]))->assertOk();
+            $csv = $response->streamedContent();
+            self::assertStringContainsString('bilingual@example.test', $csv);
+            self::assertStringNotContainsString('unmatched@example.test', $csv);
+        }
+    }
+
     public function test_content_operator_cannot_open_financial_report(): void
     {
         $this->actingAs(User::query()->forceCreate(['role' => 'moderator', 'active' => true]), 'web');

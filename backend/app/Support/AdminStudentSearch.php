@@ -22,6 +22,8 @@ final class AdminStudentSearch
     /** Portable across MySQL, PostgreSQL and SQLite (backslash is not). */
     private const ESCAPE = '!';
 
+    private const NAME_AND_EMAIL_COLUMNS = [...User::DISPLAY_NAME_COLUMNS, 'email'];
+
     /** @param Builder<User> $users */
     public static function apply(Builder $users, string $search): void
     {
@@ -77,10 +79,16 @@ final class AdminStudentSearch
     }
 
     /** @param Builder<User> $users */
+    public static function nameOrEmailContains(Builder $users, string $search): void
+    {
+        self::contains($users, $search, self::NAME_AND_EMAIL_COLUMNS);
+    }
+
+    /** @param Builder<User> $users */
     public static function contactOrNameContains(Builder $users, string $search): void
     {
         // Payment reconciliation also uses suffixes from contact details.
-        self::contains($users, $search, [...User::DISPLAY_NAME_COLUMNS, 'email', 'phone']);
+        self::contains($users, $search, [...self::NAME_AND_EMAIL_COLUMNS, 'phone']);
     }
 
     /** @param Builder<User> $users @param list<string> $columns */

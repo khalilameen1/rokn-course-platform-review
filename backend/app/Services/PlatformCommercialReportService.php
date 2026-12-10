@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Course;
 use App\Models\CourseEnrollment;
 use App\Models\User;
+use App\Support\AdminStudentSearch;
 use App\Support\Money;
 use App\Support\ReportPeriod;
 use Illuminate\Database\Eloquent\Builder;
@@ -49,20 +50,24 @@ final readonly class PlatformCommercialReportService
     {
         DB::transaction(function () use ($filters, $period, $write): void {
             $courseId = $this->reportCourseId($filters);
+            $search = trim((string) ($filters['q'] ?? ''));
+            $matchingCourses = $this->matchingCourseIds($courseId, $search);
             $enrollments = CourseEnrollment::query()->toBase()
                 ->whereIn('course_id', $this->reportCourses($courseId)->select('id'));
-            (clone $enrollments)->select('user_id')->distinct()->chunkById(250, function (Collection $batch) use ($filters, $period, $enrollments, $write, $courseId): void {
+            (clone $enrollments)->select('user_id')->distinct()->chunkById(250, function (Collection $batch) use (
+                $filters, $period, $enrollments, $write, $courseId, $search, $matchingCourses
+            ): void {
                 $ids = $batch->pluck('user_id');
+                $matchingStudents = $this->matchingStudentIds($search, User::withTrashed()->whereIntegerInRaw('users.id', $ids));
                 $byCourse = (clone $enrollments)->whereIntegerInRaw('user_id', $ids)
                     ->get(['id', 'course_id'])->groupBy('course_id');
                 $courses = $this->reportCourses($courseId)->whereIntegerInRaw('id', $byCourse->keys())
                     ->orderBy('name_ar')->orderBy('id')->get(['id', 'name_ar', 'name_en', 'deleted_at']);
                 $rows = collect();
-                $searchNames = trim((string) ($filters['q'] ?? '')) !== '';
                 foreach ($courses as $course) {
-                    $facts = $this->courses->exportFacts($course, $period, $byCourse[$course->id]->pluck('id'), $searchNames);
+                    $facts = $this->courses->exportFacts($course, $period, $byCourse[$course->id]->pluck('id'));
                     $facts = $facts->map(fn (array $row): array => $row + ['course_name' => (string) $course->title]);
-                    foreach ($this->filterRows($facts, $filters) as $row) {
+                    foreach ($this->filterRows($facts, $filters, $matchingCourses->has($course->id), $matchingStudents) as $row) {
                         $rows->push($row);
                     }
                 }
@@ -79,9 +84,14 @@ final readonly class PlatformCommercialReportService
     {
         $period = ReportPeriod::fromKey((string) ($filters['period'] ?? 'all'));
         $courseId = $this->reportCourseId($filters);
+        $search = trim((string) ($filters['q'] ?? ''));
+        $matchingCourses = $this->matchingCourseIds($courseId, $search);
+        $matchingStudents = $this->matchingStudentIds($search, User::withTrashed()->whereIn('users.id',
+            CourseEnrollment::query()->select('user_id')->whereIn('course_id', $this->reportCourses($courseId)->select('courses.id'))
+        ));
         $previous = $period->previous();
-        $prior = $previous ? $this->build($filters, $previous, $courseId, comparisonsOnly: true) : null;
-        $current = $this->build($filters, $period, $courseId);
+        $prior = $previous ? $this->build($filters, $previous, $courseId, $matchingCourses, $matchingStudents, comparisonsOnly: true) : null;
+        $current = $this->build($filters, $period, $courseId, $matchingCourses, $matchingStudents);
         $current['comparisons'] = collect(['gross_egp', 'net_egp', 'ai_cost_usd', 'service_cost_egp', 'margin_egp'])
             ->mapWithKeys(function (string $key) use ($current, $prior): array {
                 $value = $current[$key];
@@ -210,8 +220,35 @@ final readonly class PlatformCommercialReportService
             ->when($courseId !== null, fn ($query) => $query->whereKey($courseId));
     }
 
-    private function build(array $filters, ReportPeriod $period, ?int $courseId, bool $comparisonsOnly = false): array
+    /** @return Collection<int, int> */
+    private function matchingCourseIds(?int $courseId, string $search): Collection
     {
+        return $search === '' ? collect()
+            : $this->reportCourses($courseId)->nameContains($search)->pluck('courses.id')->flip();
+    }
+
+    /**
+     * @param  Builder<User>  $users
+     * @return Collection<int, int>
+     */
+    private function matchingStudentIds(string $search, Builder $users): Collection
+    {
+        if ($search === '') {
+            return collect();
+        }
+        AdminStudentSearch::nameOrEmailContains($users, $search);
+
+        return $users->pluck('users.id')->flip();
+    }
+
+    private function build(
+        array $filters,
+        ReportPeriod $period,
+        ?int $courseId,
+        Collection $matchingCourses,
+        Collection $matchingStudents,
+        bool $comparisonsOnly = false
+    ): array {
         $courseQuery = $this->reportCourses($courseId)
             ->where(function ($query): void {
                 $query->whereHas('enrollments')->orWhereHas('orders')
@@ -228,9 +265,8 @@ final readonly class PlatformCommercialReportService
         $sourceOptions = [];
         $warnings = collect();
         $courseReports = collect();
-        $searchNames = trim((string) ($filters['q'] ?? '')) !== '';
         foreach ($courseModels as $course) {
-            $courseReport = $this->courses->platformFacts($course, $period, $searchNames);
+            $courseReport = $this->courses->platformFacts($course, $period);
             $courseRows = $courseReport['rows'];
             unset($courseReport['rows']);
             $courseReports->put((int) $course->id, $courseReport);
@@ -244,7 +280,7 @@ final readonly class PlatformCommercialReportService
 
                 return $row;
             });
-            foreach ($this->filterRows($facts, $filters) as $row) {
+            foreach ($this->filterRows($facts, $filters, $matchingCourses->has($course->id), $matchingStudents) as $row) {
                 $rows->push($row);
             }
         }
@@ -396,7 +432,7 @@ final readonly class PlatformCommercialReportService
     }
 
     /** @param Collection<int, covariant array<string, mixed>> $rows @param array<string, mixed> $filters */
-    private function filterRows(Collection $rows, array $filters): Collection
+    private function filterRows(Collection $rows, array $filters, bool $courseMatches, Collection $matchingStudents): Collection
     {
         $plan = trim((string) ($filters['plan'] ?? ''));
         $source = trim((string) ($filters['source'] ?? ''));
@@ -407,18 +443,9 @@ final readonly class PlatformCommercialReportService
                 fn (array $row): bool => ($row['plan_code'] ?: self::LEGACY_PLAN) === $plan
             ))
             ->when($source !== '', fn (Collection $items) => $items->where('source', $source))
-            ->when($search !== '', fn (Collection $items) => $items->filter(function (
-                array $row
-            ) use ($search): bool {
-                $haystack = mb_strtolower(implode(' ', [
-                    (string) ($row['search_name'] ?? ''),
-                    (string) ($row['search_email'] ?? ''),
-                    (string) $row['course_name'],
-                    (string) $row['plan_name'],
-                ]));
-
-                return str_contains($haystack, $search);
-            }))
+            ->when($search !== '' && ! $courseMatches, fn (Collection $items) => $items->filter(
+                fn (array $row): bool => $matchingStudents->has($row['user_id']) || str_contains(mb_strtolower((string) $row['plan_name']), $search)
+            ))
             ->values();
     }
 
