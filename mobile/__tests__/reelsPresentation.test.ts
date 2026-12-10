@@ -156,21 +156,13 @@ describe('reels presentation policy', () => {
     expect(course.modules[0].projects?.[0]?.status).toBe('draft');
     expect(course.modules[0].projects?.[0]?.reviewFeedback).toBeUndefined();
 
-    const evaluating = updateProjectStatusOnly(
-      next,
-      'project-1',
-      'evaluating',
-    );
+    const evaluating = updateProjectStatusOnly(next, 'project-1', 'evaluating');
     expect(evaluating.modules[0].projects?.[0]).toMatchObject({
       status: 'evaluating',
       reviewFeedback: undefined,
     });
 
-    const passed = updateProjectStatusOnly(
-      evaluating,
-      'project-1',
-      'passed',
-    );
+    const passed = updateProjectStatusOnly(evaluating, 'project-1', 'passed');
     expect(passed.modules[0].projects?.[0]).toMatchObject({
       status: 'passed',
       reviewFeedback: undefined,
@@ -244,20 +236,14 @@ describe('reels presentation policy', () => {
     ]);
     expect(nextLearningTitle(course, first)).toBe(project.title);
 
-    const afterReel = markReelCompleted(course, first, false);
+    const afterReel = markReelCompleted(course, first);
     expect(afterReel.modules[0].projects?.[0]?.isLocked).toBe(true);
     expect(afterReel.modules[0].reels[1].isLocked).toBe(true);
     expect(buildAccessibleFeed(afterReel).map(item => item.key)).toEqual([
       'reel-reel-1',
     ]);
     expect(reelCompletionNeedsLearningMapRefresh(course, first)).toBe(true);
-    const acknowledgedBeforeRefresh = markReelCompleted(course, first, false);
-    expect(acknowledgedBeforeRefresh.modules[0].reels[0].isCompleted).toBe(
-      true,
-    );
-    expect(acknowledgedBeforeRefresh.modules[0].projects?.[0]?.isLocked).toBe(
-      true,
-    );
+    expect(afterReel.modules[0].reels[0].isCompleted).toBe(true);
 
     const refreshed = fixture();
     refreshed.modules[0].reels[0].sectionOrder = 1;
@@ -301,13 +287,14 @@ describe('reels presentation policy', () => {
         status: 'draft',
         sectionOrder: 1,
         isLocked: true,
+        lockReason: 'previous_section_incomplete',
         isGraduationProject: false,
       },
     ];
     course.modules[1].reels[0].sectionOrder = 2;
     course.modules[1].reels[0].isLocked = true;
 
-    const next = markReelCompleted(course, course.modules[0].reels[1], false);
+    const next = markReelCompleted(course, course.modules[0].reels[1]);
 
     expect(next.modules[1].isLocked).toBe(true);
     expect(next.modules[1].projects?.[0]?.isLocked).toBe(true);

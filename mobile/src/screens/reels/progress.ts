@@ -4,8 +4,10 @@ import type {
   CourseLearningData,
   CourseReel,
 } from '../../components/VideoPlayer/types';
-import {courseStepAfterReel} from '../../components/VideoPlayer/courseLearning/sequence';
-import {advanceAfterReel} from '../../components/VideoPlayer/courseLearning/projectProgression';
+import {
+  courseReelStep,
+  courseStepAfterReel,
+} from '../../components/VideoPlayer/courseLearning/sequence';
 
 /**
  * Locked projects intentionally arrive without their private
@@ -46,8 +48,50 @@ export const nextLearningTitle = (
     : nextStep?.project.title;
 };
 
+/** Project access comes from the refreshed map after an acknowledged reel. */
 export const markReelCompleted = (
   course: CourseLearningData,
   reel: CourseReel,
-  unlockSuccessor = true,
-): CourseLearningData => advanceAfterReel(course, reel, unlockSuccessor);
+): CourseLearningData => {
+  if (!courseReelStep(course, reel)) return course;
+  const completed = {
+    ...course,
+    modules: course.modules.map(module =>
+      module.id === reel.moduleId
+        ? {
+            ...module,
+            reels: module.reels.map(candidate =>
+              candidate.id === reel.id
+                ? {...candidate, isCompleted: true}
+                : candidate,
+            ),
+          }
+        : module,
+    ),
+  };
+  const successor = courseStepAfterReel(completed, reel);
+  if (
+    successor?.step.type !== 'reel' ||
+    successor.step.reel.lockReason !== 'previous_section_incomplete'
+  ) {
+    return completed;
+  }
+  const successorId = successor.step.reel.id;
+  return {
+    ...completed,
+    modules: completed.modules.map((module, index) =>
+      index === successor.moduleIndex
+        ? {
+            ...module,
+            isLocked: false,
+            lockReason: undefined,
+            reels: module.reels.map(candidate =>
+              candidate.id === successorId
+                ? {...candidate, isLocked: false, lockReason: undefined}
+                : candidate,
+            ),
+          }
+        : module,
+    ),
+  };
+};

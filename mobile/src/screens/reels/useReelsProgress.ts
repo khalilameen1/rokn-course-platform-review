@@ -116,13 +116,7 @@ export const useReelsProgress = ({
   const updateReelCompletion = useCallback(
     (courseId: string, reel: CourseReel) => {
       setCourse(current =>
-        current?.id === courseId
-          ? markReelCompleted(
-              current,
-              reel,
-              !reelCompletionNeedsLearningMapRefresh(current, reel),
-            )
-          : current,
+        current?.id === courseId ? markReelCompleted(current, reel) : current,
       );
     },
     [setCourse],
