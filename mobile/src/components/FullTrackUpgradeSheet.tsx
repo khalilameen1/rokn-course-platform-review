@@ -90,7 +90,7 @@ export default function FullTrackUpgradeSheet({
             ? upgrade.availablePlanCodes!.includes(plan.code)
             : requiredFeature === 'project_submission'
             ? plan.projectsEnabled === true
-            : plan.chatEnabled && plan.chatMessageLimit > 0,
+            : plan.chatEnabled,
         );
         setGuest(!signedIn);
         if (!available.length) {

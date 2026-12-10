@@ -47,9 +47,14 @@ beforeEach(() => {
   jest.clearAllMocks();
   (getCourseDetails as jest.Mock).mockResolvedValue(details);
 });
-it.each([false, true])(
-  'offers eligible first subscriptions in place when signed in is %s',
-  async signedIn => {
+it.each([
+  [false, 'chat'],
+  [true, 'chat'],
+  [false, 'project_submission'],
+  [true, 'project_submission'],
+] as const)(
+  'offers first subscriptions when signed in is %s for %s',
+  async (signedIn, feature) => {
     (hasSession as jest.Mock).mockResolvedValue(signedIn);
     const login = jest.fn();
     let tree!: TestRenderer.ReactTestRenderer;
@@ -60,7 +65,7 @@ it.each([false, true])(
           firstPurchase
           courseId="7"
           courseTitle="مونتاج"
-          requiredFeature="project_submission"
+          requiredFeature={feature}
           onClose={jest.fn()}
           onGuestCheckout={login}
         />,
@@ -106,5 +111,35 @@ it('uses only offers approved by the upgrade quote for project submission', asyn
   expect(sheet.mode).toBe('upgrade');
   expect(sheet.selectedPlan.code).toBe('mentor');
   expect(sheet.plans).toHaveLength(1);
+  await act(async () => tree.unmount());
+});
+
+it('does not offer a chat-disabled plan merely because it carries a message allowance', async () => {
+  (hasSession as jest.Mock).mockResolvedValue(true);
+  (getCourseDetails as jest.Mock).mockResolvedValue({
+    ...details,
+    accessPlans: details.accessPlans.map(plan =>
+      plan.code === 'guided' ? {...plan, chatEnabled: false} : plan,
+    ),
+  });
+  let tree!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    tree = TestRenderer.create(
+      <FullTrackUpgradeSheet
+        visible
+        firstPurchase
+        courseId="7"
+        courseTitle="مونتاج"
+        requiredFeature="chat"
+        onClose={jest.fn()}
+      />,
+    );
+  });
+  const sheet = tree.root.findByType(CourseSubscriptionSheet).props;
+  expect(sheet.plans.map((plan: {code: string}) => plan.code)).toEqual([
+    'mentor',
+  ]);
+  expect(sheet.requiredFeature).toBe('chat');
+  expect(getFullTrackUpgradeQuote).not.toHaveBeenCalled();
   await act(async () => tree.unmount());
 });
