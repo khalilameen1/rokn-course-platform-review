@@ -253,4 +253,25 @@ class ProfileEndpointTest extends ApiTestCase
 
         self::assertSame($original, $this->user->fresh()->getRawOriginal('name'));
     }
+
+    public function test_profile_rename_compares_the_locked_name_not_the_authentication_snapshot(): void
+    {
+        $this->user->forceFill(['name' => 'First name', 'name_ar' => null, 'name_en' => null])->save();
+        $this->actingAs($this->user, 'api');
+        DB::table('users')->where('id', $this->user->id)->update(['name' => 'Changed after authentication']);
+
+        $this->putJson('/api/v1/user/profile', ['name' => 'First name'])
+            ->assertOk()->assertJsonPath('data.name', 'First name');
+        self::assertSame('First name', $this->user->fresh()->name);
+    }
+
+    public function test_unchanged_profile_name_keeps_aliases_and_revision_without_an_editor_revision(): void
+    {
+        $this->user->forceFill(['name' => 'Raw name', 'name_ar' => 'الاسم الحالي', 'name_en' => 'Current name', 'profile_revision' => 7])->save();
+        $name = 'الاسم الحالي';
+        $this->withHeader('locale', 'ar')->actingAs($this->user, 'api')->putJson('/api/v1/user/profile', ['name' => $name])
+            ->assertOk()->assertJsonPath('data.name', $name)->assertJsonPath('data.profile_revision', 7);
+        self::assertSame('الاسم الحالي', $this->user->fresh()->name_ar);
+        self::assertSame('Current name', $this->user->fresh()->name_en);
+    }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\User;
+use App\Support\LearnerDisplayName;
 use App\Support\StudentEditorVersion;
 use Closure;
 use Illuminate\Http\UploadedFile;
@@ -89,9 +90,7 @@ final class AdminStudentAuthoringService
                 $phone = trim((string) $data['phone']);
                 $updates['phone'] = $phone === '' ? null : $phone;
             }
-            if ($data['name'] !== $user->name) {
-                $updates += ['name' => $data['name'], 'name_ar' => null, 'name_en' => null];
-            }
+            $updates += LearnerDisplayName::changes($data['name'], $user->name);
             if (! hash_equals(strtolower(trim((string) $user->email)), $email)) {
                 $updates['email_verified_at'] = null;
             }

@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\ProfileUpdateReceipt;
 use App\Models\User;
+use App\Support\LearnerDisplayName;
 use App\Support\PublicDiskUrl;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -85,6 +86,12 @@ final readonly class StudentProfileService
                     ]);
                 }
 
+                if (array_key_exists('name', $changes)) {
+                    $name = (string) $changes['name'];
+                    unset($changes['name']);
+                    $changes += LearnerDisplayName::changes($name, $locked->name);
+                }
+
                 $editingProfile = $expectedRevision !== null || array_intersect_key(
                     $changes,
                     array_flip(['name', 'job_title', 'portfolio_headline', 'profile_image'])
@@ -160,6 +167,7 @@ final readonly class StudentProfileService
         // The JPEG encoder flattens transparency onto the configured white
         // background, so an uploaded PNG never keeps a black alpha fill.
         $canvas = $image->encode(new JpegEncoder(quality: 86))->toString();
+
         return $this->uploads->storeTrackedBytes($canvas, 'profiles', 'jpg', options: []);
     }
 }

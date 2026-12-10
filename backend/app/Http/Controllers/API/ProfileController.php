@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
-use App\Support\PlaybackQuality;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\StudentProfileResource;
 use App\Models\User;
-use App\Support\LearnerDisplayName;
 use App\Services\ApiResponseService;
 use App\Services\StudentProfileService;
 use App\Services\WatchHistoryRecorder;
+use App\Support\LearnerDisplayName;
 use App\Support\LearningReminderSchedule;
+use App\Support\PlaybackQuality;
 use App\Support\UnicodeText;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -126,13 +126,8 @@ final class ProfileController extends Controller
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         $updateData = [];
 
-        if ($request->has('name') && $request->name !== $user->name) {
+        if ($request->has('name')) {
             $updateData['name'] = $request->name;
-            // Learner identity has one editable display name. Old localized
-            // columns otherwise win in User::getNameAttribute and make a
-            // successful social-profile edit appear to have been ignored.
-            $updateData['name_ar'] = null;
-            $updateData['name_en'] = null;
         }
 
         if ($request->has('job_title')) {
