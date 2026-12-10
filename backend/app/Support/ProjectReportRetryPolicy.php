@@ -23,7 +23,7 @@ final class ProjectReportRetryPolicy
                 'worker_failed',
                 'ai_consent_required',
             ], true)
-            || ($retryCount >= 2 && $failureReason !== 'ai_consent_required')
+            || (self::limitReached($retryCount) && self::consumesAttempt($failureReason))
         ) {
             return false;
         }
@@ -44,6 +44,21 @@ final class ProjectReportRetryPolicy
 
         return $eventStatus === 'failed'
             && in_array($providerState, ['', 'retry_safe'], true);
+    }
+
+    public static function limitReached(int $retryCount): bool
+    {
+        return $retryCount >= 2;
+    }
+
+    public static function nextRetryCount(string $failureReason, int $retryCount): int
+    {
+        return $retryCount + (self::consumesAttempt($failureReason) ? 1 : 0);
+    }
+
+    private static function consumesAttempt(string $failureReason): bool
+    {
+        return $failureReason !== 'ai_consent_required';
     }
 
     private function __construct() {}

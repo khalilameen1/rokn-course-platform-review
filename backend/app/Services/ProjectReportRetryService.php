@@ -53,7 +53,9 @@ final class ProjectReportRetryService
             $metadata['ai_feedback'] = [
                 'status' => 'queued',
                 'request_id' => $requestId,
-                'retry_count' => $retryCount + (data_get($metadata, 'ai_feedback.reason') === 'ai_consent_required' ? 0 : 1),
+                'retry_count' => ProjectReportRetryPolicy::nextRetryCount(
+                    (string) data_get($metadata, 'ai_feedback.reason', ''), $retryCount,
+                ),
                 'retry_requested_at' => now()->toIso8601String(),
             ];
             $locked->forceFill(['submission_metadata' => $metadata])->save();
@@ -105,7 +107,7 @@ final class ProjectReportRetryService
         if ($allowed) {
             return ['state' => 'allowed', 'event' => $event];
         }
-        if ($retryCount >= 2) {
+        if (ProjectReportRetryPolicy::limitReached($retryCount)) {
             return ['state' => 'exhausted', 'event' => $event];
         }
         $state = $event !== null && ! in_array($event->status, ['completed', 'failed'], true)

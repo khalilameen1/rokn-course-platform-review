@@ -195,6 +195,40 @@ final class ProjectReportRetryContractTest extends TestCase
         Http::assertNothingSent();
     }
 
+    #[DataProvider('retryAttemptCases')]
+    public function test_retry_advertisement_acceptance_and_attempt_accounting_agree(
+        string $reason, int $retryCount, int $status, int $nextCount,
+    ): void {
+        [$submission] = $this->failedReport();
+        $metadata = $submission->submission_metadata;
+        $metadata['ai_feedback']['reason'] = $reason;
+        $metadata['ai_feedback']['retry_count'] = $retryCount;
+        $submission->forceFill(['submission_metadata' => $metadata])->save();
+        $this->actingAs($submission->user, 'api');
+
+        $this->getJson("/api/v1/project-submissions/{$submission->public_id}")
+            ->assertOk()->assertJsonPath('data.can_retry_report', $status === 202);
+        $response = $this->postJson("/api/v1/project-submissions/{$submission->public_id}/report/retry")
+            ->assertStatus($status)->assertJsonPath('data.can_retry_report', false);
+        self::assertSame($nextCount, data_get($submission->fresh()->submission_metadata, 'ai_feedback.retry_count'));
+        if ($status === 409) {
+            $response->assertJsonPath('code', 'project_report_retry_exhausted');
+            Bus::assertNotDispatched(GenerateProjectFeedback::class);
+        } else {
+            Bus::assertDispatchedTimes(GenerateProjectFeedback::class, 1);
+        }
+        Http::assertNothingSent();
+    }
+
+    public static function retryAttemptCases(): array
+    {
+        return [
+            'last safe retry' => ['provider_unavailable', 1, 202, 2],
+            'retry limit reached' => ['provider_unavailable', 2, 409, 2],
+            'consent blockage does not spend a provider attempt' => ['ai_consent_required', 4, 202, 4],
+        ];
+    }
+
     /** @return array{0:ProjectSubmission,1:CourseEnrollment} */
     private function failedReport(): array
     {
