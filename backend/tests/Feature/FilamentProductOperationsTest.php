@@ -10,10 +10,12 @@ use App\Http\Middleware\RequireAdminMfa;
 use App\Models\CoinEarningMethod;
 use App\Models\Course;
 use App\Models\Lesson;
+use App\Models\Package;
 use App\Models\StaffRole;
 use App\Models\StoreNotificationEvent;
 use App\Models\StorePurchase;
 use App\Models\User;
+use App\Services\AdminProductOperationsReadService;
 use App\Services\BunnyDeliveryService;
 use App\Services\BunnyService;
 use App\Services\MediaHealthService;
@@ -85,6 +87,23 @@ final class FilamentProductOperationsTest extends TestCase
         Livewire::test(ProductOperations::class)->assertOk()->assertSee('جاهزية البنية')->assertSee('أعطال التطبيق الفعلية')
             ->assertSee('مراجعة إشعارات المتاجر')->assertSee('فصل الإيراد عن المكافآت')->assertSee('غرفة تشغيل الفيديو')
             ->assertSee('لا توجد حالات مسجلة');
+    }
+
+    public function test_store_package_inventory_is_not_a_course_checkout_readiness_check(): void
+    {
+        $existingPackages = Package::query()->count();
+        Package::query()->create([
+            'name_ar' => 'باقة المتجر', 'name_en' => 'Store package',
+            'price' => 120, 'coins' => 600,
+            'google_product_id' => 'rokn.coins.600', 'google_enabled' => true,
+        ]);
+
+        Livewire::test(ProductOperations::class)->assertOk()
+            ->assertSee('الباقات')->assertDontSee('باقات قابلة للشراء');
+        $report = app(AdminProductOperationsReadService::class)->report();
+
+        self::assertSame($existingPackages + 1, $report['counts']['packages']);
+        self::assertArrayNotHasKey('packages', $report['readiness']);
     }
 
     public function test_reward_readiness_counts_only_tasks_available_to_learners(): void

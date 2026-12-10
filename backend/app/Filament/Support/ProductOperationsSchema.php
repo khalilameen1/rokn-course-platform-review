@@ -140,7 +140,7 @@ final class ProductOperationsSchema
                 Tab::make('الجاهزية')->schema([
                     Section::make('جاهزية التشغيل')->description('متابعة التشغيل والمنتج منفصلة عن قرار بوابة النشر')->columns(2)->schema(collect([
                         'hero' => 'كورس رئيسي واحد', 'published_course' => 'كورس ظاهر فعليًا في التطبيق', 'auth_methods' => 'طرق الدخول المعلنة',
-                        'packages' => 'باقات قابلة للشراء', 'reward_tasks' => 'مهام ربح فعالة', 'support' => 'دعم واتساب', 'external_monitoring' => 'Sentry وNightwatch مربوطان',
+                        'reward_tasks' => 'مهام ربح فعالة', 'support' => 'دعم واتساب', 'external_monitoring' => 'Sentry وNightwatch مربوطان',
                     ])->map(fn (string $label, string $key): TextEntry => self::value('readiness_'.$key, $label, $readiness[$key] ? 'جاهز' : 'ناقص'))->values()->all()),
                     Section::make('جاهزية البنية')->description('وجود الإعداد لا يثبت عمل الخدمة')->schema([
                         self::rows('infrastructure', $infrastructure, ['name' => 'الخدمة', 'state' => 'الإعداد', 'reason' => 'التفاصيل']),

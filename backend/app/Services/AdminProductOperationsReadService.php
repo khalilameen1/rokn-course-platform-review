@@ -124,7 +124,6 @@ final class AdminProductOperationsReadService
             // still be hidden or malformed and therefore absent from the app.
             'published_course' => $this->catalogue->constrainPublic(Course::query())->exists(),
             'auth_methods' => (bool) data_get($capabilityReport, 'capabilities.social.ready'),
-            'packages' => Package::query()->where('price', '>', 0)->where('coins', '>', 0)->exists(),
             'reward_tasks' => $availableRewardTasks > 0,
             'support' => filled((new SiteSettings)->support_whatsapp_url),
             'external_monitoring' => filled(config('sentry.dsn'))
