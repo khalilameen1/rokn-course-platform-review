@@ -235,6 +235,96 @@ it('opens just the linked report, keeps its local reply usable and refreshes the
   expect(labels()).not.toContain('تعذّر تحميل ردود فريق الدعم دلوقتي');
 });
 
+it('keeps a newer case decision when its older reply receipt arrives in the same second', async () => {
+  const reply = {
+    public_id: 'learner-13',
+    author: 'learner',
+    text: 'دي الخطوات اللي حصل فيها العطل',
+    created_at: a.updated_at,
+  };
+  const receipt = deferred<ReturnType<typeof response>>();
+  jest
+    .mocked(publicRequest.get)
+    .mockResolvedValueOnce(
+      response({...a, version: 1, status: 'waiting_for_you'}) as never,
+    )
+    .mockResolvedValueOnce(
+      response({...a, version: 3, status: 'resolved', messages: [reply]}) as never,
+    );
+  jest.mocked(publicRequest.post).mockReturnValueOnce(receipt.promise as never);
+  const view = await mount();
+  expect(view.current.selectedCase?.status).toBe('waiting_for_you');
+
+  act(() => view.current.setReply(reply.text));
+  await act(async () => {
+    void view.current.sendReply();
+    await drain();
+  });
+  expect(publicRequest.post).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    await view.current.reloadCases();
+    await drain();
+  });
+  expect(view.current.selectedCase?.status).toBe('resolved');
+
+  await act(async () => {
+    receipt.resolve(
+      response({...a, version: 2, status: 'in_progress', messages: [reply]}),
+    );
+    await drain();
+  });
+  expect({
+    status: view.current.selectedCase?.status,
+    messages: view.current.selectedCase?.messages.map(message => message.text),
+    draft: view.current.replyMessage,
+  }).toEqual({status: 'resolved', messages: [reply.text], draft: ''});
+});
+
+it('keeps the accepted reply when an older case refresh finishes afterward', async () => {
+  const original = {...a, version: 1, status: 'waiting_for_you'};
+  const olderRead = deferred<ReturnType<typeof response>>();
+  const reply = {
+    public_id: 'learner-14',
+    author: 'learner',
+    text: 'دي بقية تفاصيل البلاغ',
+    created_at: a.updated_at,
+  };
+  jest
+    .mocked(publicRequest.get)
+    .mockResolvedValueOnce(response(original) as never)
+    .mockReturnValueOnce(olderRead.promise as never);
+  const receipt = deferred<ReturnType<typeof response>>();
+  jest.mocked(publicRequest.post).mockReturnValueOnce(receipt.promise as never);
+  const view = await mount();
+  act(() => view.current.setReply(reply.text));
+  await act(async () => {
+    void view.current.sendReply();
+    await drain();
+  });
+  expect(publicRequest.post).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    void view.current.reloadCases();
+    await drain();
+  });
+  const request = jest.mocked(publicRequest.get).mock.calls.at(-1)?.[1];
+  await act(async () => {
+    receipt.resolve(
+      response({...a, version: 2, status: 'in_progress', messages: [reply]}),
+    );
+    await drain();
+  });
+
+  expect(request?.signal?.aborted).toBe(false);
+  await act(async () => {
+    olderRead.resolve(response(original));
+    await drain();
+  });
+  expect(view.current.selectedCase?.status).toBe('in_progress');
+  expect(view.current.selectedCase?.messages.map(message => message.text)).toEqual([
+    reply.text,
+  ]);
+});
+
 it('opens a legacy case-level attachment and renews its expired URL', async () => {
   const url = 'https://support.example.test/old.jpg';
   const renewed = 'https://support.example.test/renewed.jpg';

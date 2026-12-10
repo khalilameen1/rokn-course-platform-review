@@ -110,6 +110,7 @@ const receiptSchema = z.looseObject({
 });
 const caseSchema = receiptSchema.extend({
   updated_at: timestamp,
+  version: z.number().int().positive().optional().catch(undefined),
   message: textField,
   messages: z.array(z.unknown()),
 });
@@ -136,6 +137,7 @@ export const parseCase = (input: unknown): ProductFeedbackCase => {
     publicId,
     status: String(value.status || 'in_progress'),
     updatedAt,
+    version: value.version,
   };
 };
 

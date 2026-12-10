@@ -79,6 +79,37 @@ final class SupportCaseOwnershipTest extends TestCase
         $this->withToken($token)->getJson('/api/v1/feedback')->assertOk()->assertJsonCount(1, 'data.items');
     }
 
+    public function test_case_reads_and_reply_receipts_carry_the_committed_version(): void
+    {
+        $owner = $this->owner();
+        $staff = $this->owner('admin');
+        $report = $this->report(['user_id' => $owner->id, 'status' => 'waiting_for_user']);
+        $this->withToken($owner->generateApiToken());
+        $url = '/api/v1/feedback/'.$report->public_id;
+
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.version', 1)
+            ->assertJsonPath('data.status', 'waiting_for_you');
+        $acknowledgement = $this->postJson($url.'/messages', [
+            'client_request_id' => (string) Str::uuid(),
+            'message' => 'هذه تفاصيل الخطوات التي جرّبتها',
+        ])->assertOk()
+            ->assertJsonPath('data.version', 2)
+            ->assertJsonPath('data.status', 'in_progress');
+
+        app(SupportCaseService::class)->updateState($report->fresh(), [
+            'version' => 2,
+            'status' => 'resolved',
+            'priority' => 'normal',
+        ], $staff->id);
+
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.version', 3)
+            ->assertJsonPath('data.status', 'resolved')
+            ->assertJsonPath('data.updated_at', $acknowledgement->json('data.updated_at'))
+            ->assertJsonPath('data.messages.0.public_id', $acknowledgement->json('data.messages.0.public_id'));
+    }
+
     public function test_support_reads_and_replies_have_separate_account_quotas(): void
     {
         $owner = $this->owner();

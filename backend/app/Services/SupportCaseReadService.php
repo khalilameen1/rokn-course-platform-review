@@ -105,6 +105,7 @@ final class SupportCaseReadService
         \Illuminate\Http\Client\Response|\Throwable|null $firstPage = null,
     ): array {
         $payload = $this->customerSummary($report) + [
+            'version' => (int) $report->version,
             'course' => $report->course ? ['id' => (int) $report->course->id, 'title' => $report->course->title] : null,
             'attachments' => $report->attachments
                 ->map(fn (FeedbackAttachment $attachment): array => $this->customerAttachment(

@@ -71,6 +71,7 @@ export type ProductFeedbackCase = Omit<ProductFeedbackReceipt, 'replayed'> & {
   category: string;
   message: string;
   updatedAt: string;
+  version?: number;
 };
 
 export const backendCategory: Record<ProductFeedbackCategory, string> = {

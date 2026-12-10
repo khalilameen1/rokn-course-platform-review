@@ -21,6 +21,17 @@ import {useFeedbackReplyDraft} from './useFeedbackReplyDraft';
 import {useFeedbackScreenshotPreparation} from './useFeedbackScreenshotPreparation';
 import {learnerCopy} from '../../constants/learnerCopy';
 
+const keepNewerCase = (previous: unknown, next: unknown) => {
+  const current = previous as ProductFeedbackCase | undefined;
+  const incoming = next as ProductFeedbackCase;
+  if (!current || current.publicId !== incoming.publicId) return next;
+  const older =
+    current.version !== undefined && incoming.version !== undefined
+      ? incoming.version < current.version
+      : Date.parse(incoming.updatedAt) < Date.parse(current.updatedAt);
+  return older ? current : incoming;
+};
+
 export const useFeedbackCases = (
   identityKey: string,
   requestedCaseId: string,
@@ -50,6 +61,7 @@ export const useFeedbackCases = (
     queryKey: caseKey,
     enabled: false,
     gcTime: 0,
+    structuralSharing: keepNewerCase,
     queryFn: async ({signal}) => {
       const boundary = await captureScopedBoundary(scope!);
       if (signal.aborted || routeOwnerRef.current !== routeOwner)
@@ -222,8 +234,6 @@ export const useFeedbackCases = (
       if (!mountedRef.current) return;
       if (routeOwnerRef.current !== routeOwner || boundary.scope !== scope)
         return;
-      await client.cancelQueries({queryKey: caseKey, exact: true});
-      assertAccountSessionBoundary(boundary);
       client.setQueryData<ProductFeedbackCase>(caseKey, current => {
         if (!current || current.publicId !== updated.publicId) return current;
         const messages = new Map(
