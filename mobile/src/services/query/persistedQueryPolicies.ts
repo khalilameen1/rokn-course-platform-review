@@ -17,6 +17,7 @@ import {PORTFOLIO_PAGE_SIZE} from '../api/portfolioContract';
 import {z} from 'zod';
 import type {Course} from '../../types/Course';
 import {accountQueryKeys, isAccountScope, PUBLIC_QUERY_SCOPE} from './queryKeys';
+import {keepPagesFromLastReset} from './cataloguePagination';
 import {
   PUBLIC_SETTINGS_MAX_AGE,
   revivePublicSettings,
@@ -74,8 +75,9 @@ const cataloguePolicy: PersistedQueryPolicy = {
     queryKey[2] === '',
   dehydrate: data => {
     if (!isInfinitePages(data)) return data;
+    const current = keepPagesFromLastReset(data);
     return {
-      pages: (data.pages as PublishedCoursesPage[])
+      pages: (current.pages as PublishedCoursesPage[])
         .slice(0, CATALOGUE_PAGE_LIMIT)
         .map(page => ({
           ...page,
@@ -90,12 +92,12 @@ const cataloguePolicy: PersistedQueryPolicy = {
             return publicCourse;
           }),
         })),
-      pageParams: data.pageParams.slice(0, CATALOGUE_PAGE_LIMIT),
+      pageParams: current.pageParams.slice(0, CATALOGUE_PAGE_LIMIT),
     };
   },
   revive: data => {
     if (!isInfinitePages(data) || data.pages.length === 0) return null;
-    const pages = data.pages as Array<Record<string, unknown>>;
+    const {pages, pageParams} = keepPagesFromLastReset(data);
     const first = pages[0];
     if (!isApiRecord(first) || first.page !== 1) return null;
     // One snapshot is one catalogue revision read from page one onward. A
@@ -135,7 +137,7 @@ const cataloguePolicy: PersistedQueryPolicy = {
           }),
         ),
       })),
-      pageParams: data.pageParams.slice(0, consistent.length),
+      pageParams: pageParams.slice(0, consistent.length),
     };
   },
 };

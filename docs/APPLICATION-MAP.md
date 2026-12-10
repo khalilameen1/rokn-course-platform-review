@@ -219,6 +219,8 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [useHomeCatalogue.ts](../mobile/src/screens/home/useHomeCatalogue.ts) · [useHomeSearch.ts](../mobile/src/screens/home/useHomeSearch.ts) · [index.tsx](../mobile/src/screens/CourseDetails/index.tsx)
 
+[صفحات الكتالوج](../mobile/src/services/query/cataloguePagination.ts) تبدأ من صفحة النسخة الجديدة لما الخادم يعيد بداية القائمة أثناء التحديث أو جلب المزيد ويستخدم التخزين المحلي نفس القرار
+
 **استدعاءات مباشرة**
 
 - [CourseCatalogueQueryService::revision](../backend/app/Services/CourseCatalogueQueryService.php) ← `GET /api/v1/classifications`

@@ -15,7 +15,6 @@ import {
 import {
   catalogueCourses,
   catalogueQueryOptions,
-  keepPagesFromLastReset,
   type CatalogueData,
 } from '../../services/query/catalogueQueries';
 import {CATALOGUE_CACHE_MAX_AGE_MS} from '../../services/query/persistedQueryPolicies';
@@ -236,22 +235,10 @@ export const usePublishedCourseCatalogue = ({
       ) {
         return;
       }
-      const key = publicQueryKeys.cataloguePages(
-        currentQuery,
-        classificationId,
-      );
-      void current.fetchNextPage({cancelRefetch: false}).then(result => {
-        // A revision change answers with page one: that page starts over.
-        const data = result.data;
-        const restarted = data && keepPagesFromLastReset(data);
-        if (data && restarted !== data) client.setQueryData(key, restarted);
-      });
+      void current.fetchNextPage({cancelRefetch: false});
     },
     [
-      classificationId,
-      client,
       current,
-      currentQuery,
       error,
       hasCurrentResult,
       observerFollowsInput,
@@ -279,8 +266,7 @@ export const usePublishedCourseCatalogue = ({
 
   return {
     browseCourses: browseCoursesList ?? [],
-    homeRows:
-      browse.data && keepPagesFromLastReset(browse.data).pages[0]?.homeRows,
+    homeRows: browse.data?.pages[0]?.homeRows,
     courses: searching ? currentSearchCourses : browseCoursesList,
     error,
     handleScroll,

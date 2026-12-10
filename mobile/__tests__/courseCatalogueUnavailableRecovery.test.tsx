@@ -257,6 +257,37 @@ describe('catalogue after a course is confirmed unavailable', () => {
     ).toHaveLength(2);
   });
 
+  it('keeps a publication discovered during refresh when Home reopens offline', async () => {
+    const page = (number: number, id: number) => {
+      const result = response([id], 12);
+      result.data.data.pagination = {
+        current_page: number,
+        last_page: 2,
+        total: 2,
+      };
+      return result;
+    };
+    mockGet.mockResolvedValueOnce(page(1, 52)).mockResolvedValueOnce(page(2, 53));
+    await mount();
+    await act(async () => current.loadMore());
+    expect(current.browseCourses.map(course => course.id)).toEqual(['52', '53']);
+
+    // Page one responds just before publication; page two must restart the list.
+    mockGet
+      .mockResolvedValueOnce(page(1, 52))
+      .mockRejectedValueOnce({status: 409, data: {code: 'catalogue_changed'}})
+      .mockResolvedValueOnce(response([60], 13));
+    await act(async () => current.refresh());
+    await act(flushQueryPersistence);
+    expect(current.browseCourses.map(course => course.id)).toEqual(['60']);
+    expect(await persistedCourseIds()).toEqual(['60']);
+
+    await unmount();
+    mockGet.mockRejectedValue({status: 503});
+    await mount();
+    expect(current.browseCourses.map(course => course.id)).toEqual(['60']);
+  });
+
   it('replaces the shown pages when a later page answers with a new revision', async () => {
     mockGet.mockImplementation(async (_route: string, config: any) =>
       config.params.page === 1

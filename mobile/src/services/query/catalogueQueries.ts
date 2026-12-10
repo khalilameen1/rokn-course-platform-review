@@ -1,5 +1,6 @@
 import {
   infiniteQueryOptions,
+  replaceEqualDeep,
   type InfiniteData,
   type QueryFunctionContext,
   type QueryClient,
@@ -10,6 +11,7 @@ import type {PublishedCoursesPage} from '../api/courseContractTypes';
 import {publicQueryKeys} from './queryKeys';
 import {restoreBeforeFailing} from './queryPersistence';
 import {CATALOGUE_CACHE_MAX_AGE_MS} from './persistedQueryPolicies';
+import {keepPagesFromLastReset} from './cataloguePagination';
 
 export type CataloguePageParam = {page: number; revision?: number};
 export type CataloguePage = PublishedCoursesPage;
@@ -55,6 +57,11 @@ export const catalogueQueryOptions = (
           signal,
         }),
     ),
+    structuralSharing: (previous, incoming) =>
+      replaceEqualDeep(
+        previous,
+        keepPagesFromLastReset(incoming as CatalogueData),
+      ),
     initialPageParam: {page: 1} as CataloguePageParam,
     getNextPageParam: lastPage =>
       lastPage.hasMore
@@ -67,29 +74,11 @@ export const catalogueQueryOptions = (
       query.state.status === 'error' ? 'always' : true,
   });
 
-/** After a `reset` page only that page and the ones after it are current. */
-export const keepPagesFromLastReset = (data: CatalogueData): CatalogueData => {
-  const lastReset = data.pages.reduce(
-    (found, page, index) => (index > 0 && page.reset ? index : found),
-    0,
-  );
-  if (lastReset === 0) return data;
-  return {
-    pages: data.pages
-      .slice(lastReset)
-      .map((page, index) => (index === 0 ? {...page, reset: false} : page)),
-    pageParams: [
-      {page: 1} satisfies CataloguePageParam,
-      ...data.pageParams.slice(lastReset + 1),
-    ],
-  };
-};
-
 /** Pages merge by course id: a repeated course keeps its first position. */
 export const catalogueCourses = (data: CatalogueData | undefined) => {
   if (!data) return null;
   const merged = new Map<string, Course>();
-  keepPagesFromLastReset(data).pages.forEach(page =>
+  data.pages.forEach(page =>
     page.courses.forEach(course => merged.set(course.id, course)),
   );
   return [...merged.values()];

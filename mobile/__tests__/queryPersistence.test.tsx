@@ -439,6 +439,32 @@ describe('device snapshot of reads (persistQueryClient)', () => {
     expect(pages.map((page: {page: number}) => page.page)).toEqual([1, 2]);
   });
 
+  it('restores the replacement publication from a saved mixed-revision refresh', async () => {
+    const key = publicQueryKeys.cataloguePages('');
+    await writeSnapshot(PUBLIC_QUERY_CACHE_KEY, [
+      {
+        queryKey: [...key],
+        data: {
+          pages: [
+            coursePage(['1'], 1, 4),
+            coursePage(['8'], 1, 5, {reset: true}),
+            coursePage(['9'], 2, 5),
+          ],
+          pageParams: [{page: 1}, {page: 2, revision: 4}, {page: 2, revision: 5}],
+        },
+      },
+    ]);
+
+    await attachQueryPersistence(client).restorePublic();
+    expect(client.getQueryData(key)).toMatchObject({
+      pages: [
+        {revision: 5, courses: [{id: '8'}]},
+        {revision: 5, courses: [{id: '9'}]},
+      ],
+      pageParams: [{page: 1}, {page: 2, revision: 5}],
+    });
+  });
+
   it('writes the first four browse pages only, without ownership or search results', async () => {
     const persistence = attachQueryPersistence(client, {throttleTime: 0});
     await persistence.restorePublic();
