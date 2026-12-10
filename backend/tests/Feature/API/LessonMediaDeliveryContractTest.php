@@ -68,6 +68,19 @@ final class LessonMediaDeliveryContractTest extends ApiTestCase
         self::assertSame(0, DB::table('playback_sessions')->count());
     }
 
+    public function test_zero_duration_media_is_not_offered_as_an_open_sample_or_playable_manifest(): void
+    {
+        $this->bunnyLesson();
+        DB::table('lessons')->where('id', 10)->update(['is_opened' => 1]);
+        $this->mediaState(['duration_seconds' => 0]);
+
+        $lesson = Lesson::with('mediaState')->findOrFail(10);
+        self::assertFalse($lesson->isPlayablePreview());
+        self::assertFalse(Lesson::playablePreview()->whereKey(10)->exists());
+        $this->manifest()->assertStatus(409)->assertJsonPath('code', 'video_processing');
+        self::assertSame(0, DB::table('playback_sessions')->count());
+    }
+
     public function test_lessons_have_one_secure_stream_delivery_source(): void
     {
         // A legacy public source is never played as a fallback.
@@ -119,11 +132,9 @@ final class LessonMediaDeliveryContractTest extends ApiTestCase
 
         // A lesson removed from the published graph is a generic lock.
         DB::table('courses')->where('id', $this->courseId)->update(['is_coming_soon' => 1]);
-        $this->manifest()->assertForbidden()->assertJsonPath('code', 'lesson_locked');
+        $this->manifest()->assertForbidden()->assertJsonPath('code', 'lesson_unavailable');
         self::assertSame(0, DB::table('playback_sessions')->count());
         self::assertGreaterThan(0, $projectId);
-        // `previous_section_incomplete` is still mapped by PlaybackController,
-        // but CourseSectionAccessService no longer produces that reason.
     }
 
     public function test_manifest_allocation_rejects_a_graph_published_while_it_waited_for_the_course(): void
@@ -285,6 +296,9 @@ final class LessonMediaDeliveryContractTest extends ApiTestCase
         self::assertFalse($sections[$this->sectionId]['is_completed']);
         self::assertSame('module_project_not_passed', $sections[$this->sectionId]['lock_reason']);
         self::assertArrayNotHasKey('content', $sections[$this->sectionId]);
+
+        DB::table('lesson_media_states')->where('lesson_id', 10)->update(['duration_seconds' => 0]);
+        self::assertSame('module_project_not_passed', $this->mapSections()[$this->sectionId]['lock_reason']);
 
         // Server completion evidence is reported beside the server lock state,
         // independently of it: a completed reel behind the gate stays locked.

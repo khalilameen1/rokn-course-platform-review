@@ -110,7 +110,6 @@ final class LessonMediaReadinessReport
         return $lesson->hasReadyMediaState()
             && $state !== null
             && $state->quarantined_at === null
-            && (int) $state->duration_seconds > 0
             && ! $state->hasBlockingIntegrityIssue();
     }
 
