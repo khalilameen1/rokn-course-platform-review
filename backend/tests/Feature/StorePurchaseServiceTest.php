@@ -117,17 +117,16 @@ final class StorePurchaseServiceTest extends TestCase
             ->assertSee('باقة المتجر')
             ->assertSee('GPA.1111-2222')
             ->assertSee('بانتظار كشف التسوية');
-        $this->actingAs($admin, 'web')
-            ->post(route('admin.orders.record-settlement', $order), [
+        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('operations'));
+        \Livewire\Livewire::test(\App\Filament\Resources\OrderResource\Pages\ViewOrder::class, ['record' => $order->id])
+            ->callAction('settlement', data: [
                 'gross_amount' => 120,
                 'fee_amount' => 18,
                 'net_amount' => 102,
                 'currency' => 'egp',
                 'settled_at' => now()->subMinute()->format('Y-m-d H:i:s'),
                 'provider_reference' => 'GOOGLE-STATEMENT-2026-08',
-            ])
-            ->assertRedirect()
-            ->assertSessionHas('success');
+            ])->assertHasNoActionErrors();
         $this->assertDatabaseHas('orders', [
             'id' => $order->id,
             'gateway_fee_amount' => 18,
@@ -141,18 +140,7 @@ final class StorePurchaseServiceTest extends TestCase
         self::assertSame(102.0, $settledGoogle['confirmed_net_amount']);
         self::assertSame(0, $settledGoogle['pending_settlement_count']);
 
-        $this->actingAs($admin, 'web')
-            ->post(route('admin.orders.record-settlement', $order), [
-                'gross_amount' => 120,
-                'fee_amount' => 1,
-                'net_amount' => 119,
-                'currency' => 'EGP',
-                'settled_at' => now()->format('Y-m-d H:i:s'),
-                'provider_reference' => 'SHOULD-NOT-OVERWRITE',
-            ])
-            ->assertRedirect()
-            ->assertSessionHas('error');
-        self::assertSame('102.00', $order->fresh()->gateway_net_amount);
+        \Livewire\Livewire::test(\App\Filament\Resources\OrderResource\Pages\ViewOrder::class, ['record' => $order->id])->assertActionHidden('settlement');
     }
 
     public function test_listed_test_accounts_alone_redeem_sandbox_purchases(): void
@@ -535,7 +523,7 @@ final class StorePurchaseServiceTest extends TestCase
         $authenticity->shouldReceive('verifyAppleSignedPayload')
             ->once()->with('apple-reversed-outer')->andReturn($reversed);
         $authenticity->shouldReceive('verifyAppleSignedPayload')
-            ->twice()->with('apple-refund-transaction')->andReturn($transaction);
+            ->twice()->with('apple-refund-transaction', false)->andReturn($transaction);
 
         $this->postJson('/api/store-notifications/apple', [
             'signedPayload' => 'apple-refund-outer',
