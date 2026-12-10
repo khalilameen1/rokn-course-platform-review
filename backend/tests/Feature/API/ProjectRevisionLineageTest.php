@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\API;
 
+use App\Filament\Resources\ProjectSubmissionResource\Pages\ViewProjectSubmission;
 use App\Http\Middleware\AppFrontNameSpace;
 use App\Jobs\EvaluateProjectSubmission;
 use App\Jobs\GenerateProjectFeedback;
@@ -27,6 +28,7 @@ use App\Services\CoursePublishingService;
 use App\Services\CourseStagedAuthoringService;
 use App\Services\ProjectSubmissionOrchestrator;
 use App\Services\ProjectSubmissionReviewService;
+use Filament\Facades\Filament;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\Grammars\SQLiteGrammar;
@@ -38,6 +40,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -246,6 +249,69 @@ final class ProjectRevisionLineageTest extends TestCase
         self::assertSame(ProjectSubmission::STATUS_NEEDS_RESUBMISSION, $reviews->reviewByStaff(
             $current, $staff, false, 'راجع خطوات المشروع'
         )->review_status);
+    }
+
+    public function test_open_staff_review_unlocks_the_current_learner_map_after_publication(): void
+    {
+        [$student, $course, $project] = $this->fixture();
+        $staff = User::query()->forceCreate([
+            'name_ar' => 'فريق ركن', 'email' => Str::uuid().'@example.test',
+            'role' => 'admin', 'active' => true,
+        ]);
+        $nextModule = CourseModule::query()->create([
+            'course_id' => $course->id, 'title_ar' => 'الوحدة التالية', 'order' => 2,
+        ]);
+        $mediaId = (string) Str::uuid();
+        $lesson = Lesson::factory()->create([
+            'list_id' => $course->id, 'is_opened' => false,
+            'bunny_video_id' => $mediaId, 'video_source_type' => 'bunny',
+        ]);
+        $lesson->mediaState()->create([
+            'provider' => 'bunny', 'provider_media_id' => $mediaId, 'status' => 'ready',
+            'duration_seconds' => 60, 'last_reconciled_at' => now(),
+        ]);
+        CourseSection::factory()->lesson()->create([
+            'course_id' => $course->id, 'module_id' => $nextModule->id,
+            'sectionable_type' => Lesson::class, 'sectionable_id' => $lesson->id, 'order' => 1,
+        ]);
+
+        $this->actingAs($student, 'api');
+        $submission = $this->postJson("/api/v1/projects/{$project->id}/submissions", [
+            'submission_text' => 'نفذت المشروع وسجلت خطوات التطبيق والنتيجة في هذا التسليم.',
+            'client_submission_id' => (string) Str::uuid(),
+        ])->assertAccepted()->json('data.id');
+        $courseUrl = "/api/v1/courses/{$course->id}/details";
+        $projectInMap = 'data.modules.0.sections.0.content.latest_submission';
+        $nextReel = 'data.modules.1.sections.0';
+        $this->getJson($courseUrl)->assertOk()
+            ->assertJsonPath($projectInMap.'.id', $submission)
+            ->assertJsonPath($nextReel.'.lock_reason', 'module_project_not_passed');
+
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        $this->actingAs($staff, 'web');
+        $review = Livewire::test(ViewProjectSubmission::class, ['record' => $submission])
+            ->assertActionVisible('pass')
+            ->mountAction('pass');
+        $current = $this->publish($course);
+        self::assertNotSame((int) $project->id, (int) $current->sectionable_id);
+        $review->setActionData(['feedback' => 'التنفيذ مستوفٍ للمتطلبات'])
+            ->callMountedAction()
+            ->assertHasNoActionErrors()
+            ->assertNotified('تم تسجيل قرار المراجعة');
+
+        $this->actingAs($student, 'api');
+        $this->getJson("/api/v1/projects/{$current->sectionable_id}")->assertOk()
+            ->assertJsonPath('data.latest_submission.id', $submission)
+            ->assertJsonPath('data.latest_submission.submission_status', 'passed');
+        $this->getJson("/api/v1/project-submissions/{$submission}")->assertOk()
+            ->assertJsonPath('data.submission_status', 'passed')
+            ->assertJsonPath('data.feedback', 'التنفيذ مستوفٍ للمتطلبات');
+        $this->getJson($courseUrl)->assertOk()
+            ->assertJsonPath($projectInMap.'.id', $submission)
+            ->assertJsonPath($projectInMap.'.submission_status', 'passed')
+            ->assertJsonPath($nextReel.'.is_locked', false);
+        self::assertSame(1, ProjectSubmission::query()->count());
+        Http::assertNothingSent();
     }
 
     #[DataProvider('publications')]

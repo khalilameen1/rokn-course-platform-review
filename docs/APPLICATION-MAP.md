@@ -989,7 +989,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 القبول بيسجل التقدم وطلب إعادة التسليم بيظهر للطالب مع السبب
 `ProjectSubmission::canReceiveStaffDecision` owns the reviewable state for the dashboard and review service. The service rechecks it and the latest attempt under the learner transaction before saving. Final decisions cannot be reopened by a staff action.
 
-لتأكيد النتيجة اقرأ حالة نفس التسليم من الموبايل وراجع [اختبار القرار اليدوي](../backend/tests/Feature/ProjectSubmissionReviewTest.php)
+[اختبار مراجعة مشروع بعد النشر](../backend/tests/Feature/API/ProjectRevisionLineageTest.php) يفتح الإجراء في الداش ثم ينشر النسخة الجديدة ويقرأ نفس المحاولة بعد قبولها في تفاصيل المشروع وخريطة الكورس
 
 [المشغل](../mobile/src/screens/reels/useReelsController.tsx) يعرض نتيجة المحاولة في عرض الكورس اللي بدأها ويستنى خريطة التعلم الجديدة قبل إتاحة الانتقال للمقطع التالي
 
