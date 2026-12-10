@@ -16,9 +16,8 @@ use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
- * The admin home and product-operations dashboards used to walk every wallet
- * course order in PHP. The grouped SQL aggregate must report exactly what the
- * former per-order walk reported, including every ledger-integrity edge case.
+ * The grouped staff reports and order details use the same course ledger.
+ * These fixtures also check incomplete links and a cash course purchase.
  */
 final class CourseFinancialLedgerSummaryAggregationTest extends TestCase
 {
@@ -37,7 +36,7 @@ final class CourseFinancialLedgerSummaryAggregationTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_sql_aggregate_matches_former_per_order_walk(): void
+    public function test_sql_aggregate_matches_order_details(): void
     {
         $service = app(CourseFinancialLedgerReportService::class);
         $start = CarbonImmutable::parse('2026-10-01 00:00:00', 'UTC');
@@ -57,7 +56,7 @@ final class CourseFinancialLedgerSummaryAggregationTest extends TestCase
             [collect([999]), $start, $end],
         ] as [$courseIds, $periodStart, $periodEnd]) {
             self::assertSame(
-                $this->legacyCourseSummaries($service, $courseIds, $periodStart, $periodEnd)->all(),
+                $this->summarizeOrderDetails($service, $courseIds, $periodStart, $periodEnd)->all(),
                 $service->courseSummaries($courseIds, $periodStart, $periodEnd)->all()
             );
         }
@@ -66,11 +65,11 @@ final class CourseFinancialLedgerSummaryAggregationTest extends TestCase
         $summary = $service->courseSummaries(null, $start, $end);
         self::assertSame([12, 10, 11], $summary->keys()->all());
         self::assertSame([
-            'total_buy_count' => 5,
-            'current_period_buy_count' => 3,
-            'total_coins' => 210,
+            'total_buy_count' => 6,
+            'current_period_buy_count' => 4,
+            'total_coins' => 245,
             'paid_coins' => 160,
-            'reward_coins' => 50,
+            'reward_coins' => 85,
             'incomplete_orders' => 1,
         ], $summary->get(10));
         self::assertSame([
@@ -81,8 +80,14 @@ final class CourseFinancialLedgerSummaryAggregationTest extends TestCase
             'reward_coins' => 0,
             'incomplete_orders' => 2,
         ], $summary->get(11));
-        self::assertSame(5, $summary->get(12)['incomplete_orders']);
-        self::assertSame(1, $summary->get(12)['total_buy_count'] - $summary->get(12)['incomplete_orders']);
+        self::assertSame([
+            'total_buy_count' => 7,
+            'current_period_buy_count' => 1,
+            'total_coins' => 45,
+            'paid_coins' => 45,
+            'reward_coins' => 0,
+            'incomplete_orders' => 5,
+        ], $summary->get(12));
     }
 
     public function test_global_totals_exclude_archived_courses_and_include_all_remaining_orders(): void
@@ -90,9 +95,9 @@ final class CourseFinancialLedgerSummaryAggregationTest extends TestCase
         DB::table('courses')->where('id', 12)->update(['deleted_at' => now()]);
         $service = app(CourseFinancialLedgerReportService::class);
         $this->assertSame([
-            'total_coins' => 210,
+            'total_coins' => 245,
             'paid_coins' => 160,
-            'reward_coins' => 50,
+            'reward_coins' => 85,
             'incomplete_orders' => 3,
         ], $service->activeCourseTotals());
     }
@@ -108,14 +113,31 @@ final class CourseFinancialLedgerSummaryAggregationTest extends TestCase
         self::assertCount(1, DB::getQueryLog());
     }
 
+    public function test_order_details_read_course_debits_together_and_exclude_standalone_credit(): void
+    {
+        $orders = Order::query()->whereKey([4, 20, 21])->get();
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $allocations = app(CourseFinancialLedgerReportService::class)->allocationsForOrders($orders);
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        self::assertSame([
+            'total_coins' => 35, 'paid_coins' => 0, 'reward_coins' => 35, 'complete' => true,
+        ], $allocations->get(20));
+        self::assertSame([
+            'total_coins' => 0, 'paid_coins' => 0, 'reward_coins' => 0, 'complete' => true,
+        ], $allocations->get(21));
+        self::assertCount(1, $queries);
+    }
+
     /**
-     * Verbatim copy of the former chunked implementation, kept only as the
-     * equivalence oracle for the database aggregate.
+     * Aggregate individual staff order details for comparison with grouped reports.
      *
      * @param  Collection<int,int>|null  $courseIds
      * @return Collection<int,array<string,int>>
      */
-    private function legacyCourseSummaries(
+    private function summarizeOrderDetails(
         CourseFinancialLedgerReportService $service,
         ?Collection $courseIds,
         ?CarbonInterface $periodStart,
@@ -126,6 +148,7 @@ final class CourseFinancialLedgerSummaryAggregationTest extends TestCase
             ->whereIn('payment_method', [
                 Order::PAYMENT_METHOD_WALLET,
                 Order::PAYMENT_METHOD_WALLET_COINS,
+                Order::PAYMENT_METHOD_KASHIER,
             ])
             ->financiallyEffective()
             ->when($courseIds !== null, fn ($orders) => $orders->whereIn('course_id', $courseIds))
@@ -220,9 +243,10 @@ final class CourseFinancialLedgerSummaryAggregationTest extends TestCase
             $tx(513, 1, 0, 0, 0, ['source_id' => 12]),                // zero debit
             $tx(514, 1, 50, 30, 20),
             $tx(515, 1, 45, 45, 0, ['source_id' => 12, 'category' => 'course_full_track_upgrade']),
+            $tx(516, 1, 35, 0, 35),
         ]);
 
-        $order = fn (int $id, int $course, ?int $walletTx, string $approvedAt, array $over = []): array => $over + [
+        $order = fn (int $id, ?int $course, ?int $walletTx, string $approvedAt, array $over = []): array => $over + [
             'id' => $id,
             'user_id' => 1,
             'course_id' => $course,
@@ -263,6 +287,12 @@ final class CourseFinancialLedgerSummaryAggregationTest extends TestCase
             $order(17, 12, 513, '2026-09-01 10:00:00'),
             $order(18, 12, 515, '2026-09-01 10:00:00'),
             $order(19, 10, null, '2026-10-02 10:00:00', ['status' => Order::STATUS_PENDING]),
+            $order(20, 10, 516, '2026-10-06 10:00:00', [
+                'payment_method' => Order::PAYMENT_METHOD_KASHIER, 'reward_coins' => 35,
+            ]),
+            $order(21, null, null, '2026-10-06 10:00:00', [
+                'payment_method' => Order::PAYMENT_METHOD_KASHIER, 'total_coins' => 600,
+            ]),
         ]);
     }
 

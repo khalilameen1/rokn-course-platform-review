@@ -1672,6 +1672,7 @@ Chatwoot يأخذ اسم العرض من `User::name` مثل البروفايل 
 ## قرارات مشتركة بين التطبيق والتقارير
 
 - حقيقة تمويل الكورس والترقية في `Order::fundsCourseAccess` و`Order::isPaidUpgradeFor` وتستخدمها الحقوق والتقرير التجاري
+- [CourseFinancialLedgerReportService](../backend/app/Services/CourseFinancialLedgerReportService.php) يربط خصم العملات بطلب الكورس بنفس الاستعلام في تفاصيل الطلبات وإجماليات الداش. يشمل خصم المكافآت من شراء كاشير ويستبعد الشحن المستقل من مصروف الكورسات.
 - `BunnyConfiguration::readiness` يستخدم إعدادات التشغيل نفسها في فحص النشر وشاشة الجاهزية و`SocialEndpoint::isPublicApi` يحدد رابط الدخول المقبول
 - قواعد إحياء الكاش في `publicAppSettingsContract` و`publicContentContract` و`productFeaturesContract` ولا تعتمد على خدمات الشبكة
 - Filament هو مدخل تحرير الطلاب والمحاضرين والمشرفين والمسارات والمستويات وفواتير التشغيل ومسارات CRUD القديمة مغلقة
