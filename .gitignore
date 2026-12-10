@@ -78,3 +78,4 @@ Thumbs.db
 
 # Private engineering notes and local review handoffs
 /docs/LOCAL-*.md
+.desloppify/

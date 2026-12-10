@@ -1,0 +1,54 @@
+name: Code health
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: code-health-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  desloppify:
+    name: Desloppify (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: typescript
+            scope: mobile
+          - language: php
+            scope: backend
+          - language: javascript
+            scope: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check whether this code changed
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          SCAN_SCOPE: ${{ matrix.scope }}
+        run: |
+          if git diff --quiet "$BASE_SHA" HEAD -- "$SCAN_SCOPE" .github/workflows/code-health.yml scripts/check-code-health.py; then
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Compare the proposed merge against its base
+        if: steps.scope.outputs.changed == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          SCAN_SCOPE: ${{ matrix.scope }}
+          SCAN_LANGUAGE: ${{ matrix.language }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/desloppify"
+          scanner="$RUNNER_TEMP/desloppify/bin/python"
+          "$scanner" -m pip install 'desloppify[full]==1.0'
+          python3 scripts/check-code-health.py "$BASE_SHA" "$SCAN_LANGUAGE" "$SCAN_SCOPE" --python "$scanner"
