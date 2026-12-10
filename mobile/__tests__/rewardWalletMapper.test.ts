@@ -9,7 +9,7 @@ const row = (overrides: Record<string, unknown> = {}) => ({
   reward_coins: 50,
   direction: 'credit',
   bucket: 'reward',
-  label_ar: 'هدية ترحيبية',
+  label_ar: 'مكافأة الترحيب',
   category: 'welcome_bonus',
   ...overrides,
 });
