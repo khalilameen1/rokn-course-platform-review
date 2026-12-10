@@ -127,10 +127,10 @@ final class CoursePdfController extends Controller
             ]);
         }
 
-        $file = $this->attachments->pdfFile($pdfModel, $expiresAt);
+        $file = $this->attachments->pdfFile($pdfModel);
         abort_unless($file !== null, 404);
 
-        return ResumableDownloadResponse::make($file);
+        return ResumableDownloadResponse::make([...$file, 'expires_at' => $expiresAt]);
     }
 
     /** @return array<string, mixed> */

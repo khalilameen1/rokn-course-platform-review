@@ -14,13 +14,12 @@ use App\Models\CoursePdf;
 use App\Services\AdminAuthoringCreateIntentService;
 use App\Services\AdminCoursePdfEditor;
 use App\Services\AdminCoursePdfPresenter;
+use App\Services\CourseAttachmentService;
 use App\Services\CourseRevisionResolver;
 use App\Support\CourseAttachmentExternalUrl;
-use App\Support\DownloadFilename;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -29,7 +28,8 @@ final class CoursePdfController extends Controller
 {
     public function __construct(
         private readonly AdminCoursePdfEditor $pdfs,
-        private readonly AdminAuthoringCreateIntentService $createIntents
+        private readonly AdminAuthoringCreateIntentService $createIntents,
+        private readonly CourseAttachmentService $attachments
     ) {}
 
     public function index(Course $course): Response
@@ -208,16 +208,14 @@ final class CoursePdfController extends Controller
                 'Referrer-Policy' => 'no-referrer',
             ]);
         }
-        if (! $pdf->fileExists()) {
-            abort(404, 'الملف غير موجود');
-        }
+        $file = $this->attachments->pdfFile($pdf);
+        abort_unless($file !== null, 404, 'الملف غير موجود');
 
-        return Storage::disk($pdf->storage_disk)->response($pdf->file_path,
-            DownloadFilename::safe((string) $pdf->original_filename, 'document', (string) $pdf->file_extension), [
-                'Content-Type' => (string) $pdf->mime_type,
-                'X-Content-Type-Options' => 'nosniff',
-                'Cache-Control' => 'private, no-store',
-            ], in_array($pdf->mime_type, ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'], true) ? 'inline' : 'attachment');
+        return $file['disk']->response($file['path'], $file['name'], [
+            'Content-Type' => $file['mime'],
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ], in_array($file['mime'], ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'], true) ? 'inline' : 'attachment');
     }
 
     /** @param Closure(): array<string, mixed> $operation */

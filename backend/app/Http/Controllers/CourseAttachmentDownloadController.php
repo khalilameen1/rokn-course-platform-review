@@ -32,12 +32,12 @@ final class CourseAttachmentDownloadController extends Controller
         abort_unless($this->access->canDownloadPdf($owner, $courseModel, $attachment), 403);
         abort_unless($attachment->requiresBrowserDownload(), 410);
 
-        $file = $this->attachments->pdfFile(
-            $attachment,
-            Carbon::createFromTimestampUTC((int) $request->query('expires'))
-        );
+        $file = $this->attachments->pdfFile($attachment);
         abort_unless($file !== null, 404);
 
-        return ResumableDownloadResponse::make($file);
+        return ResumableDownloadResponse::make([
+            ...$file,
+            'expires_at' => Carbon::createFromTimestampUTC((int) $request->query('expires')),
+        ]);
     }
 }

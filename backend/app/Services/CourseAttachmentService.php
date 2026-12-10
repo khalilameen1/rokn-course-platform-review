@@ -8,7 +8,6 @@ use App\Models\Course;
 use App\Models\CoursePdf;
 use App\Models\User;
 use App\Support\DownloadFilename;
-use DateTimeInterface;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Storage;
 
@@ -66,46 +65,17 @@ final class CourseAttachmentService
         ];
     }
 
-    /** @return array{disk:FilesystemAdapter,disk_name:string,path:string,name:string,mime:string,expires_at:DateTimeInterface}|null */
-    public function pdfFile(CoursePdf $pdf, DateTimeInterface $expiresAt): ?array
+    /** @return array{disk:FilesystemAdapter,disk_name:string,path:string,name:string,mime:string}|null */
+    public function pdfFile(CoursePdf $pdf): ?array
     {
-        if ($pdf->isExternal()) {
-            return null;
-        }
-        $configuredDisk = trim((string) config('course_pdfs.disk'));
-        if ($configuredDisk === '' || trim((string) $pdf->storage_disk) !== $configuredDisk) {
+        $diskName = trim((string) config('course_pdfs.disk'));
+        if ($pdf->isExternal() || $diskName === '' || trim((string) $pdf->storage_disk) !== $diskName) {
             return null;
         }
 
-        return $this->storedFile(
-            $configuredDisk,
-            (string) $pdf->file_path,
-            (string) ($pdf->original_filename ?: $pdf->title),
-            'rokn-file',
-            (string) $pdf->file_extension,
-            (string) $pdf->mime_type,
-            $expiresAt
-        );
-    }
-
-    /** @return array{disk:FilesystemAdapter,disk_name:string,path:string,name:string,mime:string,expires_at:DateTimeInterface}|null */
-    private function storedFile(
-        string $diskName,
-        string $inputPath,
-        string $inputName,
-        string $fallbackName,
-        string $extension,
-        string $mime,
-        DateTimeInterface $expiresAt
-    ): ?array {
-        $diskName = trim($diskName);
-        $path = ltrim(str_replace('\\', '/', trim($inputPath)), '/');
-        if (
-            $diskName === ''
-            || ! is_array(config("filesystems.disks.{$diskName}"))
-            || $path === ''
-            || preg_match('~(^|/)\.\.?(/|$)~', $path) === 1
-        ) {
+        $path = ltrim(str_replace('\\', '/', trim((string) $pdf->file_path)), '/');
+        if (! is_array(config("filesystems.disks.{$diskName}"))
+            || $path === '' || preg_match('~(^|/)\.\.?(/|$)~', $path) === 1) {
             return null;
         }
 
@@ -113,6 +83,7 @@ final class CourseAttachmentService
         if (! $disk->exists($path)) {
             return null;
         }
+        $mime = (string) $pdf->mime_type;
         if ($mime === '') {
             try {
                 $mime = (string) ($disk->mimeType($path) ?: 'application/octet-stream');
@@ -125,9 +96,12 @@ final class CourseAttachmentService
             'disk' => $disk,
             'disk_name' => $diskName,
             'path' => $path,
-            'name' => DownloadFilename::safe($inputName, $fallbackName, $extension),
+            'name' => DownloadFilename::safe(
+                (string) ($pdf->original_filename ?: $pdf->title),
+                'rokn-file',
+                (string) $pdf->file_extension
+            ),
             'mime' => $mime,
-            'expires_at' => $expiresAt,
         ];
     }
 

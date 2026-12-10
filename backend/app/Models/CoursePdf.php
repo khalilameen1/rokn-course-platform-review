@@ -2,12 +2,11 @@
 
 namespace App\Models;
 
+use App\Support\FileSize;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Support\Facades\Storage;
-use App\Support\FileSize;
 
 class CoursePdf extends Model
 {
@@ -47,33 +46,9 @@ class CoursePdf extends Model
         return $this->belongsTo(Course::class);
     }
 
-    /**
-     * Get the full storage path for the PDF file.
-     */
-    public function getFullPathAttribute()
-    {
-        if (! $this->hasConfiguredStorage()) {
-            throw new \RuntimeException('Course PDF storage is not configured.');
-        }
-
-        return Storage::disk($this->storage_disk)->path($this->file_path);
-    }
-
     public function getStorageDiskAttribute($value): string
     {
         return trim((string) $value);
-    }
-
-    /**
-     * Check if the PDF file exists.
-     */
-    public function fileExists()
-    {
-        if (! $this->hasConfiguredStorage()) {
-            return false;
-        }
-
-        return Storage::disk($this->storage_disk)->exists($this->file_path);
     }
 
     /**
@@ -84,27 +59,8 @@ class CoursePdf extends Model
         if ($this->isExternal() || $this->file_size === null) {
             return '';
         }
+
         return FileSize::display((int) $this->file_size);
-    }
-
-    /**
-     * Delete the PDF file from storage.
-     */
-    public function deleteFile()
-    {
-        if ($this->fileExists()) {
-            return Storage::disk($this->storage_disk)->delete($this->file_path);
-        }
-
-        return false;
-    }
-
-    private function hasConfiguredStorage(): bool
-    {
-        $disk = trim((string) $this->storage_disk);
-        $path = trim((string) $this->file_path);
-
-        return ! $this->isExternal() && $disk !== '' && $path !== '' && is_array(config("filesystems.disks.{$disk}"));
     }
 
     /**

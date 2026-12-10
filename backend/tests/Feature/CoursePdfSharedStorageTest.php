@@ -29,6 +29,8 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 final class CoursePdfSharedStorageTest extends TestCase
@@ -169,6 +171,9 @@ final class CoursePdfSharedStorageTest extends TestCase
         $this->authenticate(42);
 
         $course = Course::query()->findOrFail(7);
+        $preview = app(AdminCoursePdfController::class)->preview($course, $pdf);
+        self::assertSame('application/pdf', $preview->headers->get('Content-Type'));
+        self::assertStringStartsWith('inline;', $preview->headers->get('Content-Disposition'));
         $user = User::query()->findOrFail(42);
         $url = app(CourseModuleAccessService::class)
             ->temporaryPdfDownloadContract($user, $course, $pdf)['download_url'];
@@ -183,6 +188,39 @@ final class CoursePdfSharedStorageTest extends TestCase
         );
         DB::table('course_enrollments')->where('user_id', 42)->update(['is_active' => false]);
         $this->get($url)->assertForbidden();
+    }
+
+    #[DataProvider('unavailableFileSources')]
+    public function test_preview_and_download_reject_the_same_unavailable_file_source(bool $wrongDisk): void
+    {
+        Storage::fake('unrelated-files');
+        $pdf = CoursePdf::create([
+            'course_id' => 7, 'title' => 'دليل', 'platform' => 'computer',
+            'file_path' => 'courses/7/guide.pdf', 'original_filename' => 'guide.pdf',
+            'storage_disk' => $wrongDisk ? 'unrelated-files' : 'course-pdfs-shared',
+            'file_size' => 4, 'is_active' => true,
+        ]);
+        if ($wrongDisk) {
+            Storage::disk('unrelated-files')->put($pdf->file_path, '%PDF');
+        }
+        DB::table('course_enrollments')->insert([
+            'user_id' => 42, 'course_id' => 7, 'is_active' => true,
+        ]);
+        $course = Course::findOrFail(7);
+        try {
+            app(AdminCoursePdfController::class)->preview($course, $pdf);
+            self::fail('The preview must not resolve an unavailable course file.');
+        } catch (HttpException $error) {
+            self::assertSame(404, $error->getStatusCode());
+        }
+        $url = app(CourseModuleAccessService::class)
+            ->temporaryPdfDownloadContract(User::findOrFail(42), $course, $pdf)['download_url'];
+        $this->get($url)->assertNotFound();
+    }
+
+    public static function unavailableFileSources(): array
+    {
+        return ['different storage disk' => [true], 'missing file' => [false]];
     }
 
     public function test_expired_enrollment_cannot_read_pdf(): void
