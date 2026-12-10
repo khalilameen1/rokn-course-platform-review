@@ -67,7 +67,7 @@ export type ProductFeedbackReplyDraft = {
 };
 
 export type ProductFeedbackCase = Omit<ProductFeedbackReceipt, 'replayed'> & {
-  summaryOnly?: boolean;
+  supportRepliesUnavailable?: boolean;
   category: string;
   message: string;
   updatedAt: string;
@@ -89,9 +89,6 @@ export const isProductFeedbackCategory = (
   value: unknown,
 ): value is ProductFeedbackCategory =>
   Object.prototype.hasOwnProperty.call(backendCategory, String(value));
-
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null;
 
 export const FEEDBACK_MESSAGE_LIMIT = feedbackMessage.maximum_length;
 export const MIN_REPORT_LENGTH = feedbackMessage.minimum_report_length;

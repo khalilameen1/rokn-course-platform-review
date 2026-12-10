@@ -1,88 +1,18 @@
-import {appBuildNumber} from '../../utils/appBuildNumber';
-import screenKeyPolicy from '../../config/contracts/feedback_screen_key.json';
 import caseNumberPolicy from '../../config/contracts/support_case_number.json';
 import {z} from 'zod';
-import {osMajor} from '../../utils/osMajor';
-import {Dimensions, Platform} from 'react-native';
-import appConfig from '../../../app.json';
 import {firstBoolean} from '../api/responseDecoding';
 import {
-  backendCategory,
   isFeedbackPublicId,
   type FeedbackAttachment,
-  type ProductFeedbackCategory,
-  type ProductFeedbackContext,
   type ProductFeedbackArtifact,
   type ProductFeedbackMessage,
   type ProductFeedbackCase,
-  type ProductFeedbackReceipt,
 } from './contracts';
-
-const invalidScreenCharacters = new RegExp(`[^${screenKeyPolicy.character_class}]+`, 'g');
-
-const normalizeScreenKey = (value?: string) => {
-  const normalized = String(value || 'feedback')
-    .trim()
-    .toLowerCase()
-    .replace(invalidScreenCharacters, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, screenKeyPolicy.max_length);
-  return normalized || 'feedback';
-};
 
 type NativeUpload = {name: string; type: string; uri: string};
 
 type NativeFormData = FormData & {
   append(name: string, value: string | NativeUpload): void;
-};
-
-export const createFeedbackBody = ({
-  attachment,
-  category,
-  context,
-  message,
-  clientRequestId,
-}: {
-  attachment?: FeedbackAttachment;
-  category: ProductFeedbackCategory;
-  context?: ProductFeedbackContext;
-  message: string;
-  clientRequestId: string;
-}) => {
-  const form = new FormData() as NativeFormData;
-  form.append('client_request_id', clientRequestId);
-  form.append('category', backendCategory[category]);
-  form.append('message', message.trim());
-  if (context?.includeDiagnostics) {
-    const screen = Dimensions.get('window');
-    form.append('platform', Platform.OS);
-    form.append('app_version', appConfig.expo.version);
-    form.append('screen_key', normalizeScreenKey(context.sourceScreen));
-    form.append('locale', String(context.locale || 'ar').slice(0, 16));
-    form.append(
-      'screen_size',
-      `${Math.round(screen.width)}x${Math.round(screen.height)}`,
-    );
-    form.append('font_scale', String(screen.fontScale || 1));
-    const currentBuildNumber = appBuildNumber();
-    if (currentBuildNumber) {
-      form.append('build_number', String(currentBuildNumber));
-    }
-    const currentOsMajor = osMajor();
-    if (currentOsMajor) {
-      form.append('os_major', String(currentOsMajor));
-    }
-    form.append('device_tier', 'unknown');
-    form.append('network_type', 'unknown');
-  }
-  if (attachment) {
-    form.append('screenshot', {
-      name: attachment.fileName || `rokn-feedback-${Date.now()}.jpg`,
-      type: attachment.type || 'image/jpeg',
-      uri: attachment.uri,
-    });
-  }
-  return form;
 };
 
 export const createReplyBody = (input: {
@@ -117,11 +47,19 @@ const timestamp = textField.refine(value => Number.isFinite(Date.parse(value)));
 const dimension = z.coerce.number().positive().optional().catch(undefined);
 const artifact = z
   .object({
-    id: z
-      .union([z.number(), z.string()])
-      .pipe(z.coerce.string<string | number>().trim().regex(/^\d+$/)),
+    id: z.union([z.number(), z.string()]).pipe(
+      z.coerce
+        .string<string | number>()
+        .trim()
+        .regex(/^(?:chatwoot-)?\d+$/),
+    ),
     name: textField,
-    mime: textField.toLowerCase().startsWith('image/'),
+    mime: textField
+      .toLowerCase()
+      .refine(
+        mime =>
+          mime.startsWith('image/') || mime === 'application/octet-stream',
+      ),
     url: textField.regex(/^https:\/\//i),
     expires_at: timestamp,
     width: dimension,
@@ -173,6 +111,7 @@ const receiptSchema = z.looseObject({
 const caseSchema = receiptSchema.extend({
   updated_at: timestamp,
   message: textField,
+  messages: z.array(z.unknown()),
 });
 
 export const parseCase = (input: unknown): ProductFeedbackCase => {
@@ -185,7 +124,9 @@ export const parseCase = (input: unknown): ProductFeedbackCase => {
     message,
   } = value;
   return {
-    ...(!Array.isArray(value.messages) ? {summaryOnly: true} : {}),
+    ...(value.support_replies_unavailable === true
+      ? {supportRepliesUnavailable: true}
+      : {}),
     attachments: parseArtifacts(value.attachments),
     caseNumber: safeCaseNumber(value.case_number, publicId),
     category: String(value.category || 'bug'),
@@ -198,19 +139,26 @@ export const parseCase = (input: unknown): ProductFeedbackCase => {
   };
 };
 
-export const parseReceipt = (
-  payload: Record<string, unknown>,
-): ProductFeedbackReceipt => {
-  const {data} = receiptSchema.safeParse(payload);
-  if (!data) throw new Error('INVALID_FEEDBACK_RECEIPT');
-  const {public_id: publicId, created_at: createdAt} = data;
+const openReportsSchema = z.object({
+  items: z.array(
+    receiptSchema.extend({
+      message: textField,
+      case_number: z.unknown().optional(),
+    }),
+  ),
+  pagination: z.object({
+    next_before_id: z.number().int().positive().nullable(),
+  }),
+});
+
+export const parseOpenReportPage = (input: unknown) => {
+  const value = openReportsSchema.parse(input);
   return {
-    attachments: parseArtifacts(payload.attachments),
-    caseNumber: safeCaseNumber(payload.case_number, publicId),
-    publicId,
-    status: String(payload.status || 'new'),
-    createdAt,
-    replayed: firstBoolean(payload.replayed) ?? false,
-    messages: parseMessages(payload.messages),
+    items: value.items.map(item => ({
+      caseNumber: safeCaseNumber(item.case_number, item.public_id),
+      message: item.message,
+      publicId: item.public_id,
+    })),
+    next: value.pagination.next_before_id,
   };
 };

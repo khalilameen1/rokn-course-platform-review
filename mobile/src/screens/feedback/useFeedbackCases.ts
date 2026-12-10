@@ -1,3 +1,9 @@
+import {useQuery, useQueryClient} from '@tanstack/react-query';
+import {
+  useAccountQueryScope,
+  captureScopedBoundary,
+} from '../../services/query/accountQueryScope';
+import {accountQueryKeys} from '../../services/query/queryKeys';
 import {useEffect, useMemo, useRef, useState} from 'react';
 
 import {
@@ -6,14 +12,11 @@ import {
 } from '../../services/accountStorage';
 import {
   loadProductFeedbackCase,
-  mergeProductFeedbackHistory,
   type ProductFeedbackCase,
-  type ProductFeedbackReceipt,
   replyToProductFeedback,
 } from '../../services/productFeedback';
 import {settleWithin} from '../../utils/settleWithin';
 import {useFeedbackArtifactPreview} from './useFeedbackArtifactPreview';
-import {useFeedbackHistoryPages} from './useFeedbackHistoryPages';
 import {useFeedbackReplyDraft} from './useFeedbackReplyDraft';
 import {useFeedbackScreenshotPreparation} from './useFeedbackScreenshotPreparation';
 import {learnerCopy} from '../../constants/learnerCopy';
@@ -24,11 +27,6 @@ export const useFeedbackCases = (
   focused = true,
   refreshSequence = 0,
 ) => {
-  const [supportCases, setSupportCases] = useState<ProductFeedbackCase[]>([]);
-  const history = useFeedbackHistoryPages(identityKey, requestedCaseId);
-  const [casesBusy, setCasesBusy] = useState(true);
-  const [casesError, setCasesError] = useState('');
-  const [selectedCaseId, setSelectedCaseId] = useState('');
   const [replyPendingCaseIds, setReplyPendingCaseIds] = useState<Set<string>>(
     new Set(),
   );
@@ -41,13 +39,32 @@ export const useFeedbackCases = (
   );
   const routeOwnerRef = useRef(routeOwner);
   routeOwnerRef.current = routeOwner;
-  const casesGenerationRef = useRef(0);
+  const client = useQueryClient();
+  const {
+    scope,
+    failed: scopeFailed,
+    retry: retryScope,
+  } = useAccountQueryScope(identityKey);
+  const caseKey = accountQueryKeys(scope).supportCase(requestedCaseId);
+  const report = useQuery({
+    queryKey: caseKey,
+    enabled: false,
+    gcTime: 0,
+    queryFn: async ({signal}) => {
+      const boundary = await captureScopedBoundary(scope!);
+      if (signal.aborted || routeOwnerRef.current !== routeOwner)
+        throw new Error('Support case changed');
+      return loadProductFeedbackCase(requestedCaseId, boundary, signal);
+    },
+  });
   const replyGenerationRef = useRef(0);
   const replyFlightsRef = useRef(new Map<string, symbol>());
 
-  const selectedCase = supportCases.find(
-    item => item.publicId === selectedCaseId && !item.summaryOnly,
-  );
+  const selectedCase = scope ? report.data : undefined;
+  const casesBusy =
+    !!requestedCaseId && ((!scope && !scopeFailed) || report.isFetching);
+  const casesError =
+    scopeFailed || report.isError ? 'تعذّر تحديث البلاغ الآن' : '';
   const replyBusy = replyPendingCaseIds.size > 0;
   const artifactPreview = useFeedbackArtifactPreview(
     identityKey,
@@ -56,14 +73,15 @@ export const useFeedbackCases = (
   );
   const replyDraft = useFeedbackReplyDraft(
     identityKey,
-    selectedCaseId,
+    requestedCaseId,
     focused,
   );
   const screenshot = useFeedbackScreenshotPreparation({
-    ownerKey: `${identityKey}:${selectedCaseId}`,
+    ownerKey: `${identityKey}:${requestedCaseId}`,
     canPrepare: () =>
+      routeOwnerRef.current === routeOwner &&
       dataOwnerRef.current === identityKey &&
-      Boolean(selectedCaseId) &&
+      Boolean(requestedCaseId) &&
       replyDraft.canEdit() &&
       !replyBusy &&
       replyFlightsRef.current.size === 0,
@@ -77,100 +95,39 @@ export const useFeedbackCases = (
   useEffect(() => {
     if (dataOwnerRef.current === identityKey) return;
     dataOwnerRef.current = identityKey;
-    casesGenerationRef.current += 1;
     replyGenerationRef.current += 1;
     replyFlightsRef.current.clear();
-    setSupportCases([]);
-    setCasesBusy(true);
-    setCasesError('');
-    setSelectedCaseId('');
     setReplyPendingCaseIds(new Set());
     setReplyError('');
   }, [identityKey]);
 
-  const reloadCases = async (
-    preferredCaseId = '',
-    received?: ProductFeedbackReceipt | ProductFeedbackCase,
-    more = false,
-  ) => {
-    // Refresh reads data; it does not replay the route that opened this screen.
-    // Only an explicit open-follow-up action may select a target here.
+  const reloadCases = async () => {
     if (
+      !requestedCaseId ||
       !mountedRef.current ||
       routeOwnerRef.current !== routeOwner ||
       dataOwnerRef.current !== identityKey
     )
       return;
-    if (preferredCaseId) setSelectedCaseId(preferredCaseId);
-    const generation = ++casesGenerationRef.current;
-    const ownsRead = () =>
-      mountedRef.current &&
-      routeOwnerRef.current === routeOwner &&
-      generation === casesGenerationRef.current &&
-      dataOwnerRef.current === identityKey;
-    setCasesBusy(true);
-    setCasesError('');
-    try {
-      const boundary = await captureAccountSessionBoundary();
-      if (!ownsRead()) return;
-      assertAccountSessionBoundary(boundary);
-      const target = preferredCaseId || selectedCaseId;
-      const directId = received?.publicId || requestedCaseId;
-      const page = directId ? undefined : await history.read(boundary, more);
-      const loaded = directId
-        ? [await loadProductFeedbackCase(directId, boundary)]
-        : [...(page?.cases ?? [])];
-      if (!ownsRead()) return;
-      const summary = loaded.find(item => item.publicId === target);
-      const needsTranscript = summary?.summaryOnly || (page?.summarized && !summary);
-      if (!received && !more && target && needsTranscript) {
-        const detail = await loadProductFeedbackCase(target, boundary);
-        const index = loaded.findIndex(item => item.publicId === target);
-        if (index >= 0) loaded.splice(index, 1);
-        loaded.push(detail);
-      }
-      assertAccountSessionBoundary(boundary);
-      if (!ownsRead()) return;
-      setSupportCases(current => {
-        if (more) return mergeProductFeedbackHistory(current, loaded);
-        if (received)
-          return [
-            ...current.filter(item => item.publicId !== received.publicId),
-            ...loaded,
-          ];
-        return loaded;
-      });
-    } catch {
-      if (ownsRead()) setCasesError('تعذّر تحديث الطلبات الآن');
-    } finally {
-      if (ownsRead()) {
-        setCasesBusy(false);
-      }
-    }
+    if (!scope) return retryScope();
+    await report.refetch();
   };
 
-  const lastRead = useRef<{owner: typeof routeOwner; refreshSequence: number} | null>(null);
-  const wasFocused = useRef(false);
+  const refetch = report.refetch;
+  const previousCase = useRef(requestedCaseId);
   useEffect(() => {
-    const returning = focused && !wasFocused.current;
-    wasFocused.current = focused;
-    if (!focused) return;
-    if (lastRead.current?.owner !== routeOwner || lastRead.current.refreshSequence !== refreshSequence) {
-      lastRead.current = {owner: routeOwner, refreshSequence};
-      setSelectedCaseId(requestedCaseId);
-      void reloadCases(requestedCaseId);
-    } else if (returning) {
-      void reloadCases();
-    }
-    // Selecting a different row refreshes it directly below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focused, refreshSequence, requestedCaseId, routeOwner]);
+    const changed = previousCase.current !== requestedCaseId;
+    previousCase.current = requestedCaseId;
+    if (!focused || !requestedCaseId) return;
+    if (scope) void refetch();
+    else if (changed) retryScope();
+  }, [focused, scope, requestedCaseId, refreshSequence, refetch, retryScope]);
 
   useEffect(() => {
     invalidateScreenshot();
     replyGenerationRef.current += 1;
     setReplyError('');
-  }, [identityKey, selectedCaseId, invalidateScreenshot]);
+  }, [identityKey, requestedCaseId, invalidateScreenshot]);
 
   useEffect(() => {
     if (!replyDraft.ready) invalidateScreenshot();
@@ -181,7 +138,6 @@ export const useFeedbackCases = (
     return () => {
       mountedRef.current = false;
       replyGenerationRef.current += 1;
-      casesGenerationRef.current += 1;
     };
   }, []);
 
@@ -210,6 +166,7 @@ export const useFeedbackCases = (
       casesBusy ||
       screenshot.isPreparing() ||
       !mountedRef.current ||
+      routeOwnerRef.current !== routeOwner ||
       dataOwnerRef.current !== identityKey ||
       replyFlightsRef.current.has(selectedCase.publicId)
     ) {
@@ -263,13 +220,27 @@ export const useFeedbackCases = (
       );
       assertAccountSessionBoundary(boundary);
       if (!mountedRef.current) return;
-      setSupportCases(current =>
-        current.map(item =>
-          item.publicId === updated.publicId
-            ? updated
-            : item,
-        ),
-      );
+      if (routeOwnerRef.current !== routeOwner || boundary.scope !== scope)
+        return;
+      await client.cancelQueries({queryKey: caseKey, exact: true});
+      assertAccountSessionBoundary(boundary);
+      client.setQueryData<ProductFeedbackCase>(caseKey, current => {
+        if (!current || current.publicId !== updated.publicId) return current;
+        const messages = new Map(
+          current.messages.map(message => [message.publicId, message]),
+        );
+        for (const message of updated.messages)
+          messages.set(message.publicId, message);
+        return {
+          ...updated,
+          // Sending only confirms the local write, not the staff channel read.
+          supportRepliesUnavailable: current.supportRepliesUnavailable,
+          messages: [...messages.values()].sort(
+            (left, right) =>
+              Date.parse(left.createdAt) - Date.parse(right.createdAt),
+          ),
+        };
+      });
     } catch (replyFailure: unknown) {
       if (
         mountedRef.current &&
@@ -307,9 +278,6 @@ export const useFeedbackCases = (
     replyAttachmentBusy: screenshot.preparing,
     ...artifactPreview,
     reloadCases,
-    loadMoreCases: history.hasMore
-      ? () => void reloadCases('', undefined, true)
-      : undefined,
     removeReplyScreenshot,
     replyAttachment: replyDraft.attachment,
     replyBusy,
@@ -322,20 +290,8 @@ export const useFeedbackCases = (
     replyRestoreError: replyDraft.restoreError,
     retryReplyRestore: replyDraft.retryRestore,
     replyMessage: replyDraft.message,
-    selectCase: (caseId: string) => {
-      if (replyBusy || replyFlightsRef.current.size) return;
-      casesGenerationRef.current += 1;
-      setCasesBusy(false);
-      setSelectedCaseId(caseId);
-      const item = supportCases.find(
-        candidate => candidate.publicId === caseId,
-      );
-      if (item) void reloadCases(caseId, item);
-    },
     selectedCase,
-    selectedCaseId,
     sendReply,
     setReply,
-    supportCases,
   };
 };

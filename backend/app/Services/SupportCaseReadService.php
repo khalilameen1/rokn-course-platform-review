@@ -8,7 +8,11 @@ use App\Models\FeedbackAttachment;
 use App\Models\FeedbackReport;
 use App\Models\SupportCaseMessage;
 use App\Models\User;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\URL;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /** Customer-visible timeline and attachment links; no message or case writes. */
 final class SupportCaseReadService
@@ -20,9 +24,10 @@ final class SupportCaseReadService
         return FeedbackReport::query()->where('user_id', $learner->id)->where('public_id', $publicId)->firstOrFail();
     }
 
-    public function customerHistory(User $learner, int $page, bool $useCursor, ?int $beforeId, bool $summary = false): array
+    public function customerHistory(User $learner, int $page, bool $useCursor, ?int $beforeId, bool $summary = false, bool $openOnly = false): array
     {
-        $query = FeedbackReport::query()->where('user_id', $learner->id);
+        $query = FeedbackReport::query()->where('user_id', $learner->id)
+            ->when($openOnly, fn ($cases) => $cases->whereNotIn('status', SupportCaseService::CLOSED_STATUSES));
         if ($useCursor) {
             // A reply updates the case timestamp but cannot move its ID
             // across this boundary while the learner reads their history.
@@ -43,14 +48,16 @@ final class SupportCaseReadService
             ];
         }
 
+        $firstPages = [];
         if (! $summary) {
             $reports->getCollection()->load($this->customerRelations());
+            $firstPages = app(ChatwootReports::class)->firstReplyPages($reports->getCollection()->modelKeys());
         }
 
         return [
             ...($summary ? ['view' => 'summary'] : []),
             'items' => $reports->getCollection()->map(fn (FeedbackReport $report) => $summary
-                ? $this->customerSummary($report) : $this->loadedCustomerPayload($report))->all(),
+                ? $this->customerSummary($report) : $this->loadedCustomerPayload($report, firstPage: $firstPages[$report->id] ?? null))->all(),
             'pagination' => $pagination,
         ];
     }
@@ -68,11 +75,11 @@ final class SupportCaseReadService
         ];
     }
 
-    public function customerPayload(FeedbackReport $report): array
+    public function customerPayload(FeedbackReport $report, bool $includeStaffReplies = true): array
     {
         $report->load($this->customerRelations());
 
-        return $this->loadedCustomerPayload($report);
+        return $this->loadedCustomerPayload($report, $includeStaffReplies);
     }
 
     private function customerRelations(): array
@@ -92,9 +99,12 @@ final class SupportCaseReadService
         ];
     }
 
-    private function loadedCustomerPayload(FeedbackReport $report): array
-    {
-        return $this->customerSummary($report) + [
+    private function loadedCustomerPayload(
+        FeedbackReport $report,
+        bool $includeStaffReplies = true,
+        \Illuminate\Http\Client\Response|\Throwable|null $firstPage = null,
+    ): array {
+        $payload = $this->customerSummary($report) + [
             'course' => $report->course ? ['id' => (int) $report->course->id, 'title' => $report->course->title] : null,
             'attachments' => $report->attachments
                 ->map(fn (FeedbackAttachment $attachment): array => $this->customerAttachment(
@@ -114,6 +124,30 @@ final class SupportCaseReadService
                 'created_at' => $message->created_at?->toIso8601String(),
             ])->values()->all(),
         ];
+        if (! $includeStaffReplies) {
+            return $payload;
+        }
+
+        try {
+            $replies = app(ChatwootReports::class)->staffReplies($report, $firstPage);
+        } catch (ConnectionException|RequestException|HttpExceptionInterface $exception) {
+            if ($exception instanceof HttpExceptionInterface && $exception->getStatusCode() !== 503) {
+                throw $exception;
+            }
+
+            Log::warning('Could not read Chatwoot replies for report.', [
+                'report_id' => $report->id,
+                'failure' => $exception::class,
+            ]);
+
+            return $payload + ['support_replies_unavailable' => true];
+        }
+        if ($replies) {
+            $payload['messages'] = collect([...$payload['messages'], ...$replies])
+                ->sortBy(fn (array $item): int => strtotime($item['created_at']))->values()->all();
+        }
+
+        return $payload;
     }
 
     /** @return array{id:string,name:string,mime:string,size:int,width:?int,height:?int,url:string,expires_at:string} */
