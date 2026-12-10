@@ -20,6 +20,7 @@ const withCheckoutReturnWrite = createKeyedAsyncQueue();
 type CheckoutReturnEnvelope = {
   returnTo: LoginReturnTo;
   createdAt: number;
+  checkoutId?: string;
 };
 
 export type PendingCheckoutReturnClaim = CheckoutReturnEnvelope & {
@@ -52,6 +53,7 @@ const removeCheckoutReturnIfUnchanged = (
 export const savePendingCheckoutReturn = async (
   value: unknown,
   boundary?: AccountSessionBoundary,
+  checkoutId?: string,
 ) => {
   const returnTo = safeLoginReturnTo(value);
   if (!returnTo) return undefined;
@@ -61,6 +63,7 @@ export const savePendingCheckoutReturn = async (
   const envelope: CheckoutReturnEnvelope = {
     returnTo,
     createdAt: serverNowMs(),
+    checkoutId,
   };
   const receipt = JSON.stringify(envelope);
   await withCheckoutReturnWrite(storageKey, async () => {
@@ -103,7 +106,8 @@ export const claimPendingCheckoutReturn = async (): Promise<
     await removeCheckoutReturnIfUnchanged(storageKey, receipt, accountBoundary);
     return undefined;
   }
-  return {accountBoundary, returnTo, createdAt, receipt, storageKey};
+  const checkoutId = typeof envelope?.checkoutId === 'string' ? envelope.checkoutId : undefined;
+  return {accountBoundary, returnTo, createdAt, receipt, storageKey, checkoutId};
 };
 
 export const acknowledgePendingCheckoutReturn = async (

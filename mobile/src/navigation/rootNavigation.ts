@@ -164,11 +164,3 @@ export const getPreviousRouteFromState = (
 
   return state.routes[state.index - 1] ?? activeRoute ?? null;
 };
-
-export const getActiveRouteName = (route: NestedRoute): string => {
-  const state = route.state;
-  if (state?.routes?.length) {
-    return state.routes[state.index]?.name ?? 'Home';
-  }
-  return route.params?.screen ?? route.name ?? 'Home';
-};
