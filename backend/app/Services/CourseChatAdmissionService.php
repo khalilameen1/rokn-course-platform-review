@@ -47,6 +47,8 @@ final class CourseChatAdmissionService
                 $attachmentIds,
                 $trainerRequested
             );
+        } catch (\App\Exceptions\StudentCoachPausedException) {
+            return new CourseChatAdmissionResult('student_coach_paused', null);
         } catch (\UnexpectedValueException) {
             return new CourseChatAdmissionResult('identity_conflict', null);
         }
