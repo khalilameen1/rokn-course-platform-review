@@ -12,6 +12,7 @@ use App\Services\FinancialEntitlementHoldReadService;
 use App\Services\PortfolioShareIdentityService;
 use App\Services\WalletService;
 use App\Support\LearningReminderSchedule;
+use App\Support\SectionProgressSummary;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -112,9 +113,7 @@ class StudentProfileResource extends JsonResource
             'lesson_progress' => $this->when($this->includeLearningSnapshot, [
                 'completed_lessons' => $completedLessons,
                 'total_lessons_accessed' => $accessedLessons,
-                'completion_rate' => $accessedLessons > 0
-                    ? round(($completedLessons / $accessedLessons) * 100, 2)
-                    : 0,
+                'completion_rate' => SectionProgressSummary::percentage($completedLessons, $accessedLessons),
             ]),
             'interests' => $this->when(
                 $this->includeLearningSnapshot,

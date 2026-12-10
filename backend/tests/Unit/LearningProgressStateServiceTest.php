@@ -42,6 +42,15 @@ final class LearningProgressStateServiceTest extends TestCase
         self::assertNull($state['next_section']);
     }
 
+    public function test_an_empty_course_is_not_completed_by_unrelated_history(): void
+    {
+        $state = (new LearningProgressStateService)->summarize(collect(), collect([10]));
+        self::assertFalse($state['is_completed']);
+        self::assertSame(0, $state['completed_sections']);
+        self::assertSame(0.0, $state['progress_percentage']);
+        self::assertNull($state['next_section']);
+    }
+
     private function section(
         int $id,
         string $type,

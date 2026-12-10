@@ -41,7 +41,7 @@ final class LearningProgressStateService
             'total_sections' => $total,
             'completed_sections' => $completedCount,
             'progress_percentage' => SectionProgressSummary::percentage($completedCount, $total),
-            'is_completed' => $total > 0 && $completedCount === $total,
+            'is_completed' => SectionProgressSummary::isComplete($completedCount, $total),
             'next_section' => $next ? $this->nextSection($next) : null,
         ];
     }

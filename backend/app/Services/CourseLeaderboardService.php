@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Course;
 use App\Models\User;
 use App\Support\BusinessClock;
+use App\Support\SectionProgressSummary;
 use Carbon\Carbon;
 
 final readonly class CourseLeaderboardService
@@ -116,10 +117,7 @@ final readonly class CourseLeaderboardService
     {
         $completedSections = $user->sectionProgress;
         $completedCount = $completedSections->count();
-        $progressPercentage = $totalSections > 0
-            ? ($completedCount / $totalSections) * 100
-            : 0;
-        $isFullyCompleted = $completedCount === $totalSections && $totalSections > 0;
+        $isFullyCompleted = SectionProgressSummary::isComplete($completedCount, $totalSections);
         $firstCompletionDate = $isFullyCompleted
             ? $completedSections->max('completed_at')
             : null;
@@ -131,7 +129,7 @@ final readonly class CourseLeaderboardService
                 'completed_sections' => $completedCount,
                 'total_sections' => $totalSections,
                 'projects_enabled' => $projectsEnabled,
-                'progress_percentage' => round($progressPercentage, 2),
+                'progress_percentage' => SectionProgressSummary::percentage($completedCount, $totalSections),
                 'is_fully_completed' => $isFullyCompleted,
                 'first_completion_date' => $this->formatCompletionDate($firstCompletionDate),
             ],

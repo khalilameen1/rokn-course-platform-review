@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Support\SectionProgressSummary;
-
 use App\Models\Course;
 use App\Models\CourseEnrollment;
 use App\Models\Level;
 use App\Models\User;
+use App\Support\SectionProgressSummary;
 
 final readonly class UserPathProgressService
 {
@@ -115,13 +114,13 @@ final readonly class UserPathProgressService
                 return [(int) $course->id => [
                     'total' => $total,
                     'completed' => $completed,
-                    'percentage' => $total > 0 ? ($completed / $total) * 100 : 0.0,
+                    'is_completed' => SectionProgressSummary::isComplete($completed, $total),
                 ]];
             });
             $currentCourse = $coursesWithLevels->first(function (Course $course) use (
                 $courseProgress
             ): bool {
-                return (float) ($courseProgress->get((int) $course->id)['percentage'] ?? 0) < 100;
+                return ! ($courseProgress->get((int) $course->id)['is_completed'] ?? false);
             }) ?? $coursesWithLevels->last();
             $currentLevel = $currentCourse?->level;
 

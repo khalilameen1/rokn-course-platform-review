@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Course;
 use App\Models\CourseEnrollment;
 use App\Models\StudentSectionProgress;
+use App\Support\SectionProgressSummary;
 
 final class CourseLearningHealthService
 {
@@ -62,7 +63,7 @@ final class CourseLearningHealthService
                 ->filter(fn (StudentSectionProgress $progress): bool => $entitledIds->has((int) $progress->course_section_id))
                 ->count();
             $started += (int) ($count > 0);
-            $completed += (int) ($count === $total);
+            $completed += (int) SectionProgressSummary::isComplete($count, $total);
             $sumProgress += $count / $total;
         }
 

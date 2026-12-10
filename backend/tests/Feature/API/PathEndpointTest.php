@@ -12,6 +12,7 @@ use App\Services\CourseAccessPlanService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Feature tests covering Educational Path API endpoints:
@@ -180,7 +181,7 @@ class PathEndpointTest extends ApiTestCase
         return ['different ranks' => [2], 'same rank in publication order' => [1]];
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('nextLevelRanks')]
+    #[DataProvider('nextLevelRanks')]
     public function test_authenticated_user_can_view_user_paths(int $nextRank): void
     {
         $currentLevelId = DB::table('levels')->insertGetId([
@@ -281,5 +282,43 @@ class PathEndpointTest extends ApiTestCase
             $currentLevelId,
             collect($response->json('data.0.levels'))->pluck('id')->all()
         );
+
+        $nextModule = (array) DB::table('course_modules')->where('id', $this->moduleId)->first();
+        unset($nextModule['id']);
+        $nextModule['course_id'] = $nextCourseId;
+        $nextModuleId = DB::table('course_modules')->insertGetId($nextModule);
+        $nextLesson = (array) DB::table('lessons')->where('id', 10)->first();
+        unset($nextLesson['id']);
+        $nextLesson['list_id'] = $nextCourseId;
+        $nextLessonId = DB::table('lessons')->insertGetId($nextLesson);
+        $nextSectionId = DB::table('course_sections')->where('course_id', $nextCourseId)->value('id');
+        DB::table('course_sections')->where('id', $nextSectionId)->update([
+            'module_id' => $nextModuleId, 'section_type' => 'lesson',
+            'sectionable_type' => Lesson::class, 'sectionable_id' => $nextLessonId,
+        ]);
+        DB::table('course_enrollments')->insert([
+            'user_id' => $this->user->id, 'course_id' => $nextCourseId,
+            'is_active' => true, 'enrolled_at' => now(),
+        ]);
+        $this->getJson('/api/v1/user/paths')->assertOk()
+            ->assertJsonPath('data.0.current_level.id', $currentLevelId);
+
+        DB::table('student_section_progress')->insert([
+            'user_id' => $this->user->id, 'course_section_id' => $this->sectionId,
+            'is_completed' => true, 'completed_at' => now(),
+        ]);
+        $this->getJson('/api/v1/user/paths')->assertOk()
+            ->assertJsonPath('data.0.current_level.id', $nextLevelId)
+            ->assertJsonPath('data.0.current_level_progress_percentage', 0)
+            ->assertJsonPath('data.0.progress_percentage', 66.67);
+
+        DB::table('student_section_progress')->insert([
+            'user_id' => $this->user->id, 'course_section_id' => $nextSectionId,
+            'is_completed' => true, 'completed_at' => now(),
+        ]);
+        $this->getJson('/api/v1/user/paths')->assertOk()
+            ->assertJsonPath('data.0.current_level.id', $nextLevelId)
+            ->assertJsonPath('data.0.current_level_progress_percentage', 100)
+            ->assertJsonPath('data.0.progress_percentage', 100);
     }
 }

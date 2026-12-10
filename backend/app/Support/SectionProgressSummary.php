@@ -11,6 +11,11 @@ use Illuminate\Support\Collection;
 /** Pure projection of an already-entitled section sequence and lineage-resolved progress. */
 final class SectionProgressSummary
 {
+    public static function isComplete(int $completed, int $total): bool
+    {
+        return $total > 0 && $completed === $total;
+    }
+
     public static function percentage(int $completed, int $total, int $precision = 2): float
     {
         return $total > 0 ? round(($completed / $total) * 100, $precision) : 0.0;
