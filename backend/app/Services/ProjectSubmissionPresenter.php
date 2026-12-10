@@ -134,9 +134,9 @@ final readonly class ProjectSubmissionPresenter
         string $reportStatus,
         ?bool $resolvedReplyEligibility
     ): array {
-        $canReply = $thread->status === 'ready' && (
-            $resolvedReplyEligibility ?? ($this->feedbackThreads->activeReplyContract($thread) !== null)
-        );
+        $canReply = $resolvedReplyEligibility !== null
+            ? $this->feedbackThreads->canReplyWithEntitlement($thread, $resolvedReplyEligibility)
+            : $this->feedbackThreads->activeReplyContract($thread) !== null;
 
         return [
             'id' => (string) $thread->public_id,

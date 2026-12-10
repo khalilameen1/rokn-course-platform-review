@@ -18,6 +18,7 @@ use App\Models\ProjectSubmission;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Services\CourseAccessPlanService;
+use App\Services\ProjectSubmissionPresenter;
 use App\Support\ProjectSubmissionEvaluationSnapshot;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
@@ -125,6 +126,28 @@ final class CourseResourceProjectSubmissionContractTest extends TestCase
             DB::disableQueryLog();
             DB::flushQueryLog();
         }
+    }
+
+    public function test_course_map_and_full_thread_follow_report_state_changes_with_the_same_reply_entitlement(): void
+    {
+        Bus::fake();
+        Http::preventStrayRequests();
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
+        [$user, $course, $project, $submission] = $this->reportedSubmission(discussionEnabled: true);
+        $this->actingAs($user, 'api');
+        $thread = $submission->feedbackThread;
+
+        foreach (['ready' => true, 'processing' => false, 'failed' => false] as $status => $canReply) {
+            $thread->update(['status' => $status]);
+            $map = $this->getJson("/api/v1/courses/{$course->id}/details")->assertOk();
+            $summary = $map->json('data.modules.0.sections.0.content.latest_submission');
+            $full = app(ProjectSubmissionPresenter::class)->present($submission->fresh());
+            self::assertSame($canReply, $summary['can_reply'], $status);
+            self::assertSame($canReply, $full['can_reply'], $status);
+            self::assertSame($full['report_status'], $summary['report_status'], $status);
+            self::assertSame([], $summary['feedback_thread']['messages']);
+        }
+        Http::assertNothingSent();
     }
 
     // An existing report uses the current reply capability after a plan upgrade:

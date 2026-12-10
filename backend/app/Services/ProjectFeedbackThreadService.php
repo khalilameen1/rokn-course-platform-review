@@ -491,11 +491,17 @@ final class ProjectFeedbackThreadService
 
         $terms = $this->accessPlans->termsForEnrollment($enrollment);
         $contract = $this->accessPlans->publicPayloadFromTerms($terms ?? []);
-        if ($thread->status !== 'ready' || ! $terms || ! (bool) $contract['project_thread_reply_enabled']) {
+        if (! $terms || ! $this->canReplyWithEntitlement($thread, (bool) $contract['project_thread_reply_enabled'])) {
             return ['reason' => 'reply_not_included'];
         }
 
         return ['reason' => null, 'enrollment' => $enrollment, 'terms' => $terms, 'contract' => $contract];
+    }
+
+    /** The outline reuses its enrollment decision without fetching each report's transcript or funding again. */
+    public function canReplyWithEntitlement(ProjectFeedbackThread $thread, bool $enrollmentAllowsReply): bool
+    {
+        return $thread->status === 'ready' && $enrollmentAllowsReply;
     }
 
     private function safeBody(string $body, int $limit): string
