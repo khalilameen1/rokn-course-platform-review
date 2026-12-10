@@ -21,6 +21,7 @@ jest.mock('@react-navigation/native', () => ({
     useEffect(() => (focused ? effect() : undefined), [effect, focused]);
   },
 }));
+jest.mock('../src/services/api/walletEconomy', () => ({getRewardHistoryPage: jest.fn()}));
 jest.mock('../src/services/roknApi', () => ({
   getWallet: (...args: unknown[]) => mockWallet(...args),
   getCoinPackages: (...args: unknown[]) => mockPackages(...args),
@@ -57,7 +58,7 @@ const task = (status: CoinTask['status']): CoinTask => ({
   serverId: '12',
   actionKey: 'link_whatsapp',
   title: 'اربط واتسابك بركن',
-  description: '',
+
   reward: 15,
   requiresExternalVisit: true,
   status,
