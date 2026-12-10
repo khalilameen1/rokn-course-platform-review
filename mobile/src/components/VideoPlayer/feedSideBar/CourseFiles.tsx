@@ -1,3 +1,5 @@
+import Download from 'lucide-react-native/icons/download';
+import Paperclip from 'lucide-react-native/icons/paperclip';
 import promptCopy from '../../../config/contracts/attachment_prompt_copy.json';
 import React, {useEffect, useRef, useState, useMemo} from 'react';
 import {
@@ -7,11 +9,11 @@ import {
   ActivityIndicator,
   AccessibilityInfo,
 } from 'react-native';
-import Svg, {Path} from 'react-native-svg';
 import {Palette, rtlRowStyle} from '../../../constants/designSystem';
 import {CopyIcon} from '../../ui/CopyIcon';
 import {AttachmentIcon} from './FeedActions';
 import {feedSideBarStyles as styles} from './styles';
+import {attachmentDisplayType} from '../attachmentMetadata';
 import {openCourseAttachment} from '../attachmentActions';
 import {useAttachmentDownloadCancellation} from '../attachmentDownloadNotice';
 import type {CourseAttachment, CourseLearningData} from '../types';
@@ -100,16 +102,7 @@ export function CourseFiles({
           gap: 8,
           marginBottom: 10,
         }}>
-        <Svg accessible={false} width={22} height={22} viewBox="0 0 24 24">
-          <Path
-            d="M21.4 11.6 12 21a6 6 0 0 1-8.5-8.5L14.3 1.8a4 4 0 0 1 5.7 5.7L9.9 17.6a2 2 0 0 1-2.8-2.8l9-9"
-            fill="none"
-            stroke="#d5e2f5"
-            strokeWidth={1.8}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </Svg>
+        <Paperclip accessible={false} size={22} color="#d5e2f5" strokeWidth={1.8} />
         <Text accessibilityRole="header" style={styles.attachmentTitle}>
           {authoredTitle || 'ملفات الكورس'}
         </Text>
@@ -120,9 +113,8 @@ export function CourseFiles({
       <View style={styles.attachmentList}>
         {attachments.map(attachment => {
           const direct = attachment.external && Boolean(attachment.sourceUrl);
-          const copyLabel = direct
-            ? 'نسخ رابط التحميل المباشر'
-            : 'نسخ رابط الملف';
+          const typeLabel = shortType(attachmentDisplayType(attachment));
+          const copyLabel = 'نسخ رابط التحميل';
           const copied =
             copyReceipt?.visit === attachmentVisit &&
             copyReceipt.key === `${course.id}:${attachment.id}`;
@@ -152,10 +144,10 @@ export function CourseFiles({
                 pressed && styles.pressed,
               ]}>
               <View style={styles.attachmentGlyph}>
-                {shortType(attachment.fileType) ? (
+                {typeLabel ? (
                   <Text
                     style={{fontSize: 11, fontWeight: '700', color: '#b8cfff'}}>
-                    {shortType(attachment.fileType)}
+                    {typeLabel}
                   </Text>
                 ) : (
                   <AttachmentIcon />
@@ -167,9 +159,9 @@ export function CourseFiles({
                   {attachment.platform === 'computer'
                     ? direct
                       ? 'ملف للكمبيوتر'
-                      : 'ملف للكمبيوتر يفتح بحسابك في رُكن'
+                      : 'ملف للكمبيوتر · رابط تحميل مؤقت'
                     : attachment.fileSize ||
-                      (!shortType(attachment.fileType)
+                      (!typeLabel
                         ? attachment.fileType
                         : null) ||
                       ''}
@@ -216,20 +208,7 @@ export function CourseFiles({
                     justifyContent: 'center',
                     gap: 6,
                   }}>
-                  <Svg
-                    accessible={false}
-                    width={21}
-                    height={21}
-                    viewBox="0 0 24 24">
-                    <Path
-                      d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"
-                      fill="none"
-                      stroke="#d5e2f5"
-                      strokeWidth={1.8}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </Svg>
+                  <Download accessible={false} size={21} color="#d5e2f5" strokeWidth={1.8} />
                   {customAction && (
                     <Text style={styles.attachmentAction}>{customAction}</Text>
                   )}
