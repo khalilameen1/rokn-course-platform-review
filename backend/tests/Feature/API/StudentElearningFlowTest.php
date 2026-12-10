@@ -218,19 +218,19 @@ class StudentElearningFlowTest extends ApiTestCase
         $lesson = Lesson::with('courseSection')->findOrFail(10);
         $service = app(LearningEvidenceService::class);
 
-        $service->recordHeartbeat($this->user, $lesson, 0, 120);
+        $service->recordHeartbeat($this->user, $lesson, 0);
         $this->travel(10)->seconds();
-        $firstSession = $service->recordHeartbeat($this->user, $lesson, 10, 120);
+        $firstSession = $service->recordHeartbeat($this->user, $lesson, 10);
         self::assertSame(10, $firstSession['verified_seconds']);
 
-        $newSession = $service->recordHeartbeat($this->user, $lesson, 90, 120, [
+        $newSession = $service->recordHeartbeat($this->user, $lesson, 90, [
             'position_seconds' => 0,
             'recorded_at' => null,
         ]);
         self::assertSame(10, $newSession['verified_seconds']);
 
         $this->travel(10)->seconds();
-        $continuedSession = $service->recordHeartbeat($this->user, $lesson, 100, 120, [
+        $continuedSession = $service->recordHeartbeat($this->user, $lesson, 100, [
             'position_seconds' => 90,
             'recorded_at' => now()->subSeconds(10),
         ]);

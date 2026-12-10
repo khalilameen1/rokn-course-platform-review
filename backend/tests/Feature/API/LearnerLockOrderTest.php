@@ -397,9 +397,9 @@ final class LearnerLockOrderTest extends ApiTestCase
         $session = $this->enrolledTwoLessonCourse();
         $lesson = Lesson::with('courseSection')->findOrFail($session->lesson_id);
         $evidence = app(LearningEvidenceService::class);
-        $evidence->recordHeartbeat($this->user, $lesson, 0, 25);
+        $evidence->recordHeartbeat($this->user, $lesson, 0);
         $this->travel(10)->seconds();
-        self::assertTrue($evidence->recordHeartbeat($this->user, $lesson, 20, 25)['eligible_for_completion']);
+        self::assertTrue($evidence->recordHeartbeat($this->user, $lesson, 20)['eligible_for_completion']);
         $deactivated = false;
         $this->deactivateBeforeLearnerLock(1, $deactivated);
 

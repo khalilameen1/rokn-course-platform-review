@@ -51,10 +51,7 @@ class WatchingLog extends Model
      */
     public function resumeTiming(int $position): array
     {
-        $providerDuration = max(0, (int) ($this->lesson?->mediaState->duration_seconds ?? 0));
-        $duration = $providerDuration > 0
-            ? $providerDuration
-            : max(0, (int) ($this->duration_seconds ?? 0));
+        $duration = $this->lesson?->providerDurationSeconds() ?? max(0, (int) ($this->duration_seconds ?? 0));
 
         return [
             'duration_seconds' => $duration,

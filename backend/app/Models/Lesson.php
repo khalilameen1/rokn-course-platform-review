@@ -101,6 +101,15 @@ class Lesson extends Model
         return $this->hasOne(LessonMediaState::class);
     }
 
+    public function providerDurationSeconds(): ?int
+    {
+        $duration = (int) ($this->relationLoaded('mediaState')
+            ? $this->mediaState?->duration_seconds
+            : $this->mediaState()->value('duration_seconds'));
+
+        return $duration > 0 ? $duration : null;
+    }
+
     public function isPlayablePreview(): bool
     {
         return (bool) $this->is_opened && $this->hasReadyMediaState();

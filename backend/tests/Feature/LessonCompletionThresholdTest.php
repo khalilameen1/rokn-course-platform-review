@@ -11,22 +11,22 @@ use Tests\Support\LearningPlatformTestCase;
 
 final class LessonCompletionThresholdTest extends LearningPlatformTestCase
 {
-    public function test_client_duration_cannot_create_or_lower_the_completion_threshold(): void
+    public function test_only_a_provider_duration_sets_the_completion_threshold(): void
     {
-        $lesson = new Lesson(['duration_minutes' => null]);
+        $lesson = new Lesson(['duration_minutes' => 10]);
         config()->set('learning_evidence.minimum_verified_seconds', 20);
         config()->set('learning_evidence.required_fraction', 0.80);
 
         $service = app(LearningEvidenceService::class);
-        self::assertNull($service->requiredSeconds($lesson, 1));
+        self::assertNull($service->requiredSeconds($lesson));
 
-        $lesson->duration_minutes = 1;
         $mediaState = new LessonMediaState([
             'duration_seconds' => 60,
         ]);
         $mediaState->exists = true;
         $lesson->setRelation('mediaState', $mediaState);
-        self::assertSame(48, $service->requiredSeconds($lesson, 1));
-        self::assertSame(48, $service->requiredSeconds($lesson, 3600));
+        self::assertSame(48, $service->requiredSeconds($lesson));
+        $mediaState->duration_seconds = 9;
+        self::assertSame(8, $service->requiredSeconds($lesson));
     }
 }

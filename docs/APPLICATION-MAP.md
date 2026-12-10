@@ -681,7 +681,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 قرار حفظ موضع الاستكمال و`tracking_enabled` في الرد بيطلعوا من إعداد سجل المشاهدة وقت قفل الطالب للحفظ. إثبات المشاهدة بيتسجل حتى لو الطالب قفل سجل الاستكمال.
 حالة تفعيل الحساب تُقرأ من سجل الطالب وقت قفله لقبول المشاهدة وحفظ موضع الاستكمال وإكمال القسم. تعطيل الحساب من الداش يسري على أي عملية لم تحصل على القفل بعد.
 
-[WatchingLog::resumeTiming](../backend/app/Models/WatchingLog.php) owns displayed duration and playhead percentage for watch history and My Corner; verified completion remains in `LearningEvidenceService`.
+[Lesson::providerDurationSeconds](../backend/app/Models/Lesson.php) supplies the reconciled duration to watch admission, learning evidence and resume display. [WatchingLog::resumeTiming](../backend/app/Models/WatchingLog.php) can use the saved duration for the displayed playhead percentage. `LearningEvidenceService` requires provider duration for new verified completion and retains earned completion.
 
 `SectionProgressSummary` owns exact completion and display percentages after entitlement and revision filtering. `LearningProgressStateService`, path progress, the leaderboard and course health consume that decision. The mobile learning contract carries course `is_completed` as `completed` through cached dashboards, course cards and continuation. Display percentages do not decide completion or certificate eligibility. Learning profile statistics are projected by `StudentProfileResource`; serializing `User` does not query raw learning history.
 

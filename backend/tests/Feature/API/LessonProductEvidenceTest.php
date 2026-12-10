@@ -35,12 +35,12 @@ final class LessonProductEvidenceTest extends ApiTestCase
     {
         $lesson = $this->lesson();
         $service = app(LearningEvidenceService::class);
-        $service->recordHeartbeat($this->user, $lesson, 0, 25);
-        $service->recordHeartbeat($this->user, $lesson, 25, 25);
-        $service->recordHeartbeat($this->user, $lesson, 0, 25);
+        $service->recordHeartbeat($this->user, $lesson, 0);
+        $service->recordHeartbeat($this->user, $lesson, 25);
+        $service->recordHeartbeat($this->user, $lesson, 0);
         self::assertSame(0, ProductEvent::count());
         $this->travel(10)->seconds();
-        $first = $service->recordHeartbeat($this->user, $lesson, 10, 25);
+        $first = $service->recordHeartbeat($this->user, $lesson, 10);
         self::assertSame(10, $first['credited_seconds']);
         $started = ProductEvent::query()->sole();
         self::assertSame('lesson_started', $started->event_name);
@@ -50,7 +50,7 @@ final class LessonProductEvidenceTest extends ApiTestCase
         self::assertNull($started->session_key);
         self::assertTrue($started->occurred_at->equalTo(now()));
         $this->travel(5)->seconds();
-        $service->recordHeartbeat($this->user, $lesson, 15, 25);
+        $service->recordHeartbeat($this->user, $lesson, 15);
         self::assertSame(1, ProductEvent::count());
     }
 
@@ -59,15 +59,15 @@ final class LessonProductEvidenceTest extends ApiTestCase
         $this->subscribeToLessonTransitions();
         $lesson = $this->lesson();
         $service = app(LearningEvidenceService::class);
-        $service->recordHeartbeat($this->user, $lesson, 0, 25);
+        $service->recordHeartbeat($this->user, $lesson, 0);
         $this->travel(10)->seconds();
-        $service->recordHeartbeat($this->user, $lesson, 10, 25);
+        $service->recordHeartbeat($this->user, $lesson, 10);
         $this->travel(10)->seconds();
-        $completed = $service->recordHeartbeat($this->user, $lesson, 20, 25);
+        $completed = $service->recordHeartbeat($this->user, $lesson, 20);
         self::assertTrue($completed['eligible_for_completion']);
         self::assertSame(['lesson_started', 'lesson_completed'], ProductEvent::orderBy('id')->pluck('event_name')->all());
         $this->travel(5)->seconds();
-        $service->recordHeartbeat($this->user, $lesson, 25, 25);
+        $service->recordHeartbeat($this->user, $lesson, 25);
         self::assertSame(2, ProductEvent::count());
         self::assertSame(2, OutboxEvent::where('aggregate_type', 'product_event')->count());
         self::assertTrue(ProductEvent::where('event_name', 'lesson_completed')->sole()->occurred_at
@@ -84,7 +84,7 @@ final class LessonProductEvidenceTest extends ApiTestCase
     {
         $lesson = $this->lesson();
         $service = app(LearningEvidenceService::class);
-        $service->recordHeartbeat($this->user, $lesson, 0, 25);
+        $service->recordHeartbeat($this->user, $lesson, 0);
         $start = now()->toImmutable();
         $this->travel(61)->seconds();
         $sample = [
@@ -92,7 +92,7 @@ final class LessonProductEvidenceTest extends ApiTestCase
             'previous_observed_at_ms' => $start->getTimestampMs(), 'observed_at_ms' => now()->getTimestampMs(),
             'checkpoints' => [['at' => $start->addSeconds(30)->getTimestampMs(), 'position' => 12]],
         ];
-        $service->recordHeartbeat($this->user, $lesson, 24, 25, $sample);
+        $service->recordHeartbeat($this->user, $lesson, 24, $sample);
         self::assertSame(24, (int) LessonWatchEvidence::query()->sole()->verified_seconds);
     }
 
@@ -100,10 +100,10 @@ final class LessonProductEvidenceTest extends ApiTestCase
     {
         $lesson = $this->lesson();
         $service = app(LearningEvidenceService::class);
-        $service->recordHeartbeat($this->user, $lesson, 0, 25);
+        $service->recordHeartbeat($this->user, $lesson, 0);
         $start = now()->toImmutable();
         $this->travel(61)->seconds();
-        $service->recordHeartbeat($this->user, $lesson, 24, 25, [
+        $service->recordHeartbeat($this->user, $lesson, 24, [
             'position_seconds' => 0, 'recorded_at' => $start, 'is_discontinuous' => true,
             'previous_observed_at_ms' => $start->getTimestampMs(), 'observed_at_ms' => now()->getTimestampMs(),
             'checkpoints' => [['at' => $start->addSeconds(30)->getTimestampMs(), 'position' => 12]],
@@ -116,13 +116,13 @@ final class LessonProductEvidenceTest extends ApiTestCase
         $this->subscribeToLessonTransitions();
         $lesson = $this->lesson();
         $service = app(LearningEvidenceService::class);
-        $service->recordHeartbeat($this->user, $lesson, 0, 25);
+        $service->recordHeartbeat($this->user, $lesson, 0);
         $original = LessonWatchEvidence::query()->sole();
         $this->travel(10)->seconds();
         $key = config('app.key');
         config(['app.key' => '']);
         try {
-            $service->recordHeartbeat($this->user, $lesson, 20, 25);
+            $service->recordHeartbeat($this->user, $lesson, 20);
             self::fail('A failed event writer must not commit learning evidence.');
         } catch (\RuntimeException $exception) {
             self::assertSame('APP_KEY is required for product-event pseudonyms.', $exception->getMessage());
@@ -136,7 +136,7 @@ final class LessonProductEvidenceTest extends ApiTestCase
         self::assertTrue($rolledBack->last_heartbeat_at->equalTo($original->last_heartbeat_at));
         self::assertSame(0, ProductEvent::count());
         self::assertSame(0, OutboxEvent::count());
-        $result = $service->recordHeartbeat($this->user, $lesson, 20, 25);
+        $result = $service->recordHeartbeat($this->user, $lesson, 20);
         self::assertTrue($result['eligible_for_completion']);
         self::assertSame(['lesson_started', 'lesson_completed'], ProductEvent::orderBy('id')->pluck('event_name')->all());
         self::assertSame(2, OutboxEvent::count());
@@ -151,14 +151,14 @@ final class LessonProductEvidenceTest extends ApiTestCase
             'last_heartbeat_at' => now(), 'created_at' => now()->subDay()]);
         $this->travel(10)->seconds();
         $service = app(LearningEvidenceService::class);
-        $partial = $service->recordHeartbeat($this->user, $lesson, 20, 25);
+        $partial = $service->recordHeartbeat($this->user, $lesson, 20);
         self::assertSame(10, $partial['verified_seconds']);
         self::assertFalse($partial['eligible_for_completion']);
         self::assertSame(0, ProductEvent::count());
 
-        $service->recordHeartbeat($this->user, $lesson, 0, 25);
+        $service->recordHeartbeat($this->user, $lesson, 0);
         $this->travel(10)->seconds();
-        $complete = $service->recordHeartbeat($this->user, $lesson, 10, 25);
+        $complete = $service->recordHeartbeat($this->user, $lesson, 10);
         self::assertTrue($complete['eligible_for_completion']);
         self::assertSame(['lesson_completed'], ProductEvent::pluck('event_name')->all());
         $this->travel(1)->seconds();
@@ -180,7 +180,7 @@ final class LessonProductEvidenceTest extends ApiTestCase
         $service->carryCompletedRevisionForward($this->user, $source, $target,
             ['eligible_for_completion' => true, 'required_seconds' => 20]);
         $this->travel(10)->seconds();
-        $service->recordHeartbeat($this->user, $target, 25, 25);
+        $service->recordHeartbeat($this->user, $target, 25);
         self::assertSame(0, ProductEvent::count());
     }
 

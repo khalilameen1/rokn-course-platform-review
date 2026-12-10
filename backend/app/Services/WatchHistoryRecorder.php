@@ -113,9 +113,7 @@ final readonly class WatchHistoryRecorder
             return ['state' => self::LESSON_UNAVAILABLE, 'data' => null];
         }
 
-        // The reconciled media row is the sole duration authority. Accepting
-        // the player's duration would create a second completion clock.
-        $duration = max(0, (int) ($lesson->mediaState->duration_seconds ?? 0));
+        $duration = $lesson->providerDurationSeconds() ?? 0;
         $position = min((int) ($sample['position_seconds'] ?? 0), $duration);
 
         $playbackState = $this->acceptSample($user, $lesson, $sample, $position, $duration, $courseId);
@@ -352,7 +350,6 @@ final readonly class WatchHistoryRecorder
                     $learner,
                     $lesson,
                     $position,
-                    $duration,
                     $sessionResult['previous_sample'] ?? null,
                     $courseId
                 );

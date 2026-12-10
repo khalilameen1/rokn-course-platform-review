@@ -20,7 +20,6 @@ final readonly class LearningEvidenceService
         User $user,
         Lesson $lesson,
         int $positionSeconds,
-        ?int $clientDurationSeconds,
         ?array $previousPlaybackSample = null,
         ?int $reportCourseId = null
     ): array {
@@ -34,7 +33,6 @@ final readonly class LearningEvidenceService
             $lesson,
             $sectionId,
             $positionSeconds,
-            $clientDurationSeconds,
             $previousPlaybackSample,
             $reportCourseId
         ): array {
@@ -66,13 +64,8 @@ final readonly class LearningEvidenceService
 
             $hadCredit = (int) $evidence->verified_seconds > 0;
             $wasCompleted = $evidence->completed_at !== null;
-            $trustedDuration = $this->trustedDurationSeconds($lesson);
-            $observedDuration = max(
-                0,
-                (int) ($evidence?->duration_seconds ?? 0),
-                (int) ($clientDurationSeconds ?? 0),
-                (int) ($trustedDuration ?? 0)
-            ) ?: null;
+            $providerDuration = $lesson->providerDurationSeconds();
+            $observedDuration = max(0, (int) $evidence->duration_seconds, (int) $providerDuration) ?: null;
             $now = now();
             $credited = 0;
 
@@ -148,7 +141,7 @@ final readonly class LearningEvidenceService
                 $evidence->last_heartbeat_at = $now;
             }
 
-            $required = $this->requiredSeconds($lesson, $observedDuration);
+            $required = $this->thresholdForProviderDuration($providerDuration);
             if ($required !== null && (int) $evidence->verified_seconds >= $required && ! $evidence->completed_at) {
                 $evidence->completed_at = $now;
             }
@@ -182,7 +175,7 @@ final readonly class LearningEvidenceService
     public function evidenceFor(User $user, Lesson $lesson): array
     {
         $evidence = $this->revisionReads->lessonEvidence((int) $user->id, (int) $lesson->id);
-        $required = $this->requiredSeconds($lesson, $evidence?->duration_seconds);
+        $required = $this->requiredSeconds($lesson);
 
         return [
             'evidence_id' => $evidence?->id,
@@ -273,7 +266,8 @@ final readonly class LearningEvidenceService
             return null;
         }
         $currentSectionId = (int) ($currentLesson->courseSection?->id ?? 0);
-        $required = $this->requiredSeconds($currentLesson);
+        $providerDuration = $currentLesson->providerDurationSeconds();
+        $required = $this->thresholdForProviderDuration($providerDuration);
         if ($currentSectionId < 1 || $required === null) {
             return null;
         }
@@ -282,6 +276,7 @@ final readonly class LearningEvidenceService
             $user,
             $currentLesson,
             $currentSectionId,
+            $providerDuration,
             $required,
             $sourceEvidence
         ): array {
@@ -289,7 +284,7 @@ final readonly class LearningEvidenceService
                 'user_id' => $user->id,
                 'lesson_id' => $currentLesson->id,
                 'course_section_id' => $currentSectionId,
-                'duration_seconds' => $this->trustedDurationSeconds($currentLesson),
+                'duration_seconds' => $providerDuration,
                 'verified_seconds' => 0,
                 'last_position_seconds' => 0,
                 'last_heartbeat_at' => now(),
@@ -305,7 +300,7 @@ final readonly class LearningEvidenceService
                 'course_section_id' => $currentSectionId,
                 'duration_seconds' => max(
                     (int) ($target->duration_seconds ?? 0),
-                    (int) ($this->trustedDurationSeconds($currentLesson) ?? 0)
+                    (int) $providerDuration
                 ) ?: null,
                 // Meeting the old published lesson's verified threshold is a
                 // grandfathered completion fact, not client-supplied time.
@@ -328,37 +323,25 @@ final readonly class LearningEvidenceService
         }, 3);
     }
 
-    public function requiredSeconds(Lesson $lesson, ?int $observedDuration = null): ?int
+    public function requiredSeconds(Lesson $lesson): ?int
     {
-        $minimum = max(10, (int) config('learning_evidence.minimum_verified_seconds', 20));
-        $trustedDuration = $this->trustedDurationSeconds($lesson);
-        // Only server-owned duration can authorize completion.
-        if ($trustedDuration === null) {
+        return $this->thresholdForProviderDuration($lesson->providerDurationSeconds());
+    }
+
+    private function thresholdForProviderDuration(?int $duration): ?int
+    {
+        if ($duration === null) {
             return null;
         }
-        $duration = $trustedDuration;
+        $minimum = max(10, (int) config('learning_evidence.minimum_verified_seconds', 20));
         $fraction = max(0.5, min(0.95, (float) config('learning_evidence.required_fraction', 0.80)));
 
         // Short videos use the same completion fraction without the floor.
-        if ($duration > 0 && $duration < $minimum) {
+        if ($duration < $minimum) {
             return max(1, (int) ceil($duration * $fraction));
         }
 
         return max($minimum, (int) ceil($duration * $fraction));
-    }
-
-    private function trustedDurationSeconds(Lesson $lesson): ?int
-    {
-        $mediaDuration = (int) (
-            $lesson->relationLoaded('mediaState')
-                ? $lesson->mediaState?->duration_seconds
-                : $lesson->mediaState()->value('duration_seconds')
-        );
-        if ($mediaDuration > 0) {
-            return $mediaDuration;
-        }
-
-        return null;
     }
 
     /**
