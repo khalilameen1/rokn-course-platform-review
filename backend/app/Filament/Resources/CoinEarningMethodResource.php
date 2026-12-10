@@ -70,7 +70,7 @@ final class CoinEarningMethodResource extends DomainResource
             Section::make('المهمة')->columns(2)->schema([
                 $trimmed('title_ar')->label('العنوان بالعربية')->required(),
                 $trimmed('title_en')->label('العنوان بالإنجليزية')->required()->extraInputAttributes(['dir' => 'ltr']),
-                TextInput::make('coins_amount')->label('عدد العملات')->required()->integer()->minValue(1),
+                TextInput::make('coins_amount')->label('عدد العملات')->required()->integer()->minValue(1)->maxValue(\App\Services\LearningRewardConfigurationService::MAX_CONFIGURED_COINS),
                 $trimmed('action_key')->label('مفتاح الإجراء')->required()->rules([Rule::notIn(CoinEarningMethod::AUTOMATIC_ACTION_KEYS)])
                     ->extraInputAttributes(['dir' => 'ltr']),
                 TextInput::make('sort_order')->label('ترتيب الظهور')->integer()->minValue(0)->maxValue(CoinEarningMethod::MAX_SORT_ORDER)->default(CoinEarningMethod::AUTHORING_DEFAULTS['sort_order']),

@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\ProductAnalytics;
 use App\Filament\Pages\ProductOperations;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Models\Course;
 use App\Models\Lesson;
+use App\Models\StaffRole;
+use App\Models\StoreNotificationEvent;
+use App\Models\StorePurchase;
 use App\Models\User;
 use App\Services\BunnyDeliveryService;
 use App\Services\BunnyService;
 use App\Services\MediaHealthService;
 use App\Services\MediaReconciliationService;
+use App\Services\StaffRoleService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -32,6 +37,47 @@ final class FilamentProductOperationsTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('operations'));
     }
 
+    public function test_operations_capability_does_not_include_financial_projections(): void
+    {
+        $owner = auth('web')->user();
+        $operator = User::query()->forceCreate(['role' => 'moderator', 'active' => true]);
+        $roles = app(StaffRoleService::class);
+        $roles->seedDefaults();
+        $role = StaffRole::query()->create(['name' => 'product-operator', 'guard_name' => 'web']);
+        $role->givePermissionTo('operations.read');
+        $roles->assign($owner, $operator->id, [$role->id]);
+        $this->actingAs($operator, 'web');
+        StoreNotificationEvent::query()->create([
+            'provider' => StorePurchase::PROVIDER_GOOGLE,
+            'event_id' => 'review-reference',
+            'event_type' => 'REFUND',
+            'status' => StoreNotificationEvent::STATUS_REVIEW_REQUIRED,
+            'payload_sha256' => hash('sha256', 'fixture'),
+            'payload' => ['provider_details' => 'fixture'],
+            'received_at' => now(),
+        ]);
+
+        $analytics = Livewire::test(ProductAnalytics::class)
+            ->fillForm(['period' => 'all'])->call('applyReportFilters')
+            ->assertOk()->assertSee('الاستخدام المرصود')->assertDontSee('التحصيل حسب القناة')->assertDontSee('الاستهلاك المؤكد بالدولار');
+        $report = $analytics->instance()->report();
+        self::assertNull($report['paymentChannelReport']);
+        self::assertNull($report['invoiceReport']);
+        self::assertNull($report['analytics']['ai']);
+
+        $operations = Livewire::test(ProductOperations::class)->assertOk()
+            ->assertSee('مراجعة إشعارات المتاجر')->assertSee('review-reference')->assertSee('أعطال التطبيق الفعلية')
+            ->assertDontSee('فصل الإيراد عن المكافآت')->assertDontSee('مراجعة تكلفة الخدمات المدفوعة');
+        self::assertNull($operations->instance()->report()['finance']);
+        self::assertNull($operations->instance()->report()['paymentChannelReport']);
+        self::assertArrayNotHasKey('payload', $operations->instance()->report()['storeNotificationReviews']->sole()->getAttributes());
+
+        $this->actingAs($owner, 'web');
+        Livewire::test(ProductAnalytics::class)->assertOk()
+            ->assertSee('التحصيل')->assertSee('التكلفة')->assertSee('فواتير التشغيل المسجلة');
+        Livewire::test(ProductOperations::class)->assertOk()->assertSee('فصل الإيراد عن المكافآت');
+    }
+
     public function test_native_report_and_legacy_bookmark_preserve_all_operational_sections(): void
     {
         $this->get(route('admin.product-operations.index'))->assertRedirect(ProductOperations::getUrl());
@@ -40,12 +86,40 @@ final class FilamentProductOperationsTest extends TestCase
             ->assertSee('لا توجد حالات مسجلة');
     }
 
+    public function test_recovery_tab_labels_current_checks_including_disaster_recovery_mode(): void
+    {
+        config(['operations.disaster_recovery_mode' => true]);
+        $page = Livewire::test(ProductOperations::class)->assertOk();
+        $checks = $page->instance()->report()['backupReadiness']['checks'];
+        foreach (array_keys($checks) as $key) {
+            $page->assertDontSee($key);
+        }
+        $page->assertSee('نسخة احتياطية حديثة')->assertSee('تجربة استعادة حديثة')
+            ->assertSee('إمكانية فك تشفير علامة النسخ')->assertSee('اتساق البيانات المالية بعد الاستعادة')
+            ->assertSee('الملف المستعاد يطابق النسخة الاحتياطية');
+    }
+
     public function test_course_table_is_searchable_paginated_and_excludes_private_configuration(): void
     {
         $course = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'كورس التقارير', 'is_coming_soon' => true, 'description_ar' => 'PRIVATE-DESCRIPTION-NEVER-TABLE']);
         $other = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'كورس مختلف', 'is_coming_soon' => true]);
         Livewire::test(ProductOperations::class)->searchTable('كورس التقارير')->assertCanSeeTableRecords([$course->id])
             ->assertCanNotSeeTableRecords([$other->id])->assertDontSee('PRIVATE-DESCRIPTION-NEVER-TABLE');
+    }
+
+    public function test_staff_see_the_lowest_active_price_in_pounds_and_unpriced_courses_are_distinct(): void
+    {
+        $course = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'كورس مدفوع', 'price' => 0]);
+        foreach ([['basic', 25, false], ['guided', 125.75, true], ['mentor', 250, true]] as $index => [$code, $price, $active]) {
+            $course->accessPlans()->forceCreate([
+                'code' => $code, 'name_ar' => $code, 'price_coins' => 0, 'price_egp' => $price, 'is_active' => $active, 'sort_order' => $index + 1,
+            ]);
+        }
+        $unpriced = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'كورس بلا سعر', 'price' => 999]);
+        Livewire::test(ProductOperations::class)
+            ->assertCanSeeTableRecords([$course->id, $unpriced->id])
+            ->assertSee(\Illuminate\Support\Number::currency(125.75, 'EGP', 'ar_EG'))
+            ->assertSee('غير مسعّر')->assertDontSee('999 عملة');
     }
 
     public function test_second_page_links_to_the_displayed_course(): void

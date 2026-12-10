@@ -17,7 +17,7 @@ use App\Http\Middleware\RequireAdminMfa;
 use App\Models\CoinEarningMethod;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
-use App\Models\DesignSetting;
+use App\Settings\SocialProfileSettings;
 use App\Models\Package;
 use App\Models\RewardRule;
 use App\Models\User;
@@ -141,10 +141,9 @@ final class AdminEconomyDashboardContractTest extends TestCase
             $this->flushSession();
             $this->actingAs($moderator, 'web')->get($url)->assertForbidden();
         }
-        foreach (['admin.packages.store', 'admin.coin-earning-methods.store'] as $write) {
-            self::assertContains('admin.only', Route::getRoutes()->getByName($write)->gatherMiddleware(), $write);
-        }
-        self::assertNotContains('admin.only', Route::getRoutes()->getByName('admin.courses.store')->gatherMiddleware());
+        self::assertFalse(Route::has('admin.packages.store'));
+        self::assertFalse(Route::has('admin.coin-earning-methods.store'));
+        self::assertTrue(app(\App\Auth\AdminPermissionMatrix::class)->allows($moderator, 'admin.courses.store', 'POST'));
     }
 
     public function test_only_packages_with_an_executable_channel_reach_the_student(): void
@@ -202,7 +201,7 @@ final class AdminEconomyDashboardContractTest extends TestCase
 
         // A social task without its own URL previews the account configured in
         // the public app settings, with the learner-facing title.
-        DesignSetting::getDefaultSettings()->forceFill(['instagram_url' => 'https://instagram.com/rokn.app'])->save();
+        (new SocialProfileSettings)->fill(['instagram_url' => 'https://instagram.com/rokn.app'])->save();
         PublicAppSettingsService::invalidate();
         $social = $this->method([
             'action_key' => 'follow_instagram', 'title_ar' => 'افتح حساب ركن على Instagram',

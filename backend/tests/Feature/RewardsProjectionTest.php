@@ -28,6 +28,10 @@ final class RewardsProjectionTest extends TestCase
         for ($index = 0; $index < 12; $index++) {
             $wallet->credit($user->id, 1, 'package_purchase', 'paid-'.$index, bucket: 'paid');
         }
+        $history = app(WalletQueryService::class)->transactions($user, 1, true);
+        self::assertSame(2, $history['pagination']['total']);
+        self::assertSame(20, $history['transactions']->sole()['reward_coins']);
+        self::assertSame(100, $history['transactions']->sole()['amount']);
         $snapshot = app(WalletQueryService::class)->summary($user);
         self::assertSame(30, $snapshot['rewards']['balance']);
         self::assertSame(162, $snapshot['total_balance']);
@@ -35,6 +39,8 @@ final class RewardsProjectionTest extends TestCase
         $rewards = $snapshot['rewards']['recent_transactions']->all();
         self::assertCount(2, $rewards);
         self::assertSame(20, $rewards[0]['amount']);
+        self::assertSame('خصم على اشتراك كورس', $rewards[0]['label_ar']);
+        self::assertSame('مكافأة الترحيب', $rewards[1]['label_ar']);
         self::assertArrayNotHasKey('paid_coins', $rewards[0]);
         self::assertSame('debit', $rewards[0]['direction']);
         self::assertSame('welcome_bonus', $rewards[1]['category']);
