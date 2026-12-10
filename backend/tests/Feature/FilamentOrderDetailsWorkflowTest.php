@@ -86,8 +86,8 @@ final class FilamentOrderDetailsWorkflowTest extends TestCase
         self::assertSame('97.00', $order->fresh()->gateway_net_amount);
 
         $entry = $this->financialAuditEntry();
-        self::assertCount(1, $entry->changes);
-        $change = $entry->changes[0];
+        self::assertCount(1, $entry->getExtraProperty('changes'));
+        $change = $entry->getExtraProperty('changes')[0];
         self::assertSame('Order', $change['subject']);
         self::assertSame((string) $order->id, $change['id']);
         self::assertSame('updated', $change['event']);
@@ -97,7 +97,7 @@ final class FilamentOrderDetailsWorkflowTest extends TestCase
         self::assertSame('3.00', $change['attributes']['gateway_fee_amount']);
         self::assertSame('97.00', $change['attributes']['gateway_net_amount']);
         self::assertArrayNotHasKey('payment_gateway_response', $change['attributes']);
-        self::assertStringNotContainsString('statement-test', json_encode($entry->changes, JSON_THROW_ON_ERROR));
+        self::assertStringNotContainsString('statement-test', json_encode($entry->getExtraProperty('changes'), JSON_THROW_ON_ERROR));
     }
 
     public function test_compensation_uses_the_original_ledger_and_current_remaining_limit(): void
@@ -117,10 +117,10 @@ final class FilamentOrderDetailsWorkflowTest extends TestCase
         self::assertSame(200, $credit->amount);
         $financialEvent = OrderFinancialEvent::query()->where('order_id', $order->id)->sole();
         $audit = $this->financialAuditEntry();
-        self::assertSame((int) $audit->actor_id, (int) $financialEvent->actor_id);
-        $changes = array_column($audit->changes, null, 'subject');
+        self::assertSame((int) $audit->causer_id, (int) $financialEvent->actor_id);
+        $changes = array_column($audit->getExtraProperty('changes'), null, 'subject');
         self::assertArrayHasKey('WalletTransaction', $changes);
-        self::assertCount(2, $audit->changes);
+        self::assertCount(2, $audit->getExtraProperty('changes'));
         $walletChange = $changes['WalletTransaction'];
         self::assertSame((string) $credit->id, $walletChange['id']);
         self::assertSame('created', $walletChange['event']);
@@ -142,12 +142,17 @@ final class FilamentOrderDetailsWorkflowTest extends TestCase
             'event_type' => 'course_compensation', 'order_id' => $order->id,
             'recovered_coins' => 0, 'unrecovered_coins' => 0,
         ], $attributes);
-        self::assertStringNotContainsString($note, json_encode($audit->changes, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        self::assertStringNotContainsString($note, json_encode($audit->getExtraProperty('changes'), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
         $this->get(AuditLogResource::getUrl('view', ['record' => $audit->id]))->assertOk()
             ->assertSee('WalletTransaction #'.$credit->id)->assertSee('course_service_compensation');
         Livewire::test(ViewOrder::class, ['record' => $order->id])->callAction('compensate', ['amount' => 301, 'note' => 'تعويض يتجاوز المتبقي من الطلب'])
             ->assertHasActionErrors(['amount' => 'max']);
         self::assertSame(200, (int) WalletTransaction::query()->where('category', 'course_service_compensation')->sum('amount'));
+        $this->app['auth']->forgetGuards();
+        $this->withToken($student->generateApiToken())
+            ->getJson('/api/v1/wallet/transactions?bucket=reward')
+            ->assertOk()->assertJsonPath('data.transactions.0.category', 'course_service_compensation')
+            ->assertJsonPath('data.transactions.0.label_ar', 'تعويض خدمة الكورس');
     }
 
     public function test_moderator_cannot_open_finance_detail(): void
@@ -168,14 +173,14 @@ final class FilamentOrderDetailsWorkflowTest extends TestCase
         self::assertSame('resolution_waived', $event->event_type);
         self::assertSame($note, $event->reason);
         $audit = $this->financialAuditEntry();
-        self::assertSame((int) $audit->actor_id, (int) $event->actor_id);
-        $changes = array_column($audit->changes, null, 'subject');
+        self::assertSame((int) $audit->causer_id, (int) $event->actor_id);
+        $changes = array_column($audit->getExtraProperty('changes'), null, 'subject');
         self::assertSame((string) $order->id, $changes['Order']['id']);
         self::assertSame(Order::FINANCIAL_REVIEW_REQUIRED, $changes['Order']['old']['financial_status']);
         self::assertSame(Order::FINANCIAL_REVERSED, $changes['Order']['attributes']['financial_status']);
         self::assertSame((string) $event->id, $changes['OrderFinancialEvent']['id']);
         self::assertSame('resolution_waived', $changes['OrderFinancialEvent']['attributes']['event_type']);
-        self::assertStringNotContainsString($note, json_encode($audit->changes, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        self::assertStringNotContainsString($note, json_encode($audit->getExtraProperty('changes'), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
     public function test_read_only_finance_staff_never_get_write_actions(): void
@@ -231,10 +236,10 @@ final class FilamentOrderDetailsWorkflowTest extends TestCase
 
     private function financialAuditEntry(): AdminAuditLog
     {
-        $entries = AdminAuditLog::query()->where('route_name', AuditAdminMutation::LIVEWIRE_ROUTE)->get();
+        $entries = AdminAuditLog::query()->where('event', AuditAdminMutation::LIVEWIRE_ROUTE)->get();
         self::assertCount(1, $entries);
         $entry = $entries->sole();
-        self::assertSame((int) auth('web')->id(), (int) $entry->actor_id);
+        self::assertSame((int) auth('web')->id(), (int) $entry->causer_id);
 
         return $entry;
     }
