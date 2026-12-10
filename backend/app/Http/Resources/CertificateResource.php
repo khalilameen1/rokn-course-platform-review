@@ -8,12 +8,17 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class CertificateResource extends JsonResource
 {
+    public function __construct($resource, private readonly ?bool $artifactReady = null)
+    {
+        parent::__construct($resource);
+    }
+
     public function toArray($request)
     {
         $revoked = $this->isRevokedCredential();
         $artifactReady = ! $revoked
             && $this->hasCompleteCredentialSnapshot()
-            && $this->hasStoredArtifact();
+            && ($this->artifactReady ?? $this->hasStoredArtifact());
         $status = $revoked
             ? 'revoked'
             : ($artifactReady ? 'active' : 'pending');

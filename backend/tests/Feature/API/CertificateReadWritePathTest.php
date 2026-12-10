@@ -8,6 +8,7 @@ use App\Jobs\RecoverPendingCertificate;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -42,6 +43,10 @@ final class CertificateReadWritePathTest extends ApiTestCase
                 ->assertJsonPath('code', 'certificate_generating')
                 ->assertJsonPath('data.can_retry', false)
                 ->assertJsonPath('data.public_id', $publicId)
+                ->assertJsonPath('data.certificate.public_id', $publicId)
+                ->assertJsonPath('data.certificate.status', 'pending')
+                ->assertJsonPath('data.certificate.certificate_url', '')
+                ->assertHeader('Retry-After', '3')
                 ->assertJsonPath('data.status_endpoint', "/api/v1/certificates/{$this->courseId}");
         }
 
@@ -49,6 +54,28 @@ final class CertificateReadWritePathTest extends ApiTestCase
             $queries,
             fn (string $sql): bool => preg_match('/^\s*(insert|update|delete|replace)\b/i', $sql) === 1
         )));
+        Queue::assertNotPushed(RecoverPendingCertificate::class);
+    }
+
+    public function test_inventory_uses_recorded_artifacts_without_storage_and_status_checks_live_availability(): void
+    {
+        $publicId = $this->pendingCertificate(now());
+        DB::table('certificates')->where('public_id', $publicId)->update(['image_path' => 'certificates/missing.png']);
+        $this->actingAs($this->user, 'api');
+
+        Storage::shouldReceive('disk')->once()->andReturn(
+            new class
+            {
+                public function exists(string $path): bool
+                {
+                    return false;
+                }
+            }
+        );
+        $this->getJson('/api/v1/certificates?shelf=1')->assertOk()
+            ->assertJsonPath('data.0.status', 'active');
+        $this->getJson("/api/v1/certificates/{$this->courseId}")->assertAccepted()
+            ->assertJsonPath('data.certificate.status', 'pending');
         Queue::assertNotPushed(RecoverPendingCertificate::class);
     }
 

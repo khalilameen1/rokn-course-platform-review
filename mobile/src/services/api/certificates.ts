@@ -1,5 +1,6 @@
 import certificateShelf from '../../config/contracts/certificate_shelf.json';
 import {certificateHolderName} from '../../utils/certificateHolderName';
+import {errorCode} from '../../utils/errorPayload';
 import {publicRequest} from '../../constants/api';
 import {
   trustedCertificateFileUrl,
@@ -32,6 +33,7 @@ export type Certificate = {
   courseName: string;
   status: 'active' | 'pending' | 'revoked';
   retryScheduledAt?: string;
+  pollAfterSeconds?: number;
   canRetry?: boolean;
   verificationLevel: 'completion' | 'reviewed_project';
   verificationLabel: string;
@@ -294,7 +296,9 @@ const mapCertificate = (value: unknown): Certificate => {
     holderName,
     courseName,
     status,
-    ...(status === 'pending' && item.can_retry === true ? {canRetry: true} : {}),
+    ...(status === 'pending' && item.can_retry === true
+      ? {canRetry: true}
+      : {}),
     ...(retryScheduledAt ? {retryScheduledAt} : {}),
     verificationLevel,
     verificationLabel,
@@ -335,28 +339,43 @@ export const getCertificates = async (
   while (true) {
     const response = courseId
       ? await publicRequest.get('certificates', {params: {course_id: courseId}})
-      : await publicRequest.get('certificates', {params: courseIds ? {course_ids: courseIds} : {page, per_page: 50, shelf: 1}});
-    const data = payload<CertificateDto[] | {data?: CertificateDto[]}>(response);
+      : await publicRequest.get('certificates', {
+          params: courseIds
+            ? {course_ids: courseIds}
+            : {page, per_page: 50, shelf: 1},
+        });
+    const data = payload<CertificateDto[] | {data?: CertificateDto[]}>(
+      response,
+    );
     assertAccountSessionBoundary(boundary);
     if (!isResourceListPayload(data)) {
       throw new Error('CERTIFICATES_CONTRACT_INVALID');
     }
     const list = resourceList<CertificateDto>(data);
-    certificates.push(...list
-      .map(mapCertificate)
-      .filter(certificate => !courseId || certificate.courseId === courseId));
+    certificates.push(
+      ...list
+        .map(mapCertificate)
+        .filter(certificate => !courseId || certificate.courseId === courseId),
+    );
     const unavailable = responseEnvelope(response).unavailable_course_ids;
-    unavailableCourseIds.push(...(Array.isArray(unavailable)
-      ? unavailable
-          .map(value => String(value))
-          .filter(
-            value => /^[1-9]\d*$/.test(value) && (!courseId || value === courseId),
-          )
-      : []));
+    unavailableCourseIds.push(
+      ...(Array.isArray(unavailable)
+        ? unavailable
+            .map(value => String(value))
+            .filter(
+              value =>
+                /^[1-9]\d*$/.test(value) && (!courseId || value === courseId),
+            )
+        : []),
+    );
     assertAccountSessionBoundary(boundary);
     const envelope = responseEnvelope(response);
     if (Array.isArray(envelope.remaining_course_ids)) {
-      if (!envelope.remaining_course_ids.every(id => /^[1-9]\d*$/.test(String(id)))) {
+      if (
+        !envelope.remaining_course_ids.every(id =>
+          /^[1-9]\d*$/.test(String(id)),
+        )
+      ) {
         throw new Error('CERTIFICATES_CONTRACT_INVALID');
       }
       remainingCourseIds = envelope.remaining_course_ids.map(String);
@@ -381,14 +400,92 @@ export const getCertificates = async (
     const refresh = remainingCourseIds.filter(id => previous.has(id));
     const size = certificateShelf.course_ids_per_request;
     for (let start = 0; start < refresh.length; start += size) {
-      const refreshed = await getCertificates(boundary, undefined, refresh.slice(start, start + size));
+      const refreshed = await getCertificates(
+        boundary,
+        undefined,
+        refresh.slice(start, start + size),
+      );
       certificates.push(...refreshed.certificates);
       unavailableCourseIds.push(...refreshed.unavailableCourseIds);
     }
     remainingCourseIds = remainingCourseIds.filter(id => !previous.has(id));
   }
   await cacheCertificateInventory(boundary, certificates, courseId);
-  return {certificates, unavailableCourseIds, ...(remainingCourseIds ? {remainingCourseIds} : {})};
+  return {
+    certificates,
+    unavailableCourseIds,
+    ...(remainingCourseIds ? {remainingCourseIds} : {}),
+  };
+};
+
+const certificateStatusPath = (courseId: string) => {
+  const normalizedCourseId = String(courseId).trim();
+  if (!/^\d+$/.test(normalizedCourseId)) {
+    throw new Error('INVALID_CERTIFICATE_COURSE_ID');
+  }
+
+  return `certificates/${normalizedCourseId}`;
+};
+
+const readCertificateResponse = (response: unknown, courseId: string) => {
+  const envelope = responseEnvelope(response);
+  const responseStatus = Number(
+    (isApiRecord(response) ? response.status : undefined) ??
+      envelope.status ??
+      0,
+  );
+  const pending =
+    responseStatus === 202 &&
+    envelope.success === true &&
+    envelope.code === 'certificate_generating';
+  const data = payload<unknown>(response);
+  // Older API deployments acknowledged the reservation without the resource.
+  if (
+    pending &&
+    (data === null || (isApiRecord(data) && data.certificate === undefined))
+  )
+    return null;
+  const certificate = mapCertificate(
+    pending && isApiRecord(data) ? data.certificate : data,
+  );
+  if (
+    certificate.courseId !== courseId.trim() ||
+    certificate.status !== (pending ? 'pending' : 'active')
+  ) {
+    throw new Error('CERTIFICATE_STATUS_CONTRACT_INVALID');
+  }
+  if (pending && isApiRecord(data)) {
+    const seconds = Number(data.poll_after_seconds);
+    if (Number.isSafeInteger(seconds) && seconds >= 3) {
+      certificate.pollAfterSeconds = seconds;
+    }
+  }
+
+  return certificate;
+};
+
+export const getCertificateStatus = async (
+  boundary: AccountSessionBoundary,
+  courseId: string,
+): Promise<Certificate | 'revoked' | 'unavailable' | 'not_issued' | null> => {
+  assertAccountSessionBoundary(boundary);
+  try {
+    const response = await publicRequest.get(certificateStatusPath(courseId));
+    assertAccountSessionBoundary(boundary);
+    return readCertificateResponse(response, courseId);
+  } catch (error) {
+    assertAccountSessionBoundary(boundary);
+    switch (errorCode(error)) {
+      case 'certificate_revoked':
+        return 'revoked';
+      case 'certificate_snapshot_invalid':
+        return 'unavailable';
+      case 'certificate_not_issued':
+        return 'not_issued';
+      default:
+        throw error;
+    }
+  }
 };
 
 const submitCertificateRequest = async (
@@ -398,32 +495,12 @@ const submitCertificateRequest = async (
 ): Promise<Certificate | null> => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   assertAccountSessionBoundary(boundary);
-  const normalizedCourseId = String(courseId).trim();
-  if (!/^\d+$/.test(normalizedCourseId)) {
-    throw new Error('INVALID_CERTIFICATE_COURSE_ID');
-  }
-  const endpoint = `certificates/${normalizedCourseId}/issue`;
+  const endpoint = `${certificateStatusPath(courseId)}/issue`;
   const response = holderName
     ? await publicRequest.post(endpoint, {holder_name: holderName})
     : await publicRequest.post(endpoint);
   assertAccountSessionBoundary(boundary);
-  const envelope = responseEnvelope(response);
-  const responseStatus = Number(
-    (isApiRecord(response) ? response.status : undefined) ??
-      envelope.status ??
-      0,
-  );
-  if (
-    responseStatus === 202 &&
-    envelope.success === true &&
-    envelope.code === 'certificate_generating'
-  ) {
-    return null;
-  }
-  const data = payload<unknown>(response);
-  const certificate = mapCertificate(data);
-  assertAccountSessionBoundary(boundary);
-  return certificate;
+  return readCertificateResponse(response, courseId);
 };
 
 export const issueCertificate = async (
