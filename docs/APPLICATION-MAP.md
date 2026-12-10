@@ -794,6 +794,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 اختيار مجلد من ركني يفتح عرض المجلد المطلوب وتغيير الحساب يرجع العرض إلى كل المحفوظات من خلال صاحب الاختيار في الصفحة
 
+إنشاء المجلد من ركني وكتابات صفحة المحفوظات ترجع لنفس [خدمة المحفوظات](../mobile/src/components/VideoPlayer/courseLearning/savedCollections.ts) بجلسة الطالب اللي بدأت الإجراء حتى لو التنفيذ استنى اكتمال قراءة أو تأكيد حذف
+
 **استدعاءات مباشرة**
 
 - [SavedLibraryService::folders](../backend/app/Services/SavedLibraryService.php) ← `GET /api/v1/saved-folders`

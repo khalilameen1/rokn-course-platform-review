@@ -7,7 +7,11 @@ import type {SavedFolderOption} from '../../components/VideoPlayer/courseLearnin
 import {accountQueryKeys} from '../../services/query/queryKeys';
 import {isWatchLaterFolderName, withCreatedFolder} from '../../components/VideoPlayer/courseLearning/savedFolderNames';
 import {useAppForegroundState} from '../../hooks/useAppActiveState';
-import {useAccountQueryScope} from '../../services/query/accountQueryScope';
+import {assertAccountSessionBoundary} from '../../services/accountStorage';
+import {
+  captureScopedBoundary,
+  useAccountQueryScope,
+} from '../../services/query/accountQueryScope';
 import {savedFoldersQueryOptions} from '../../services/query/savedLibraryQueries';
 
 export type SavedPreviewStatus = 'loading' | 'ready' | 'error';
@@ -91,7 +95,9 @@ export const useSavedPreview = (identityKey: string, enabled: boolean) => {
     : 'loading';
   const create = async (name: string) => {
     if (!scope) return;
-    const created = await createSavedFolderOption(name);
+    const boundary = await captureScopedBoundary(scope);
+    const created = await createSavedFolderOption(name, boundary);
+    assertAccountSessionBoundary(boundary);
     const key = accountQueryKeys(scope).savedFolders();
     if (client.getQueryData(key) === undefined) {
       reload();

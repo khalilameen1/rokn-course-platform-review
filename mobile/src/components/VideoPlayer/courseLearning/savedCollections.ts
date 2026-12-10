@@ -88,10 +88,12 @@ const saveMembershipOnServer = async (
 
 export const createSavedFolderOption = async (
   rawName: string,
+  boundary?: AccountSessionBoundary,
 ): Promise<SavedFolderOption> => {
   const name = limitSavedFolderName(canonicalFolderName(rawName));
   if (!name) throw new Error('FOLDER_NAME_REQUIRED');
-  const accountBoundary = await captureAccountSessionBoundary();
+  const accountBoundary = boundary ?? (await captureAccountSessionBoundary());
+  assertAccountSessionBoundary(accountBoundary);
   const flightKey = `${ownerKey(accountBoundary)}:${normalizedFolderName(
     name,
   )}`;
@@ -114,10 +116,14 @@ export const createSavedFolderOption = async (
   });
 };
 
-export const deleteSavedFolderOption = async (folderId: string) => {
+export const deleteSavedFolderOption = async (
+  folderId: string,
+  boundary?: AccountSessionBoundary,
+) => {
   const normalizedFolderId = folderId.trim();
   if (!normalizedFolderId) throw new Error('INVALID_SAVED_FOLDER_ROUTE');
-  const accountBoundary = await captureAccountSessionBoundary();
+  const accountBoundary = boundary ?? (await captureAccountSessionBoundary());
+  assertAccountSessionBoundary(accountBoundary);
   return deleteFolderFlights(`${ownerKey(accountBoundary)}:${normalizedFolderId}`,
     async () => {
       const sessionAvailable = await hasSession();
@@ -397,13 +403,15 @@ export const getSavedLessonFolderMembership = async (
 export const removeLessonFromSavedFolder = async (
   lessonId: string,
   folderId: string,
+  boundary?: AccountSessionBoundary,
 ): Promise<{stillSaved: boolean | null}> => {
   const normalizedLessonId = lessonId.trim();
   const normalizedFolderId = folderId.trim();
   if (!normalizedLessonId || !normalizedFolderId) {
     throw new Error('INVALID_SAVED_LESSON_ROUTE');
   }
-  const accountBoundary = await captureAccountSessionBoundary();
+  const accountBoundary = boundary ?? (await captureAccountSessionBoundary());
+  assertAccountSessionBoundary(accountBoundary);
   return removeMembershipFlights(`${ownerKey(accountBoundary)}:${normalizedFolderId}:${normalizedLessonId}`,
     async () => {
       const sessionAvailable = await hasSession();

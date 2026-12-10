@@ -45,6 +45,7 @@ jest.mock('../src/services/networkExperience', () => ({
 
 import {publicRequest} from '../src/constants/api';
 import {useSavedLibrary} from '../src/screens/savedLibrary/useSavedLibrary';
+import {useSavedPreview} from '../src/screens/myCorner/useSavedPreview';
 import {queryClient} from '../src/services/query/queryClient';
 import {withQueryClient} from './helpers/queryClient';
 import {
@@ -162,6 +163,141 @@ describe('accepted saved mutations versus native cache completion', () => {
     jest.mocked(AsyncStorage.removeItem).mockImplementation(originalRemove);
     jest.useRealTimers();
     jest.restoreAllMocks();
+  });
+
+  it.each(['membership', 'folder'])(
+    'does not send a queued %s deletion after the learner signs back in',
+    async operation => {
+      if (operation === 'folder') {
+        await act(async () => {
+          library.selectFolder('7');
+          await flush();
+          await jest.advanceTimersByTimeAsync(50);
+        });
+      }
+      const paused = deferred<void>();
+      const cancelReads = jest
+        .spyOn(queryClient, 'cancelQueries')
+        .mockImplementation(() => paused.promise);
+      try {
+        await act(async () => {
+          if (operation === 'membership') {
+            void library.removeSaved(library.saved[0]);
+          } else {
+            library.deleteActiveFolder();
+            const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2];
+            buttons?.find(button => button.text === 'حذف')?.onPress?.();
+          }
+          await flush();
+        });
+        expect(cancelReads).toHaveBeenCalledTimes(2);
+        expect(api.delete).not.toHaveBeenCalled();
+
+        mockBoundary = {...mockBoundary, epoch: mockBoundary.epoch + 1};
+        await act(async () => {
+          paused.resolve();
+          await flush();
+          await jest.advanceTimersByTimeAsync(50);
+        });
+        expect(api.delete).not.toHaveBeenCalled();
+        expect(library.visibleSaved.map(row => row.id)).toEqual(['11']);
+        expect(library.folderError).toBe('');
+        expect(library.actionError).toBe('');
+      } finally {
+        paused.resolve();
+        cancelReads.mockRestore();
+      }
+    },
+  );
+
+  it('discards a folder confirmation left open by the previous learner', async () => {
+    await act(async () => {
+      library.selectFolder('7');
+      await flush();
+      await jest.advanceTimersByTimeAsync(50);
+    });
+    act(() => library.deleteActiveFolder());
+    const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2];
+    const confirm = buttons?.find(button => button.text === 'حذف')?.onPress;
+    expect(confirm).toBeDefined();
+
+    await act(async () => {
+      mockBoundary = {
+        scope: 'saved-completion-replacement',
+        epoch: mockBoundary.epoch + 1,
+      };
+      renderer?.update(withQueryClient(<Harness />, queryClient));
+      await flush();
+      await jest.advanceTimersByTimeAsync(50);
+    });
+
+    await act(async () => {
+      confirm?.();
+      await flush();
+      await jest.advanceTimersByTimeAsync(50);
+    });
+    expect(api.delete).not.toHaveBeenCalled();
+    expect(library.activeFolderId).toBe('all');
+  });
+
+  it('does not create a list in a replacement account from an older My Corner card', async () => {
+    let preview!: ReturnType<typeof useSavedPreview>;
+    const Preview = () => {
+      preview = useSavedPreview(mockBoundary.scope, true);
+      return null;
+    };
+    let previewRenderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      previewRenderer = TestRenderer.create(
+        withQueryClient(<Preview />, queryClient),
+      );
+      await flush();
+      await jest.advanceTimersByTimeAsync(50);
+    });
+    try {
+      expect(preview.collections.map(collection => collection.id)).toContain('7');
+      const oldCreate = preview.create;
+      mockBoundary = {
+        scope: 'saved-completion-replacement',
+        epoch: mockBoundary.epoch + 1,
+      };
+      await act(async () => {
+        await oldCreate('اسم اختاره صاحب الحساب الأول').catch(() => undefined);
+      });
+      expect(api.post).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => previewRenderer.unmount());
+    }
+  });
+
+  it('reads the new session lists when an earlier optimistic deletion loses its owner', async () => {
+    const responseGate = deferred<ReturnType<typeof response>>();
+    api.delete.mockReturnValueOnce(
+      responseGate.promise as ReturnType<typeof api.delete>,
+    );
+    await act(async () => {
+      library.selectFolder('7');
+      await flush();
+      await jest.advanceTimersByTimeAsync(50);
+    });
+    await act(async () => {
+      library.deleteActiveFolder();
+      const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2];
+      buttons?.find(button => button.text === 'حذف')?.onPress?.();
+      await flush();
+      await jest.advanceTimersByTimeAsync(50);
+    });
+    expect(api.delete).toHaveBeenCalledWith('saved-folders/7');
+    expect(library.folderOptions.map(option => option.id)).not.toContain('7');
+
+    mockBoundary = {...mockBoundary, epoch: mockBoundary.epoch + 1};
+    await act(async () => {
+      responseGate.resolve(response(null));
+      await flush();
+      await jest.advanceTimersByTimeAsync(50);
+    });
+    expect(library.folderOptions.map(option => option.id)).toContain('7');
+    expect(library.folderError).toBe('');
   });
 
   it.each(['membership', 'folder'])(

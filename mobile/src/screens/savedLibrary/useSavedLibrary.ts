@@ -18,7 +18,11 @@ import {
   removeLessonFromSavedFolder,
   type SavedFolderOption,
 } from '../../services/courseLearningApi';
-import {sessionIdentityKey} from '../../services/accountStorage';
+import {
+  assertAccountSessionBoundary,
+  sessionIdentityKey,
+  type AccountSessionBoundary,
+} from '../../services/accountStorage';
 import {
   EMPTY_WATCH_LATER_ID,
   WATCH_LATER_FOLDER_NAME,
@@ -29,7 +33,10 @@ import {
 import {savedActionError} from '../../components/VideoPlayer/courseLearning/savedActionError';
 import {learnerCopy} from '../../constants/learnerCopy';
 import {friendlyNetworkMessage} from '../../services/networkExperience';
-import {useAccountQueryScope} from '../../services/query/accountQueryScope';
+import {
+  captureScopedBoundary,
+  useAccountQueryScope,
+} from '../../services/query/accountQueryScope';
 import {accountQueryKeys} from '../../services/query/queryKeys';
 import {
   ALL_SAVED_LESSONS,
@@ -62,6 +69,19 @@ const NO_ROWS: SavedLesson[] = [];
 
 const isAccountChange = (error: unknown) =>
   error instanceof Error && error.message === 'ACCOUNT_CHANGED_DURING_REQUEST';
+
+const ownsSavedWrite = (
+  scope: string | null,
+  boundary: AccountSessionBoundary,
+) => {
+  if (scope !== boundary.scope) return false;
+  try {
+    assertAccountSessionBoundary(boundary);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 const responseStatus = (error: unknown) =>
   Number(
@@ -136,6 +156,13 @@ export function useSavedLibrary(initialFolderId?: string) {
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
   const keys = useMemo(() => accountQueryKeys(scope), [scope]);
+  const captureWriteOwner = useCallback(async () => {
+    if (scope === null || scopeRef.current !== scope) return null;
+    const boundary = await captureScopedBoundary(scope).catch(() => null);
+    return boundary && ownsSavedWrite(scopeRef.current, boundary)
+      ? boundary
+      : null;
+  }, [scope]);
 
   const folderOwner = useRef(identityKey);
   const folderIntent = useRef(0);
@@ -292,25 +319,39 @@ export function useSavedLibrary(initialFolderId?: string) {
   );
   const removal = useMutation({
     mutationKey: removalKey,
-    mutationFn: async ({item}: {item: SavedLesson; owner: string}) => {
-      await removeLessonFromSavedFolder(item.id, item.folderId);
+    mutationFn: async ({
+      item,
+      boundary,
+    }: {
+      item: SavedLesson;
+      boundary: AccountSessionBoundary;
+    }) => {
+      await removeLessonFromSavedFolder(item.id, item.folderId, boundary);
     },
-    onMutate: ({owner}) => pauseReads(client, owner),
-    onError: (_error, {owner}, interrupted) => {
-      if (owner !== scopeRef.current || !interrupted) return;
-      resumeReads(client, owner, interrupted);
-      setActionError(`تعذّرت إزالة المقطع\n${learnerCopy.retry}`);
+    onMutate: ({boundary}) => pauseReads(client, boundary.scope),
+    onError: (_error, {boundary}, interrupted) => {
+      if (boundary.scope !== scopeRef.current || !interrupted) return;
+      resumeReads(client, boundary.scope, interrupted);
+      if (ownsSavedWrite(scopeRef.current, boundary)) {
+        setActionError(`تعذّرت إزالة المقطع\n${learnerCopy.retry}`);
+      }
     },
   });
 
   const folderCreation = useMutation({
     mutationKey: folderCreateKey,
-    mutationFn: ({name}: {name: string; owner: string; intent: number}) =>
-      createSavedFolderOption(name),
-    onSuccess: (created, {owner, intent}) => {
-      if (owner !== scopeRef.current) return;
+    mutationFn: ({
+      name,
+      boundary,
+    }: {
+      name: string;
+      boundary: AccountSessionBoundary;
+      intent: number;
+    }) => createSavedFolderOption(name, boundary),
+    onSuccess: (created, {boundary, intent}) => {
+      if (!ownsSavedWrite(scopeRef.current, boundary)) return;
       client.setQueryData<SavedFolderOption[]>(
-        accountQueryKeys(owner).savedFolders(),
+        accountQueryKeys(boundary.scope).savedFolders(),
         current => withCreatedFolder(current ?? [], created),
       );
       if (intent !== folderIntent.current) return;
@@ -318,8 +359,13 @@ export function useSavedLibrary(initialFolderId?: string) {
       setNewFolderName('');
       setShowCreateFolder(false);
     },
-    onError: (error, {owner, intent}) => {
-      if (owner !== scopeRef.current || intent !== folderIntent.current) return;
+    onError: (error, {boundary, intent}) => {
+      if (
+        !ownsSavedWrite(scopeRef.current, boundary) ||
+        intent !== folderIntent.current
+      ) {
+        return;
+      }
       setFolderError(savedActionError(error, 'تعذّر إنشاء القائمة'));
     },
   });
@@ -328,15 +374,24 @@ export function useSavedLibrary(initialFolderId?: string) {
     mutationKey: folderDeleteKey,
     mutationFn: async ({
       folder,
+      boundary,
     }: {
       folder: SavedFolderOption;
-      owner: string;
+      boundary: AccountSessionBoundary;
     }) => {
-      await deleteSavedFolderOption(folder.id);
+      await deleteSavedFolderOption(folder.id, boundary);
     },
-    onMutate: async ({folder, owner}): Promise<FolderDeletionContext> => {
+    onMutate: async ({
+      folder,
+      boundary,
+    }): Promise<FolderDeletionContext | null> => {
+      const owner = boundary.scope;
       const ownedKeys = accountQueryKeys(owner);
       const interrupted = await pauseReads(client, owner);
+      if (!ownsSavedWrite(scopeRef.current, boundary)) {
+        if (owner === scopeRef.current) resumeReads(client, owner, interrupted);
+        return null;
+      }
       const positions: FolderDeletionContext['positions'] = client
         .getQueriesData<SavedLessonsData>({
           queryKey: ownedKeys.savedLessonLists(),
@@ -365,15 +420,23 @@ export function useSavedLibrary(initialFolderId?: string) {
       );
       return {folderIndex, positions, interrupted};
     },
-    onSuccess: (_result, {owner, folder}) => {
-      if (owner !== scopeRef.current) return;
+    onSuccess: (_result, {boundary, folder}) => {
+      if (!ownsSavedWrite(scopeRef.current, boundary)) return;
       setActiveFolderId(current =>
         current === folder.id ? ALL_SAVED_LESSONS : current,
       );
     },
-    onError: (error, {folder, owner}, context) => {
+    onError: (error, {folder, boundary}, context) => {
+      const owner = boundary.scope;
       if (owner !== scopeRef.current || !context) return;
       const ownedKeys = accountQueryKeys(owner);
+      if (!ownsSavedWrite(scopeRef.current, boundary)) {
+        // A new login of the same account shares the query keys. Re-read
+        // those lists instead of restoring an old optimistic snapshot.
+        void client.invalidateQueries({queryKey: ownedKeys.savedFolders()});
+        void client.invalidateQueries({queryKey: ownedKeys.savedLessonLists()});
+        return;
+      }
       client.setQueryData<SavedFolderOption[]>(
         ownedKeys.savedFolders(),
         current => {
@@ -397,6 +460,14 @@ export function useSavedLibrary(initialFolderId?: string) {
         });
       });
       resumeReads(client, owner, context.interrupted);
+      // The server may have deleted the list before the response was lost.
+      // Recheck it even when there was no read to resume.
+      if (!context.interrupted.lists) {
+        void client.invalidateQueries({
+          queryKey: ownedKeys.savedLessons(folder.id),
+          exact: true,
+        });
+      }
       setFolderError(savedActionError(error, 'تعذّر حذف القائمة'));
     },
   });
@@ -418,8 +489,8 @@ export function useSavedLibrary(initialFolderId?: string) {
   const removeMutate = removal.mutateAsync;
   const removeSaved = useCallback(
     async (item: SavedLesson) => {
-      const owner = scopeRef.current;
-      if (owner === null) return;
+      const boundary = await captureWriteOwner();
+      if (!boundary) return;
       const key = savedRowKey(item);
       const inFlight =
         client.isMutating({
@@ -431,18 +502,20 @@ export function useSavedLibrary(initialFolderId?: string) {
         }) > 0;
       if (inFlight) return;
       setActionError('');
-      await removeMutate({item, owner}).catch(() => undefined);
+      await removeMutate({item, boundary}).catch(() => undefined);
     },
-    [client, removalKey, removeMutate],
+    [captureWriteOwner, client, removalKey, removeMutate],
   );
 
   const createMutate = folderCreation.mutateAsync;
   const createFolder = useCallback(async () => {
     const name = newFolderName.trim();
-    const owner = scopeRef.current;
+    if (!name) return;
+    const intent = folderIntent.current;
+    const boundary = await captureWriteOwner();
     if (
-      !name ||
-      owner === null ||
+      !boundary ||
+      intent !== folderIntent.current ||
       client.isMutating({mutationKey: folderCreateKey}) > 0
     ) {
       return;
@@ -455,10 +528,9 @@ export function useSavedLibrary(initialFolderId?: string) {
       return;
     }
     setFolderError('');
-    await createMutate({name, owner, intent: folderIntent.current}).catch(
-      () => undefined,
-    );
+    await createMutate({name, boundary, intent}).catch(() => undefined);
   }, [
+    captureWriteOwner,
     client,
     createMutate,
     folderCreateKey,
@@ -581,14 +653,15 @@ export function useSavedLibrary(initialFolderId?: string) {
     const folder = derived.folderOptions.find(
       item => item.id === activeFolderId,
     );
-    const owner = scopeRef.current;
     if (
       !folder ||
-      owner === null ||
+      scope === null ||
+      scope !== scopeRef.current ||
       client.isMutating({mutationKey: folderDeleteKey}) > 0
     ) {
       return;
     }
+    const confirmationOwner = captureWriteOwner();
     Alert.alert(
       'حذف القائمة',
       `سنحذف ${folder.name}\nوتبقى المحفوظات في القوائم الأخرى`,
@@ -597,20 +670,29 @@ export function useSavedLibrary(initialFolderId?: string) {
         {
           text: 'حذف',
           style: 'destructive',
-          onPress: () => {
-            if (client.isMutating({mutationKey: folderDeleteKey}) > 0) return;
+          onPress: async () => {
+            const boundary = await confirmationOwner;
+            if (
+              !boundary ||
+              !ownsSavedWrite(scopeRef.current, boundary) ||
+              client.isMutating({mutationKey: folderDeleteKey}) > 0
+            ) {
+              return;
+            }
             setFolderError('');
-            void deleteMutate({folder, owner}).catch(() => undefined);
+            await deleteMutate({folder, boundary}).catch(() => undefined);
           },
         },
       ],
     );
   }, [
     activeFolderId,
+    captureWriteOwner,
     client,
     deleteMutate,
     folderDeleteKey,
     derived.folderOptions,
+    scope,
   ]);
 
   const readingFirstPage = lessons.isFetching && !lessons.isFetchingNextPage;

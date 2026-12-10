@@ -401,7 +401,10 @@ describe('saved library focus lifecycle', () => {
         true,
       );
       await confirmDelete(view);
-      expect(mockDeleteSavedFolderOption).toHaveBeenCalledWith('7');
+      expect(mockDeleteSavedFolderOption).toHaveBeenCalledWith('7', {
+        scope: 'user-1',
+        epoch: 1,
+      });
       expect(view.current.activeFolderId).not.toBe('7');
     } finally {
       await view.unmount();
