@@ -85,7 +85,10 @@ const submissionPayload = (canRetry: boolean) => ({
   feedback_thread: feedbackThreadPayload(canRetry),
 });
 
-const initialThreadFromCourseMap = (canRetry: boolean) =>
+const projectFromCourseMap = (
+  canRetry: boolean,
+  submission = submissionPayload(canRetry),
+) =>
   mapCourseProject(
     {
       id: 'section-2',
@@ -104,13 +107,23 @@ const initialThreadFromCourseMap = (canRetry: boolean) =>
           report_enabled: true,
           reply_enabled: true,
         },
-        latest_submission: submissionPayload(canRetry),
+        latest_submission: submission,
       },
     },
     'module-1',
-  )?.feedbackThread;
+  );
+
+const initialThreadFromCourseMap = (canRetry: boolean) =>
+  projectFromCourseMap(canRetry)?.feedbackThread;
 
 describe('project feedback hydration parity', () => {
+  it.each([true, false])('keeps the server report retry action in the course map: %s', canRetry => {
+    const project = projectFromCourseMap(false, {
+      ...submissionPayload(false),
+      can_retry_report: canRetry,
+    });
+    expect(project?.canRetryReport).toBe(canRetry);
+  });
   it.each([true, false, undefined])('preserves the additive capacity verdict %s without guessing it', value => {
     const payload = {...feedbackThreadPayload(true), reply_limit_reached: value};
     expect(mapProjectFeedbackThread(payload)?.replyLimitReached).toBe(value);

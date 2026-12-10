@@ -2,7 +2,6 @@ import type {CourseProject} from '../types';
 import {courseRecord, type CoursePayloadDto} from './coursePayload';
 import {
   asArray,
-  firstBoolean,
   valueAsBoolean,
   valueAsString,
 } from './shared';
@@ -54,7 +53,6 @@ export const mapCourseProject = (
       ? Number(section.order)
       : undefined,
     outputEnabled: valueAsBoolean(projectFeedback.output_enabled),
-    canRetryReport: firstBoolean(submission.can_retry_report),
     feedbackThread: 'feedbackThread' in result ? result.feedbackThread || undefined : undefined,
     submissionTextEnabled: valueAsBoolean(content.submission_text_enabled),
     submissionFilesEnabled: valueAsBoolean(content.submission_files_enabled),
