@@ -43,7 +43,9 @@ final class ProductOperations extends Page implements HasTable
 
     public function report(): array
     {
-        return $this->cachedReport ??= app(AdminProductOperationsReadService::class)->report();
+        return $this->cachedReport ??= app(AdminProductOperationsReadService::class)->report(
+            app(AdminPermissionMatrix::class)->allowsCapability(auth('web')->user(), AdminPermissionMatrix::FINANCIAL_REPORTS),
+        );
     }
 
     public function infolist(Schema $schema): Schema
@@ -63,13 +65,9 @@ final class ProductOperations extends Page implements HasTable
                     abort_unless(self::canAccess() && $this->canProbe(), 403);
                     $lesson = $this->report()['mediaAttention']->firstWhere('id', (int) $data['lesson_id']);
                     abort_unless($lesson !== null, 404);
-                    $result = app(MediaReconciliationService::class)->reconcileLesson($lesson, true, true);
-                    $playable = ($result['playback_status'] ?? null) === 'ready';
-                    $healthy = ($result['integrity_status'] ?? null) === 'healthy';
-                    $notification = Notification::make()->title($playable
-                        ? ($healthy ? 'الفيديو جاهز للتشغيل' : 'الفيديو يعمل لكن توجد تفاصيل تحتاج مراجعة')
-                        : 'الفيديو لم يجهز للمشاهدة بعد');
-                    ($playable && $healthy ? $notification->success() : $notification->warning())->send();
+                    $probe = app(MediaReconciliationService::class)->probeForOperator($lesson);
+                    $notification = Notification::make()->title($probe['message']);
+                    ($probe['healthy'] ? $notification->success() : $notification->warning())->send();
                     $this->cachedReport = null;
                     $this->cacheSchema('infolist', null);
                     $this->flushCachedTableRecords();
@@ -91,7 +89,7 @@ final class ProductOperations extends Page implements HasTable
                 ->mapWithKeys(fn (Course $course): array => [$course->id => [
                     'id' => $course->id, 'name' => $course->name_ar ?: $course->name_en,
                     'state' => ($course->is_coming_soon ? ($course->is_catalog_visible ? 'قريبًا ظاهر' : 'مسودة مخفية') : 'منشور').($course->is_main_course ? ' · الكورس الرئيسي' : ''),
-                    'price' => (int) $course->price === 0 ? 'مجاني' : number_format($course->price).' عملة',
+                    'price' => $course->getAttribute('catalog_min_price_egp'),
                     'map' => number_format($course->modules_count).' وحدة · '.number_format($course->sections_count).' عنصرًا',
                     'students' => $course->active_enrollments_count,
                     'rating' => $course->ratings_count ? number_format((float) $course->getAttribute('ratings_avg_rating'), 1).' / ٥ · '.$course->ratings_count.' تقييم' : 'لا يوجد تقييم',
@@ -102,7 +100,8 @@ final class ProductOperations extends Page implements HasTable
 
             return $courses->setCollection($rows);
         })->searchable()->searchPlaceholder('اسم الكورس')->paginated([10, 25, 50])->defaultPaginationPageOption(10)->poll(null)->columns([
-            TextColumn::make('name')->label('الكورس')->wrap()->description(fn (array $record): string => $record['state'].' · '.$record['price']),
+            TextColumn::make('name')->label('الكورس')->wrap()->description(fn (array $record): string => $record['state']),
+            TextColumn::make('price')->label('يبدأ من')->money('EGP', locale: 'ar_EG')->placeholder('غير مسعّر'),
             TextColumn::make('map')->label('الخريطة')->visibleFrom('md'),
             TextColumn::make('students')->label('الطلاب')->numeric()->visibleFrom('md'),
             TextColumn::make('rating')->label('التقييم')->visibleFrom('lg'),

@@ -57,6 +57,15 @@ final class CourseRatingVersionLifecycleTest extends ApiTestCase
         self::assertSame(1, DB::table('course_ratings')->count());
         self::assertSame($rowId, DB::table('course_ratings')->value('id'));
         self::assertNull(DB::table('course_ratings')->value('deleted_at'));
+
+        DB::table('course_enrollments')->where('user_id', $this->user->id)->update(['is_active' => false]);
+        $this->assertDetails(4, 3);
+        $this->getJson('/api/v1/courses/'.$this->courseId.'/details')->assertOk()
+            ->assertJsonPath('data.rating_eligibility.can_rate', false)
+            ->assertJsonMissingPath('data.pdfs');
+        $this->postJson($url, ['version' => 4, 'rating' => 2])->assertForbidden();
+        $this->deleteJson($url, ['version' => 4])->assertOk();
+        $this->assertDetails(5, null);
     }
 
     private function assertDetails(int $version, ?int $rating): void

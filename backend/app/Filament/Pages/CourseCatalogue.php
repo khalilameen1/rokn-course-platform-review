@@ -6,8 +6,10 @@ namespace App\Filament\Pages;
 
 use App\Auth\AdminPermissionMatrix;
 use App\Http\Requests\Admin\CourseIndexRequest;
+use App\Models\Classification;
 use App\Models\Course;
 use App\Services\AdminCoursePageService;
+use App\Support\CourseCatalogueStatus;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Filament\Tables\Columns\ImageColumn;
@@ -15,22 +17,32 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Livewire\Attributes\Locked;
 
 final class CourseCatalogue extends Page implements HasTable
 {
-    use InteractsWithTable;
+    use InteractsWithTable {
+        updatedTableSearch as private updateSearchResults;
+    }
 
     protected static ?string $title = 'الكورسات';
+
     protected static string|\UnitEnum|null $navigationGroup = 'المحتوى';
+
     protected static ?int $navigationSort = 10;
+
     protected string $view = 'filament.pages.course-catalogue';
 
-    #[Locked]
-    public array $filters = [];
-    private array $pages = [];
+    protected function queryString(): array
+    {
+        return [
+            'tableSearch' => ['as' => 'search', 'except' => ''],
+            'tableFilters.classification_id.value' => ['as' => 'classification_id'],
+            'tableFilters.state.value' => ['as' => 'state', 'except' => 'active'],
+        ];
+    }
 
     public static function canAccess(): bool
     {
@@ -39,19 +51,23 @@ final class CourseCatalogue extends Page implements HasTable
 
     public function mount(): void
     {
-        $this->filters = app(CourseIndexRequest::class)->validated();
+        $filters = app(CourseIndexRequest::class)->validated();
+        $this->tableSearch = $filters['search'] ?? '';
+        $this->tableFilters = [
+            'classification_id' => ['value' => $filters['classification_id'] ?? null],
+            'state' => ['value' => $this->administrator() ? ($filters['state'] ?? 'active') : 'active'],
+        ];
+    }
+
+    public function updatedTableSearch(): void
+    {
+        $this->tableSearch = mb_substr((string) $this->tableSearch, 0, CourseIndexRequest::SEARCH_MAX_LENGTH);
+        $this->updateSearchResults();
     }
 
     public function administrator(): bool
     {
         return app(AdminPermissionMatrix::class)->isAdministrator(auth('web')->user());
-    }
-
-    public function catalogue(int $page): array
-    {
-        abort_unless(static::canAccess(), 403);
-
-        return $this->pages[$page] ??= app(AdminCoursePageService::class)->index($this->filters, $this->administrator(), $page);
     }
 
     protected function getHeaderActions(): array
@@ -60,21 +76,22 @@ final class CourseCatalogue extends Page implements HasTable
             ->visible(fn (): bool => app(AdminPermissionMatrix::class)->allows(auth('web')->user(), 'admin.courses.create', 'GET'))];
     }
 
-    private function records(int $page): LengthAwarePaginator
+    private function records(int $page, ?string $search, ?array $filters): LengthAwarePaginator
     {
-        $result = $this->catalogue($page);
+        abort_unless(self::canAccess(), 403);
+        $criteria = validator([
+            'search' => $search,
+            'classification_id' => $filters['classification_id']['value'] ?? null,
+            'state' => $filters['state']['value'] ?? 'active',
+        ], (new CourseIndexRequest)->rules())->validate();
+        $result = app(AdminCoursePageService::class)->index($criteria, $this->administrator(), $page);
         $records = clone $result['courses'];
 
         return $records->setCollection($records->getCollection()->mapWithKeys(function (Course $course) use ($result): array {
             $plans = $course->accessPlans->where('is_active', true);
             $prices = $plans->pluck('price_egp')->filter(fn ($price) => $price !== null)->map(fn ($price): string => number_format((float) $price, 2))->unique();
             $published = $course->published_at !== null || (int) $course->last_published_authoring_version > 0 || ! $course->is_coming_soon;
-            $state = match (true) {
-                $course->trashed() => 'مؤرشف · محتواه غير متاح للطلاب',
-                (bool) $result['courseHasActiveDrafts']->get($course->id) => 'نسخة منشورة · تعديلات محفوظة كمسودة',
-                ! $course->is_coming_soon => $course->is_catalog_visible ? 'منشور' : 'منشور للطلاب · مخفي من الاكتشاف',
-                default => $course->is_catalog_visible ? 'مُعلن في التطبيق · قريبًا' : 'مسودة',
-            };
+            $state = CourseCatalogueStatus::label($course, (bool) $result['courseHasActiveDrafts']->get($course->id));
             $record = [
                 'id' => $course->id, 'title' => $course->title, 'image' => $course->image,
                 'description' => $course->description, 'status' => $state, 'main' => (bool) $course->is_main_course,
@@ -101,7 +118,15 @@ final class CourseCatalogue extends Page implements HasTable
 
     public function table(Table $table): Table
     {
-        return $table->records(fn (int $page): LengthAwarePaginator => $this->records($page))
+        return $table->records(fn (int $page, ?string $search, ?array $filters): LengthAwarePaginator => $this->records($page, $search, $filters))
+            ->searchable()->searchPlaceholder('البحث في الكورسات')
+            ->deferFilters(false)->filters([
+                SelectFilter::make('classification_id')->label('التصنيف')->placeholder('جميع التصنيفات')
+                    ->options(fn (): array => Classification::query()->orderBy('home_order')->orderBy('name_ar')->orderBy('id')->pluck('name_ar', 'id')->all()),
+                SelectFilter::make('state')->label('الحالة')->default('active')->selectablePlaceholder(false)
+                    ->options(['active' => 'الكورسات الحالية', 'archived' => 'الأرشيف', 'all' => 'الكل'])
+                    ->visible(fn (): bool => $this->administrator()),
+            ])
             ->paginated([24])->defaultPaginationPageOption(24)->columns([
                 ImageColumn::make('image')->label('الصورة'),
                 TextColumn::make('title')->label('الكورس')->description(fn (array $record) => $record['description'])->wrap(),
@@ -114,6 +139,6 @@ final class CourseCatalogue extends Page implements HasTable
                 TextColumn::make('total')->label('إجمالي العملات')->visible(fn () => $this->administrator())
                     ->description(fn (array $record) => $record['paid'].' مشتراة · '.$record['reward'].' مكافآت'.($record['incomplete'] ? ' · '.$record['incomplete'].' عملية تحتاج ربط الدفتر' : '')),
                 ViewColumn::make('actions')->label('الإجراءات')->view('filament.courses.catalogue-actions'),
-            ])->emptyStateHeading(($this->filters['state'] ?? '') === 'archived' ? 'لا توجد كورسات مؤرشفة' : 'لا توجد نتائج');
+            ])->emptyStateHeading(fn (): string => $this->administrator() && ($this->tableFilters['state']['value'] ?? '') === 'archived' ? 'لا توجد كورسات مؤرشفة' : 'لا توجد نتائج');
     }
 }

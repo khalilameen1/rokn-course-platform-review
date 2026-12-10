@@ -29,7 +29,6 @@ final readonly class AdminCoursePageService
         private CoursePublishingService $publishing,
         private CourseRevisionResolver $revisionResolver,
         private AdminCourseReportService $reports,
-        private CertificateTextTemplateService $certificateTemplates,
         private AdminCourseOutlinePresenter $outline,
         private AdminCoursePdfPresenter $pdfPresenter
     ) {}
@@ -48,7 +47,9 @@ final readonly class AdminCoursePageService
             ])
             ->whereNotIn('courses.id', CourseAuthoringRevision::query()->select('revision_course_id'));
 
-        $this->applyState($query, (string) $filters['state'], $administrator);
+        if ($administrator) {
+            $this->applyState($query, (string) $filters['state']);
+        }
         $this->applySearch($query, (string) ($filters['search'] ?? ''));
         if (! empty($filters['classification_id'])) {
             $query->whereHas(
@@ -101,9 +102,6 @@ final readonly class AdminCoursePageService
             'courseHasActiveDrafts' => $activeRevisions->keys()
                 ->mapWithKeys(fn ($courseId): array => [(int) $courseId => true]),
             'canViewFinance' => $administrator,
-            'classificationOptions' => Classification::query()
-                ->orderBy('home_order')->orderBy('name_ar')->orderBy('id')
-                ->get(['id', 'name_ar', 'name_en']),
             'filters' => $filters,
         ];
     }
@@ -121,7 +119,7 @@ final readonly class AdminCoursePageService
         // A canonical URL remains a stable bookmark, but once a moderator has
         // saved a working revision the studio must resume it rather than show
         // the older learner copy and make the new edits appear lost.
-        $course = $this->revisionResolver->activeDraftFor($course) ?: $course;
+        $course = $this->revisionResolver->authoringCourseFor($course);
         $course->load([
             'classifications',
             'teachers.photo',
@@ -186,7 +184,8 @@ final readonly class AdminCoursePageService
             'accessPlans' => $editorPlans,
             'planStats' => $administrator ? $this->reports->accessPlanStats($course) : collect(),
             'catalogVisibilityDefault' => $managedDraft
-                ? (bool) $reportCourse->is_catalog_visible
+                ? ($this->revisionResolver->explicitCatalogVisibility($course)
+                    ?? (bool) $reportCourse->is_catalog_visible)
                 : (bool) $course->is_catalog_visible,
             'mainCourseDefault' => $managedDraft
                 ? ($this->revisionResolver->explicitHeroSelection($course)
@@ -233,7 +232,7 @@ final readonly class AdminCoursePageService
             ->modelKeys();
 
         return [
-            'enableEnglish' => (bool) (Setting::query()->value('english_translation') ?? false),
+            'enableEnglish' => (new \App\Settings\SiteSettings)->english_translation,
             'classifications' => Classification::query()->orderBy('home_order')->orderBy('id')->get(),
             'levels' => Level::ordered()->get(),
             'designSettings' => DesignSetting::getDefaultSettings(),
@@ -247,11 +246,10 @@ final readonly class AdminCoursePageService
                 ->with('photo')
                 ->orderBy('name_ar')->orderBy('id')->get(),
             'paths' => Path::query()->orderBy('title_ar')->orderBy('id')->get(),
-            'certificateTextTemplates' => $this->certificateTemplates->catalogue(),
         ];
     }
 
-    private function applyState(Builder $query, string $state, bool $administrator): void
+    private function applyState(Builder $query, string $state): void
     {
         if ($state === 'active') {
             $query->where(fn (Builder $current) => $current
@@ -260,7 +258,7 @@ final readonly class AdminCoursePageService
 
             return;
         }
-        if (! $administrator || $state !== 'archived') {
+        if ($state !== 'archived') {
             return;
         }
 
