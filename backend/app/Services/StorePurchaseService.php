@@ -246,12 +246,7 @@ final readonly class StorePurchaseService
                     'verified_at' => now(),
                 ]);
 
-                $approved = $this->orders->approve($order, null, null, true);
-                $purchase->forceFill([
-                    'status' => $approved->status === Order::STATUS_APPROVED
-                        ? 'credited'
-                        : 'review_required',
-                ])->save();
+                $this->fulfillVerifiedReceipt($purchase, $order);
 
                 return $purchase->fresh(['order']);
             }, 3);
@@ -312,13 +307,20 @@ final readonly class StorePurchaseService
             && $order->financial_status === Order::FINANCIAL_PENDING
             && ! $order->reversed_at
         ) {
-            $this->orders->approve($purchase->order, null, null, true);
-            $purchase->forceFill(['status' => 'credited'])->save();
+            $this->fulfillVerifiedReceipt($purchase, $order);
         }
         $this->reconcilePendingStoreNotifications($purchase);
         $this->finalizeAfterCommit($purchase);
 
         return $this->result($purchase->fresh(['order']), $user, true);
+    }
+
+    private function fulfillVerifiedReceipt(StorePurchase $purchase, Order $order): void
+    {
+        $approved = $this->orders->approve($order, null, null, true);
+        $purchase->forceFill([
+            'status' => $approved->isFinanciallyEffective() ? 'credited' : 'review_required',
+        ])->save();
     }
 
     private function finalizeAfterCommit(StorePurchase $purchase): void
@@ -520,10 +522,7 @@ final readonly class StorePurchaseService
         $order = $purchase->relationLoaded('order')
             ? $purchase->order
             : $purchase->order()->first();
-        $isSettled = $order
-            && $order->status === Order::STATUS_APPROVED
-            && $order->financial_status === Order::FINANCIAL_SETTLED
-            && ! $order->reversed_at;
+        $isSettled = $order && $order->isFinanciallyEffective();
         $creditedCoins = $isSettled
             ? max(0, (int) ($order->package_coins ?? 0))
             : 0;
