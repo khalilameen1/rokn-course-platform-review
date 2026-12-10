@@ -94,6 +94,7 @@ type ReelsFeedActions = {
  */
 export type ReelsFeedState = {
   actions: MutableRefObject<ReelsFeedActions>;
+  ownsView: () => boolean;
   controlsHidden: boolean;
   bottomInset: number;
   course: CourseLearningData | null;
@@ -122,16 +123,16 @@ const ReelsFeedRow = memo(
   ({item, index}: {item: CourseFeedItem; index: number}) => {
     const feed = useContext(ReelsFeedContext);
     const actions = feed?.actions;
+    const ownsView = feed?.ownsView;
     const reel = item.type === 'reel' ? item.reel : undefined;
     const call = useCallback(
       <T,>(run: (latest: ReelsFeedActions) => T) =>
-        actions ? run(actions.current) : undefined,
-      [actions],
+        actions && ownsView?.() ? run(actions.current) : undefined,
+      [actions, ownsView],
     );
 
-    // Stable per feed item: these callbacks read the latest controller
-    // actions at call time (React's "effect event" pattern) instead of
-    // capturing per-render closures that defeat FeedRow's memo.
+    // Within the owning view, use the latest controller actions without
+    // rebuilding the row callbacks on every render.
     // The controller owns failure feedback; the row only learns whether the
     // command was confirmed so it can show a success confirmation.
     const onToggleSave = useCallback(
@@ -247,7 +248,7 @@ const ReelsFeedRow = memo(
       () =>
         call(latest =>
           latest.scheduleDelayedAction(
-            () => latest.scrollToIndex(index + 1),
+            () => call(current => current.scrollToIndex(index + 1)),
             80,
           ),
         ),
@@ -358,7 +359,9 @@ export const useReelsFeedRenderer = ({
   handlePlaybackMetrics,
   layout,
   load,
+  mounted,
   navigation,
+  ownerGeneration,
   persistProgress,
   playbackSpeed,
   playbackBlocked,
@@ -404,8 +407,10 @@ export const useReelsFeedRenderer = ({
   ) => void;
   layout: {width: number; height: number};
   load: (target?: CourseReloadTarget) => Promise<void>;
+  mounted: MutableRefObject<boolean>;
   refreshCourseEntitlements?: () => void | Promise<void>;
   navigation: ReelsNavigation;
+  ownerGeneration: MutableRefObject<number>;
   persistProgress: (
     reel: CourseReel,
     currentTime: number,
@@ -490,9 +495,15 @@ export const useReelsFeedRenderer = ({
     actions.current = latestActions;
   });
 
+  const generation = ownerGeneration.current;
+  const ownsView = useCallback(
+    () => mounted.current && ownerGeneration.current === generation,
+    [generation, mounted, ownerGeneration],
+  );
   const feedState = useMemo<ReelsFeedState>(
     () => ({
       actions,
+      ownsView,
       controlsHidden,
       bottomInset,
       course,
@@ -526,6 +537,7 @@ export const useReelsFeedRenderer = ({
       nativePreloadPending,
       layout.height,
       layout.width,
+      ownsView,
       playbackBlocked,
       playbackSpeed,
       positions,

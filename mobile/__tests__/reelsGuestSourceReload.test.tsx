@@ -91,6 +91,8 @@ it.each([
     };
     const navigation = {replace: jest.fn()} as unknown as RootNavigation;
     const requestInitialPosition = jest.fn();
+    const mounted = {current: true};
+    const ownerGeneration = {current: 0};
     const requestPlaybackManifest = jest.fn();
     const noop = jest.fn();
     let refresh!: () => Promise<void>;
@@ -128,7 +130,9 @@ it.each([
         handlePlaybackMetrics: noop,
         layout: {width: 390, height: 844},
         load,
+        mounted,
         navigation,
+        ownerGeneration,
         persistProgress: noop,
         playbackSpeed: 1,
         playbackBlocked: false,

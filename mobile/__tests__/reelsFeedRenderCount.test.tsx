@@ -1,5 +1,6 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
+import type {VideoComponentProps} from '../src/components/VideoPlayer/VideoComponent';
 
 const mockNoop = () => undefined;
 const mockRef = <T,>(current: T) => ({current});
@@ -7,6 +8,8 @@ let mockPaging = false;
 let mockIndex = 0;
 let mockCourseAccessLost: (() => void) | undefined;
 const mockReplace = jest.fn();
+const mockRequestPlaybackManifest = jest.fn();
+const mockPersistReelProgress = jest.fn();
 const mockReels = [1, 2, 3].map(index => ({
   id: `reel-${index}`,
   lessonId: `lesson-${index}`,
@@ -162,7 +165,7 @@ jest.mock('../src/screens/reels/useReelsManifestOwner', () => ({
     return {
       refreshSources: mockNoop,
       invalidateManifests: mockNoop,
-      requestPlaybackManifest: mockNoop,
+      requestPlaybackManifest: mockRequestPlaybackManifest,
       canPreloadAdjacentVideo: true,
     };
   },
@@ -183,22 +186,19 @@ jest.mock('../src/screens/reels/useProjectReview', () => ({
 jest.mock('../src/screens/reels/useReelsProgress', () => ({
   useReelsProgress: () => ({
     completeAndAdvance: mockNoop,
-    persistProgress: mockNoop,
+    persistProgress: mockPersistReelProgress,
   }),
 }));
 const mockVideoRenders: Record<string, number> = {};
-const mockVideoProps: Record<
-  string,
-  {isVisible: boolean; playbackBlocked?: boolean; controlsHidden?: boolean}
-> = {};
+type RecordedVideoProps = Pick<
+  VideoComponentProps,
+  'isVisible' | 'playbackBlocked' | 'controlsHidden' | 'onRefreshSource' | 'onProgress'
+>;
+const mockVideoProps: Record<string, RecordedVideoProps> = {};
 const mockChromeRenders: Record<string, number> = {};
 jest.mock('../src/components/VideoPlayer/VideoComponent', () => ({
   __esModule: true,
-  default: (props: {
-    data: {id: string};
-    isVisible: boolean;
-    playbackBlocked?: boolean;
-  }) => {
+  default: (props: RecordedVideoProps & {data: {id: string}}) => {
     mockVideoRenders[props.data.id] =
       (mockVideoRenders[props.data.id] || 0) + 1;
     mockVideoProps[props.data.id] = props;
@@ -312,6 +312,54 @@ it('re-renders only the rows whose state changes across one swipe', async () => 
   });
   expect(mockChromeRenders['reel-2']).toBe(chromeBeforeChat['reel-2'] + 1);
   await act(() => renderer.unmount());
+});
+
+it('rejects retained row callbacks after changing the learner view of the same course', async () => {
+  mockPaging = false;
+  mockIndex = 0;
+  const generation = mockCourseState.accountViewGenerationRef;
+  const previousGeneration = generation.current;
+  const Harness = () => {
+    const controller = useReelsController();
+    return (
+      <ReelsFeedContext.Provider value={controller.feedState}>
+        {controller.renderItem({item: controller.feedItems[0], index: 0})}
+      </ReelsFeedContext.Provider>
+    );
+  };
+  let renderer!: TestRenderer.ReactTestRenderer;
+  await act(() => {
+    renderer = TestRenderer.create(<Harness />);
+  });
+  try {
+    const oldRow = mockVideoProps['reel-1'];
+    generation.current += 1;
+    await act(() => renderer.update(<Harness />));
+
+    await act(async () => {
+      await oldRow.onRefreshSource?.();
+      oldRow.onProgress?.(19, 40);
+    });
+    expect(mockRequestPlaybackManifest).not.toHaveBeenCalled();
+    expect(mockPersistReelProgress).not.toHaveBeenCalled();
+
+    const currentRow = mockVideoProps['reel-1'];
+    await act(async () => {
+      await currentRow.onRefreshSource?.();
+      currentRow.onProgress?.(3, 40);
+    });
+    expect(mockRequestPlaybackManifest).toHaveBeenCalledTimes(1);
+    expect(mockPersistReelProgress).toHaveBeenCalledWith(
+      expect.objectContaining({id: 'reel-1'}),
+      3,
+      40,
+    );
+  } finally {
+    await act(() => renderer.unmount());
+    generation.current = previousGeneration;
+    mockRequestPlaybackManifest.mockClear();
+    mockPersistReelProgress.mockClear();
+  }
 });
 
 it('retires the owned details and their in-flight fetch before returning after an access denial', async () => {
