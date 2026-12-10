@@ -29,7 +29,7 @@ final class CourseCodeController extends Controller
 
     public function redeem(Request $request): JsonResponse
     {
-        $this->validateCode($request, ['course_id' => 'nullable|integer|exists:courses,id']);
+        $this->validateCode($request);
         $expectedCourseId = $request->filled('course_id') ? $request->integer('course_id') : null;
         $user = Auth::guard('api')->user();
 
@@ -81,14 +81,16 @@ final class CourseCodeController extends Controller
     {
         $this->validateCode($request);
 
-        $code = CourseCode::query()->where('code', UnicodeText::identifier($request->input('code')))->first();
+        $code = CourseCode::query()->with('course')->where('code', UnicodeText::identifier($request->input('code')))->first();
         if (! $code) {
             return $this->rejectionResponse(CourseCodeRejection::NOT_FOUND);
         }
-        if ($code->type !== 'course') {
-            return $this->rejectionResponse(CourseCodeRejection::LEGACY_RETIRED, $code);
+        $expectedCourseId = $request->filled('course_id') ? $request->integer('course_id') : null;
+        $decision = $this->eligibility->assess($code, Auth::guard('api')->user(), $expectedCourseId);
+        $rejection = $decision['rejection'];
+        if ($rejection === CourseCodeRejection::COURSE_MISMATCH || $rejection === CourseCodeRejection::LEGACY_RETIRED) {
+            return $this->rejectionResponse($rejection, $code, $expectedCourseId);
         }
-        $rejection = $this->eligibility->rejectionFor($code, Auth::guard('api')->user());
         $data = [
             'code' => $code->code,
             'name' => $code->name,
@@ -96,6 +98,7 @@ final class CourseCodeController extends Controller
             'target_content_name' => $code->target_content_name,
             'is_valid' => $code->isValid(),
             'can_use' => $rejection === null,
+            'already_enrolled' => $decision['already_enrolled'],
             'start_date' => $code->start_date?->format('Y-m-d H:i:s'),
             'expiry_date' => $code->expiry_date?->format('Y-m-d H:i:s'),
             'is_expired' => $code->is_expired,
@@ -108,11 +111,11 @@ final class CourseCodeController extends Controller
         return $this->responses->success($data, 'تم التحقق من الكود بنجاح');
     }
 
-    private function validateCode(Request $request, array $additionalRules = []): void
+    private function validateCode(Request $request): void
     {
         $request->validate([
             'code' => ['required', 'string', 'max:'.config('learner_contracts.course_access_code.maximum_length')],
-            ...$additionalRules,
+            'course_id' => 'nullable|integer|exists:courses,id',
         ], [
             'code.required' => 'الكود مطلوب',
             'code.string' => 'الكود يجب أن يكون نص',
@@ -186,23 +189,17 @@ final class CourseCodeController extends Controller
             ? collect()
             : Lesson::query()->whereIn('id', $lessonIds)->get()->keyBy('id');
 
-        $formattedCodes = $codes->map(function (CourseCode $code) use ($lessons, $user) {
+        $entitlements = $this->courseAccess->entitlementsFor((int) $user->id, $codes->where('type', 'course')->pluck('course_id'));
+        $formattedCodes = $codes->map(function (CourseCode $code) use ($lessons, $entitlements) {
             $isGrant = $code->isInstitutionalGrant();
-            $isCurrentCourseCode = $code->type === 'course' && $code->course;
-            $entitlement = $isCurrentCourseCode
-                ? $this->courseAccess->entitlementFor(
-                    (int) $user->id,
-                    (int) $code->course->id
-                )
-                : null;
+            $entitlement = $code->type === 'course' ? ($entitlements[(int) $code->course_id] ?? null) : null;
 
             return [
                 'code' => $code->code,
                 'name' => $code->name,
                 'type' => $code->type,
                 'target_content_name' => $code->target_content_name,
-                'access_type' => $entitlement['access_type']
-                    ?? ($isGrant ? 'scholarship' : 'course_code'),
+                'access_type' => $entitlement['access_type'] ?? 'none',
                 'is_grant' => $isGrant,
                 // Usage history is not an entitlement. Legacy partial codes,
                 // expired enrolments and financially held purchases must not
@@ -211,6 +208,7 @@ final class CourseCodeController extends Controller
                 'learning_access' => (bool) ($entitlement['has_learning_access'] ?? false),
                 'chat_available' => (bool) ($entitlement['chat_available'] ?? false),
                 'certificate_available' => (bool) ($entitlement['certificate_available'] ?? false),
+                'projects_available' => (bool) ($entitlement['projects_available'] ?? false),
                 'used_at' => $code->usages->first()->used_at->format('Y-m-d H:i:s'),
                 'course' => $code->course ? [
                     'id' => $code->course->id,

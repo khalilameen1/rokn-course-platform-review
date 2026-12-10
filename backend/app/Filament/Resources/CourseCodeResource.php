@@ -68,7 +68,7 @@ final class CourseCodeResource extends DomainResource
 
     public static function getEloquentQuery(): Builder
     {
-        return app(AdminCourseCodeReadService::class)->query([]);
+        return app(AdminCourseCodeReadService::class)->query([])->withExists('usages');
     }
 
     public static function form(Schema $schema): Schema
@@ -80,7 +80,7 @@ final class CourseCodeResource extends DomainResource
                 TextInput::make('name')->label('اسم الدفعة')->maxLength(AdminCourseCodeAuthoringService::BATCH_NAME_LENGTH)
                     ->mutateStateForValidationUsing(fn ($state) => UnicodeText::clean($state, false))
                     ->dehydrateStateUsing(fn ($state) => UnicodeText::clean($state, false)),
-                Select::make('course_id')->label('الكورس')->required()->searchable()
+                Select::make('course_id')->label('الكورس')->required()->searchable()->disabled(fn (?CourseCode $record): bool => $record?->contractInUse() ?? false)
                     ->options(fn (): array => app(AdminContentInventoryReadService::class)->searchCourseOptions(''))
                     ->getSearchResultsUsing(fn (string $search): array => app(AdminContentInventoryReadService::class)->searchCourseOptions($search))
                     ->getOptionLabelUsing(fn ($value): ?string => app(AdminContentInventoryReadService::class)->selectedCourseLabel($value))
@@ -88,10 +88,12 @@ final class CourseCodeResource extends DomainResource
                 TextInput::make('number_of_codes')->label('عدد الأكواد')->default(1)->required()->integer()->minValue(1)->maxValue(AdminCourseCodeAuthoringService::MAX_BATCH_SIZE)->visibleOn('create')->dehydrated(fn (string $operation): bool => $operation === 'create'),
                 TextInput::make('max_uses')->label('عدد المستخدمين لكل كود')->default(1)->required()->integer()
                     ->minValue(fn (?CourseCode $record): int => max(1, (int) ($record->used_count ?? 0)))->maxValue(AdminCourseCodeAuthoringService::MAX_USES),
-                Toggle::make('is_grant')->label('منحة جهة')->default(false)
-                    ->helperText('يُتاح أقل اشتراك في الكورس حسب مزاياه المحددة'),
+                Toggle::make('is_grant')->label('منحة جهة بدون اشتراط نطاق بريد')->default(false)
+                    ->disabled(fn (?CourseCode $record): bool => $record?->contractInUse() ?? false)
+                    ->helperText('يمكن للمستفيد استخدام منحة جهة واحدة'),
                 Toggle::make('is_active')->label('مفعّل')->hiddenOn('create')->dehydrated(fn (string $operation): bool => $operation !== 'create'),
                 TagsInput::make('allowed_email_domains')->label('نطاقات البريد المسموح بها')
+                    ->disabled(fn (?CourseCode $record): bool => $record?->contractInUse() ?? false)
                     ->formatStateUsing(fn ($state): array => CourseCode::normalizeEmailDomains($state))
                     ->splitKeys([',', '،', "\n", "\r"])->nestedRecursiveRules(['string'])->columnSpanFull()
                     ->rules([fn () => function (string $attribute, mixed $value, \Closure $fail): void {
@@ -99,11 +101,12 @@ final class CourseCodeResource extends DomainResource
                             $fail('قائمة النطاقات أطول من الحد المسموح');
                         }
                     }])
-                    ->helperText('اتركها فارغة للجميع أو افصل النطاقات بفاصلة')->extraInputAttributes(['dir' => 'ltr']),
+                    ->helperText('إضافة نطاق تجعل الكود منحة جهة لحسابات البريد الموثق من هذا النطاق')->extraInputAttributes(['dir' => 'ltr']),
             ])->columnSpanFull(),
             Section::make('التوقيت والملاحظات')->columns(2)->schema([
                 // Local wall time is converted exactly once by CourseCodeFormData.
                 TextInput::make('start_date')->label('يبدأ بتوقيت القاهرة')->type('datetime-local')
+                    ->disabled(fn (?CourseCode $record): bool => $record?->contractInUse() ?? false)
                     ->rules(fn (string $operation): array => ['nullable', new BusinessDateTime, ...($operation === 'create' ? ['after_or_equal:'.BusinessClock::now()->startOfMinute()->format('Y-m-d\TH:i')] : [])]),
                 TextInput::make('expiry_date')->label('ينتهي بتوقيت القاهرة')->type('datetime-local')
                     ->rules(fn (Get $get): array => ['nullable', new BusinessDateTime, ...(filled($get('start_date')) ? ['after:data.start_date'] : [])]),
@@ -118,7 +121,7 @@ final class CourseCodeResource extends DomainResource
     {
         return $schema->components([
             Section::make('الكود والإتاحة')->columns(2)->schema([
-                TextEntry::make('code')->label('الكود')->copyable()->formatStateUsing(fn (string $state): HtmlString => self::leftToRight($state)),
+                TextEntry::make('code')->label('الكود')->formatStateUsing(self::copyableCode(...)),
                 TextEntry::make('name')->label('الدفعة')->placeholder('بدون اسم'),
                 TextEntry::make('target')->label('المحتوى')->state(fn (CourseCodeResource\Pages\ViewCourseCode $livewire): string => $livewire->targetName())->columnSpanFull(),
                 TextEntry::make('type')->label('النوع')->formatStateUsing(fn (string $state): string => ['course' => 'كورس', 'lesson' => 'مقطع قديم', 'multiple_lessons' => 'مقاطع متعددة قديمة'][$state]),
@@ -150,6 +153,11 @@ final class CourseCodeResource extends DomainResource
             ->formatStateUsing(fn ($state): HtmlString => self::leftToRight(BusinessClock::format($state, 'Y-m-d H:i')));
     }
 
+    private static function copyableCode(string $state): HtmlString
+    {
+        return new HtmlString(view('filament.course-codes.copy', ['code' => $state])->render());
+    }
+
     private static function leftToRight(string $text): HtmlString
     {
         return new HtmlString('<bdi dir="ltr">'.e($text).'</bdi>');
@@ -165,10 +173,11 @@ final class CourseCodeResource extends DomainResource
         return $table->columns([
             TextColumn::make('name')->label('الدفعة')->placeholder('بدون اسم')->wrap()
                 ->description(fn (CourseCode $record): HtmlString => new HtmlString('<bdi dir="ltr">'.e($record->code).'</bdi>')),
-            TextColumn::make('code')->label('الكود')->copyable()->extraAttributes(['dir' => 'ltr'])->visibleFrom('md'),
+            TextColumn::make('code')->label('الكود')->formatStateUsing(self::copyableCode(...))->visibleFrom('md'),
             TextColumn::make('target')->label('المحتوى')->state(fn (CourseCode $record): string => match ($record->type) {
                 'course' => $record->course?->title ?: 'كورس غير متاح', 'lesson' => $record->lesson?->title ?: 'مقطع غير متاح', 'multiple_lessons' => 'مقاطع متعددة قديمة',
             })->wrap(),
+            TextColumn::make('institutional')->label('منحة جهة')->state(fn (CourseCode $record): string => $record->isInstitutionalGrant() ? 'نعم' : 'لا'),
             TextColumn::make('used_count')->label('الاستخدام')->numeric()->description(fn (CourseCode $record): string => 'من '.$record->max_uses),
             TextColumn::make('state')->label('الحالة')->state(fn (CourseCode $record): string => self::state($record))
                 ->formatStateUsing(fn (string $state): string => self::STATES[$state])->badge()->visibleFrom('md'),

@@ -64,6 +64,13 @@ class CourseCodeEndpointTest extends ApiTestCase
             ->assertJsonPath('data.chat_available', false)
             ->assertJsonPath('data.projects_available', true)
             ->assertJsonPath('data.certificate_available', false);
+        $this->postJson('/api/v1/course-codes/check', $input)->assertOk()
+            ->assertJsonPath('data.already_enrolled', true)
+            ->assertJsonPath('data.can_use', true)
+            ->assertJsonMissingPath('data.error_message');
+        $this->getJson('/api/v1/course-codes/my-codes')->assertOk()
+            ->assertJsonPath('data.0.projects_available', true)
+            ->assertJsonPath('data.0.learning_access', true);
         $this->actingAs($this->user, 'api')->postJson('/api/v1/course-codes/redeem', $input)
             ->assertOk()
             ->assertJsonPath('data.already_enrolled', true)
@@ -101,6 +108,8 @@ class CourseCodeEndpointTest extends ApiTestCase
             ['code' => 'TESTCODE', 'course_id' => $otherCourseId]
         );
 
+        $this->postJson('/api/v1/course-codes/check', ['code' => 'TESTCODE', 'course_id' => $otherCourseId])
+            ->assertConflict()->assertJsonPath('code', 'course_code_course_mismatch');
         $response->assertStatus(409)
             ->assertJsonPath('code', 'course_code_course_mismatch');
         $this->assertDatabaseHas('course_codes', [
@@ -188,6 +197,8 @@ class CourseCodeEndpointTest extends ApiTestCase
 
         $response->assertOk()
             ->assertJsonPath('data.0.code', 'MULTI-LESSON')
+            ->assertJsonPath('data.0.access_type', 'none')
+            ->assertJsonPath('data.0.projects_available', false)
             ->assertJsonPath('data.0.lessons', []);
     }
 }
