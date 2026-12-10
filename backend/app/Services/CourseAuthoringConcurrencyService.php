@@ -70,18 +70,11 @@ final class CourseAuthoringConcurrencyService
         Course $course,
         ?CourseAuthoringRevision $revision
     ): void {
-        $neverPublishedDraft = ! $revision
-            && (int) ($course->last_published_authoring_version ?? 0) < 1
-            && $course->published_at === null
+        $neverPublishedDraft = $revision === null
             && ! (bool) $course->is_catalog_visible
-            && (bool) $course->is_coming_soon;
-        $ownsActiveDraftSlot = $revision
-            && (int) $revision->revision_course_id === (int) $course->id
-            && $revision->status === CourseAuthoringRevision::DRAFT
-            && hash_equals(
-                'course-draft:'.(int) $revision->canonical_course_id,
-                (string) $revision->active_slot
-            );
+            && $course->hasNeverBeenPublished();
+        $ownsActiveDraftSlot = $revision?->isActiveDraft()
+            && (int) $revision->revision_course_id === (int) $course->id;
         if ($neverPublishedDraft || $ownsActiveDraftSlot) {
             return;
         }

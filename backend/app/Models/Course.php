@@ -280,6 +280,13 @@ class Course extends Model
         return $query->where('is_coming_soon', false)->whereHas('sections');
     }
 
+    public function hasNeverBeenPublished(): bool
+    {
+        return (bool) $this->is_coming_soon
+            && $this->published_at === null
+            && (int) ($this->last_published_authoring_version ?? 0) < 1;
+    }
+
     public function attachmentPromptAtSeconds(): int
     {
         return max(0, (int) (

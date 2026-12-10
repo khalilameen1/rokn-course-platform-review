@@ -49,7 +49,7 @@ final class CourseStagedAuthoringService
             if ($active) {
                 return Course::query()->findOrFail($active->revision_course_id);
             }
-            if (! $canonical->is_catalog_visible && $this->isUnpublished($canonical)) {
+            if (! $canonical->is_catalog_visible && $canonical->hasNeverBeenPublished()) {
                 return $canonical;
             }
 
@@ -162,7 +162,7 @@ final class CourseStagedAuthoringService
         }
 
         $canonical = Course::query()->whereKey($revision->canonical_course_id)->lockForUpdate()->firstOrFail();
-        if (! $this->isUnpublished($canonical)) {
+        if (! $canonical->hasNeverBeenPublished()) {
             return [];
         }
         if ((int) $canonical->authoring_version !== (int) $revision->base_authoring_version) {
@@ -237,8 +237,8 @@ final class CourseStagedAuthoringService
                 ->whereKey($revisionIdentity->id)
                 ->lockForUpdate()->firstOrFail();
             if (
-                $revision->status !== CourseAuthoringRevision::DRAFT
-                || ! hash_equals(CourseAuthoringRevision::draftSlot((int) $canonical->id), (string) $revision->active_slot)
+                ! $revision->isActiveDraft()
+                || (int) $revision->canonical_course_id !== (int) $canonical->id
                 || (int) $revision->revision_course_id !== (int) $draft->id
             ) {
                 throw ValidationException::withMessages([
@@ -265,7 +265,7 @@ final class CourseStagedAuthoringService
             }
 
             $previousRevision = (int) ($canonical->last_published_authoring_version ?? 0);
-            $firstPublication = $this->isUnpublished($canonical);
+            $firstPublication = $canonical->hasNeverBeenPublished();
             $publishedRevision = max(
                 (int) $canonical->authoring_version,
                 (int) $lockedDraft->authoring_version
@@ -364,12 +364,5 @@ final class CourseStagedAuthoringService
         return collect($course->getAttributes())->except([
             'id', 'created_at', 'updated_at', 'deleted_at', 'authoring_request_id',
         ])->all();
-    }
-
-    private function isUnpublished(Course $course): bool
-    {
-        return (bool) $course->is_coming_soon
-            && $course->published_at === null
-            && (int) ($course->last_published_authoring_version ?? 0) < 1;
     }
 }

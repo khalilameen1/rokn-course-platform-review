@@ -29,6 +29,12 @@ final class CourseAuthoringRevision extends Model
         return 'course-draft:'.$courseId;
     }
 
+    public function isActiveDraft(): bool
+    {
+        return $this->status === self::DRAFT
+            && hash_equals(self::draftSlot((int) $this->canonical_course_id), (string) $this->active_slot);
+    }
+
     protected $fillable = [
         'canonical_course_id', 'revision_course_id', 'base_authoring_version',
         'published_authoring_version', 'status', 'active_slot', 'clone_key',

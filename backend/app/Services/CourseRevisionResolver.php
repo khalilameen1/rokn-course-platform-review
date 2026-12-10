@@ -53,11 +53,10 @@ final class CourseRevisionResolver
         $canonical = $this->canonicalFor($course);
         $revision = CourseAuthoringRevision::query()
             ->where('canonical_course_id', $canonical->id)
-            ->where('status', CourseAuthoringRevision::DRAFT)
             ->where('active_slot', CourseAuthoringRevision::draftSlot((int) $canonical->id))
-            ->first(['revision_course_id']);
+            ->first(['canonical_course_id', 'revision_course_id', 'status', 'active_slot']);
 
-        return $revision
+        return $revision?->isActiveDraft()
             ? Course::query()->find($revision->revision_course_id)
             : null;
     }
@@ -81,10 +80,11 @@ final class CourseRevisionResolver
 
     public function isManagedDraft(Course $course): bool
     {
-        return CourseAuthoringRevision::query()
+        $revision = CourseAuthoringRevision::query()
             ->where('revision_course_id', $course->id)
-            ->where('status', CourseAuthoringRevision::DRAFT)
-            ->exists();
+            ->first(['status', 'active_slot', 'canonical_course_id']);
+
+        return $revision?->isActiveDraft() ?? false;
     }
 
     public function explicitHeroSelection(Course $draft): ?bool

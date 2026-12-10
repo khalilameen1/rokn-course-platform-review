@@ -1476,6 +1476,8 @@ Chatwoot يأخذ اسم العرض من `User::name` مثل البروفايل 
 
 [NotificationDeliveryPolicy::isCourseReadyForCampaign](../backend/app/Services/NotificationDeliveryPolicy.php) يراجع جاهزية النشر قبل إنشاء إشعار الكورس من الداش أو عند النشر ويقرأ مسار الإشعار التلقائي وضع الكورس الحالي قبل اختيار جمهور التحديث أو الإعلان
 
+[CourseAuthoringRevision::isActiveDraft](../backend/app/Models/CourseAuthoringRevision.php) يحسم ملكية خانة المسودة قبل الحفظ والنشر وتحدد حالة [Course::hasNeverBeenPublished](../backend/app/Models/Course.php) متى تكون النسخة الأولى قابلة للتحرير ومتى يعتبر النشر أول إصدار
+
 **ابدأ من**<br>
 [ContentWorkspace.php](../backend/app/Filament/Pages/ContentWorkspace.php)
 
