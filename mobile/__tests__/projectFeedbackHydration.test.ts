@@ -117,6 +117,66 @@ const initialThreadFromCourseMap = (canRetry: boolean) =>
   projectFromCourseMap(canRetry)?.feedbackThread;
 
 describe('project feedback hydration parity', () => {
+  it.each([
+    {level: 'pass_only', report: false, reply: false},
+    {level: 'report', report: true, reply: false},
+    {level: 'enhanced', report: true, reply: true},
+  ])('preserves report and discussion rights for $level without blocking progression', async ({level, report, reply}) => {
+    const submission = {
+      ...submissionPayload(false),
+      feedback_level: level,
+      report_enabled: report,
+      report_status: report ? 'ready' : 'not_included',
+      reply_enabled: reply,
+      feedback_thread: {
+        ...feedbackThreadPayload(false),
+        feedback_level: level,
+        can_reply: reply,
+        reply_enabled: reply,
+      },
+    };
+    const project = projectFromCourseMap(false, submission);
+    mockGet.mockResolvedValueOnce(axiosResponse({latest_submission: submission}));
+    const refreshed = await loadProjectResolution('7');
+    const expected = {
+      status: 'passed',
+      canContinue: true,
+      canSubmit: false,
+      feedbackLevel: level,
+      reportEnabled: report,
+      reportStatus: report ? 'ready' : 'not_included',
+      replyEnabled: reply,
+    };
+    expect(project).toMatchObject(expected);
+    expect(refreshed).toMatchObject(expected);
+    if (report) {
+      expect(project?.feedbackThread?.canReply).toBe(reply);
+      expect(refreshed.feedbackThread?.canReply).toBe(reply);
+    } else {
+      expect(project?.feedbackThread).toBeUndefined();
+    }
+  });
+
+  it.each(['passed', 'needs_changes', 'evaluating'] as const)(
+    'keeps the server progression decision on initial and refreshed %s submissions',
+    async status => {
+      const submission = {
+        ...submissionPayload(false),
+        submission_status: status,
+        can_continue: status === 'passed',
+        can_submit: status === 'needs_changes',
+      };
+      mockGet.mockResolvedValueOnce(axiosResponse({latest_submission: submission}));
+      const expected = {
+        status,
+        canContinue: status === 'passed',
+        canSubmit: status === 'needs_changes',
+      };
+      expect(projectFromCourseMap(false, submission)).toMatchObject(expected);
+      expect(await loadProjectResolution('7')).toMatchObject(expected);
+    },
+  );
+
   it.each([true, false])('keeps the server report retry action in the course map: %s', canRetry => {
     const project = projectFromCourseMap(false, {
       ...submissionPayload(false),
