@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Auth\StaffAccess;
 use App\Jobs\ProcessInternalSignal;
 use App\Models\InternalSignal;
 use App\Models\OperationalIncident;
@@ -16,7 +17,7 @@ use Symfony\Component\Mailer\Exception\TransportException;
 
 final readonly class OperationalIncidentMail
 {
-    public function __construct(private InternalSignalService $signals) {}
+    public function __construct(private InternalSignalService $signals, private StaffAccess $staffAccess) {}
 
     /** @param list<OperationalIncident> $alerts */
     public function record(array $alerts, CarbonInterface $reportedAt): void
@@ -91,7 +92,7 @@ final readonly class OperationalIncidentMail
     /** @return Builder<User> */
     private function recipients(): Builder
     {
-        return User::query()->where('role', 'admin')->where('active', true)
+        return $this->staffAccess->usersWithPermission('operations.read')
             ->whereNotNull('email')->where('email', '<>', '');
     }
 }

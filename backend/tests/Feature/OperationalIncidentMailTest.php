@@ -6,7 +6,9 @@ namespace Tests\Feature;
 
 use App\Models\InternalSignal;
 use App\Models\OperationalIncident;
+use App\Models\StaffMember;
 use App\Models\User;
+use App\Services\OperationalIncidentMail;
 use App\Services\OperationalIncidentMonitor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Events\MessageSending;
@@ -14,12 +16,41 @@ use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Spatie\Permission\Models\Permission;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\TestCase;
 
 final class OperationalIncidentMailTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_incident_mail_uses_current_operations_read_permission_at_recording_and_delivery(): void
+    {
+        config(['mail.default' => 'array', 'mail.from.address' => 'monitor@example.test', 'queue.default' => 'database']);
+        $read = Permission::findOrCreate('operations.read', 'web');
+        $legacy = User::query()->forceCreate(['email' => 'legacy@example.test', 'role' => 'admin', 'active' => true]);
+        $operator = User::query()->forceCreate(['email' => 'operator@example.test', 'role' => 'moderator', 'active' => true]);
+        StaffMember::query()->create(['user_id' => $operator->id])->givePermissionTo($read);
+        $excluded = User::query()->forceCreate(['email' => 'unscoped@example.test', 'role' => 'admin', 'active' => true]);
+        StaffMember::query()->create(['user_id' => $excluded->id]);
+        $revoked = User::query()->forceCreate(['email' => 'revoked@example.test', 'role' => 'admin', 'active' => true]);
+        $membership = StaffMember::query()->create(['user_id' => $revoked->id]);
+        $membership->givePermissionTo($read);
+
+        $delivered = [];
+        Event::listen(MessageSent::class, static function (MessageSent $event) use (&$delivered): void {
+            $delivered[] = $event->sent->getEnvelope()->getRecipients()[0]->getAddress();
+        });
+
+        app(OperationalIncidentMonitor::class)->reconcileIncidents();
+        $recipientIds = InternalSignal::query()->where('type', InternalSignal::OPERATIONAL_ALERT_EMAIL)
+            ->get()->pluck('payload.admin_id')->all();
+        self::assertEqualsCanonicalizing([$legacy->id, $operator->id, $revoked->id], $recipientIds);
+        $membership->revokePermissionTo($read);
+
+        app(OperationalIncidentMail::class)->sendDue();
+        self::assertEqualsCanonicalizing([$legacy->email, $operator->email], $delivered);
+    }
 
     public function test_backlog_resolves_only_after_the_queue_can_be_measured_again(): void
     {
