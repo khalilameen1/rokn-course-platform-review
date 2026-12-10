@@ -63,6 +63,9 @@ export function ActionSheet({
           index={0}
           animateOnMount={false}
           handleComponent={null}
+          keyboardBehavior="interactive"
+          keyboardBlurBehavior="restore"
+          android_keyboardInputMode="adjustResize"
           enableContentPanningGesture={false}
           enablePanDownToClose={false}
           enableDynamicSizing={heightPercent === undefined}

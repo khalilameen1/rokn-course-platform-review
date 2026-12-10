@@ -1,6 +1,7 @@
+import {BottomSheetTextInput} from '@gorhom/bottom-sheet';
 import React from 'react';
 import {Chip} from 'react-native-paper';
-import {Pressable, Text, TextInput, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
 
 import {Palette} from '../../../constants/designSystem';
 import {formatAuthoredDisplayText} from '../../../constants/arabicFormatting';
@@ -30,7 +31,7 @@ export const PortfolioChipEditor = ({
   <View>
     <Text style={styles.fieldLabel}>{label}</Text>
     <View style={styles.chipInputRow}>
-      <TextInput
+      <BottomSheetTextInput
         accessibilityLabel={label}
         editable={!disabled}
         onChangeText={onChangeInput}

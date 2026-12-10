@@ -1,9 +1,10 @@
+import {BottomSheetScrollView, BottomSheetTextInput} from '@gorhom/bottom-sheet';
 import {useNavigation} from '@react-navigation/native';
 import type {RootNavigation} from '../../navigation/types';
 import {openGuestLogin} from '../../navigation/journeyNavigation';
 import {openRootTab} from '../../navigation/rootRoutes';
 import React from 'react';
-import {Pressable, ScrollView, Text, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {SettingsTermsIcon} from '../../assets/SVG';
 import FullTrackUpgradeSheet from '../../components/FullTrackUpgradeSheet';
@@ -309,8 +310,7 @@ export default function Certificates({
             accessibilityLabel="إصدار الشهادة"
             accessibilityViewIsModal
             style={[styles.sheet, styles.issueSheet]}>
-            <ScrollView
-              automaticallyAdjustKeyboardInsets
+            <BottomSheetScrollView
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={[
                 styles.detailCopy,
@@ -324,10 +324,11 @@ export default function Certificates({
                 },
               ]}>
               <CertificateNameForm
+                inputComponent={BottomSheetTextInput}
                 controller={controller}
                 onCancel={closeIssueCertificate}
               />
-            </ScrollView>
+            </BottomSheetScrollView>
           </View>
       </ActionSheet>
 
@@ -356,12 +357,12 @@ export default function Certificates({
                 <Text style={styles.closeDetailText}>إغلاق</Text>
               </Pressable>
             </View>
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <BottomSheetScrollView showsVerticalScrollIndicator={false}>
               <CertificateDetailContent
                 controller={controller}
                 ownsBottomInset
               />
-            </ScrollView>
+            </BottomSheetScrollView>
           </View>
       </ActionSheet>
     </View>

@@ -1,3 +1,4 @@
+import {BottomSheetScrollView, BottomSheetTextInput} from '@gorhom/bottom-sheet';
 import {truncateToCodePointLimit} from '../../../utils/unicodeText';
 import React from 'react';
 import portfolioText from '../../../config/contracts/portfolio_text.json';
@@ -9,7 +10,6 @@ import {
   Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import {RasterImage as Image} from '../../../components/ui/RasterImage';
@@ -603,7 +603,9 @@ export const PortfolioGalleryView = ({
               editing={editing}
               onToggle={() => setManage(!manage)}
             />
-            <ScrollView
+            <BottomSheetScrollView
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="interactive"
               key={manage ? 'manage' : 'display'}
               contentInsetAdjustmentBehavior="automatic"
               showsVerticalScrollIndicator={false}>
@@ -739,7 +741,7 @@ export const PortfolioGalleryView = ({
                     {editing ? (
                       <>
                         <Text style={styles.fieldLabel}>اسم المشروع</Text>
-                        <TextInput
+                        <BottomSheetTextInput
                           accessibilityLabel="اسم المشروع"
                           editable={!saving}
                           onChangeText={setEditTitle}
@@ -747,7 +749,7 @@ export const PortfolioGalleryView = ({
                           value={editTitle}
                         />
                         <Text style={styles.fieldLabel}>وصف مختصر</Text>
-                        <TextInput
+                        <BottomSheetTextInput
                           accessibilityLabel="وصف المشروع"
                           editable={!saving}
                           multiline
@@ -780,7 +782,7 @@ export const PortfolioGalleryView = ({
                             <Text style={styles.fieldLabel}>
                               دورك في المشروع
                             </Text>
-                            <TextInput
+                            <BottomSheetTextInput
                               accessibilityLabel="دورك في المشروع"
                               editable={!saving}
                               onChangeText={value =>
@@ -803,7 +805,7 @@ export const PortfolioGalleryView = ({
                               placeholder="فوتوشوب"
                             />
                             <Text style={styles.fieldLabel}>رابط المشروع</Text>
-                            <TextInput
+                            <BottomSheetTextInput
                               accessibilityLabel="رابط المشروع"
                               autoCapitalize="none"
                               autoCorrect={false}
@@ -878,15 +880,14 @@ export const PortfolioGalleryView = ({
                   </View>
                 </>
               )}
-            </ScrollView>
+            </BottomSheetScrollView>
           </View>
       </ActionSheet>
 
       <ActionSheet visible={adding} onClose={closeAddProject} onShow={markAddSheetShown}
         heightPercent={90} maxWidth={760} dismissOnBackdrop={false}>
           <View accessibilityViewIsModal style={styles.sheet}>
-            <ScrollView
-              automaticallyAdjustKeyboardInsets
+            <BottomSheetScrollView
               contentInsetAdjustmentBehavior="automatic"
               keyboardDismissMode="interactive"
               keyboardShouldPersistTaps="handled">
@@ -1169,7 +1170,7 @@ export const PortfolioGalleryView = ({
                           onRemove={removeDraftMedia}
                         />
                         <Text style={styles.fieldLabel}>اسم المشروع</Text>
-                        <TextInput
+                        <BottomSheetTextInput
                           accessibilityLabel="اسم المشروع"
                           editable={!saving && draftReady}
                           onChangeText={updateDraftTitle}
@@ -1181,7 +1182,7 @@ export const PortfolioGalleryView = ({
                         {showDescription || draftSummary ? (
                           <>
                             <Text style={styles.fieldLabel}>وصف المشروع</Text>
-                            <TextInput
+                            <BottomSheetTextInput
                               accessibilityLabel="وصف المشروع"
                               editable={!saving && draftReady}
                               multiline
@@ -1253,7 +1254,7 @@ export const PortfolioGalleryView = ({
                   </>
                 )}
               </View>
-            </ScrollView>
+            </BottomSheetScrollView>
           </View>
       </ActionSheet>
     </>

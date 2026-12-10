@@ -2,7 +2,7 @@ import X from 'lucide-react-native/icons/x';
 import {Modal, useWindowDimensions} from 'react-native';
 import Svg, {Path, Circle} from 'react-native-svg';
 import React from 'react';
-import {Pressable, Text, TextInput, View} from 'react-native';
+import {Pressable, Text, TextInput, View, type TextInputProps} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Button from '../../../components/touchables/Button';
 
@@ -66,6 +66,7 @@ export const CertificateNameForm = ({
   controller,
   onCancel,
   inCourse = false,
+  inputComponent: Input = TextInput,
 }: {
   controller: CertificateReadState &
     Pick<
@@ -79,6 +80,7 @@ export const CertificateNameForm = ({
     >;
   onCancel: () => void;
   inCourse?: boolean;
+  inputComponent?: React.ComponentType<TextInputProps>;
 }) => (
   <>
     <CertificateReadError controller={controller} />
@@ -113,7 +115,7 @@ export const CertificateNameForm = ({
     <Text style={[styles.issueHint, {color: Palette.text, marginBottom: 5}]}>
       اكتب اسمك الثلاثي بالعربي
     </Text>
-    <TextInput
+    <Input
       accessibilityLabel="اكتب اسمك الثلاثي بالعربي"
       autoCapitalize="words"
       editable={!controller.issuing}
