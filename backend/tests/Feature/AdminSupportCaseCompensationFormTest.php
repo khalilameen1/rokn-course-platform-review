@@ -10,8 +10,10 @@ use App\Http\Middleware\RequireAdminMfa;
 use App\Models\Course;
 use App\Models\FeedbackReport;
 use App\Models\Order;
+use App\Models\StaffRole;
 use App\Models\User;
 use App\Models\WalletTransaction;
+use App\Services\StaffRoleService;
 use App\Services\SupportCaseCompensationService;
 use App\Services\WalletService;
 use Filament\Facades\Filament;
@@ -84,6 +86,46 @@ final class AdminSupportCaseCompensationFormTest extends TestCase
         Livewire::test(ViewFeedback::class, ['record' => $report->id])
             ->assertActionHidden('compensate')
             ->assertSee('لا يتوفر تعويض لهذا الطلب', false);
+    }
+
+    public function test_open_compensation_rechecks_finance_permission_at_confirmation(): void
+    {
+        [$report, , $learner] = $this->settledCase();
+        $owner = $this->user('admin');
+        $operator = $this->user('admin');
+        $roles = app(StaffRoleService::class);
+        $roles->seedDefaults();
+        $support = StaffRole::findOrCreate('support_case_handler_test', 'web');
+        $support->syncPermissions(['support.read', 'support.manage']);
+        $finance = StaffRole::findOrCreate('finance', 'web');
+        $roles->assign($owner, $operator->id, [(int) $support->id, (int) $finance->id]);
+
+        $this->actingAs($operator->fresh(), 'web');
+        $page = Livewire::test(ViewFeedback::class, ['record' => $report->id])
+            ->assertActionVisible('compensate')
+            ->mountAction('compensate')
+            ->assertActionMounted('compensate');
+        $before = $report->fresh()->getAttributes();
+
+        $this->actingAs($owner, 'web');
+        $roles->assign($owner, $operator->id, [(int) $support->id]);
+        $this->actingAs($operator->fresh(), 'web');
+
+        $page->setActionData([
+            'amount' => 200,
+            'note' => 'Verified playback outage',
+            'confirm_credit' => true,
+        ])->callMountedAction()->assertActionHidden('compensate');
+
+        self::assertSame($before, $report->fresh()->getAttributes());
+        self::assertSame(0, (int) $learner->fresh()->wallet_coins);
+        self::assertSame(0, $report->events()->count());
+        self::assertSame(0, WalletTransaction::query()->where('category', 'course_service_compensation')->count());
+        Livewire::test(ViewFeedback::class, ['record' => $report->id])
+            ->assertActionHidden('compensate')
+            ->callAction('state', data: ['status' => 'reviewing', 'priority' => 'normal'])
+            ->assertHasNoActionErrors();
+        self::assertSame('reviewing', $report->fresh()->status);
     }
 
     public function test_moderator_cannot_reach_case_compensation(): void
