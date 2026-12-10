@@ -6,11 +6,14 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\AppSettings;
 use App\Filament\Pages\ContentWorkspace;
+use App\Filament\Pages\CourseCatalogue;
 use App\Filament\Resources\CourseCodeResource;
 use App\Filament\Resources\OrderResource;
 use App\Filament\Resources\OrderResource\Pages\ListOrders;
 use App\Filament\Resources\OrderResource\Pages\ViewOrder;
 use App\Filament\Resources\ProjectSubmissionResource;
+use App\Livewire\CourseOutline;
+use App\Models\Classification;
 use App\Models\Course;
 use App\Models\CourseCode;
 use App\Models\CourseModule;
@@ -71,7 +74,9 @@ final class AdminDashboardViewTest extends TestCase
             'course create' => route('admin.courses.create'),
         ];
         foreach ($pages as $page => $url) {
-            $this->assertAdminMarkupWithoutInlineStyles($this->adminGet($admin, $url)->assertOk()->getContent(), $page);
+            $xpath = $this->dom((string) $this->adminGet($admin, $url)->assertOk()->getContent());
+            self::assertSame(1, $xpath->query('//main')->length, $page);
+            $this->assertWorkspaceStyleAttributes($xpath, $page);
         }
         $this->adminGet($admin, route('admin.settings'))->assertRedirect(AppSettings::getUrl());
         $this->adminGet($admin, AppSettings::getUrl())->assertOk();
@@ -97,7 +102,7 @@ final class AdminDashboardViewTest extends TestCase
         $admin = $this->dashboardUser('admin');
         $setup = $this->adminGet($admin, route('admin.mfa.setup'))->assertOk()->getContent();
 
-        $admin->forceFill(['admin_totp_secret' => 'JBSWY3DPEHPK3PXP', 'admin_totp_confirmed_at' => now()])->save();
+        $admin->forceFill(['two_factor_secret' => Crypt::encrypt('JBSWY3DPEHPK3PXP'), 'two_factor_confirmed_at' => now()])->save();
         $challenge = $this->adminGet($admin, route('admin.mfa.challenge'))->assertOk()->getContent();
 
         $this->flushSession();
@@ -120,13 +125,14 @@ final class AdminDashboardViewTest extends TestCase
     {
         $admin = $this->dashboardUser('admin');
         $course = $this->draftCourse();
+        Classification::query()->create(['name_ar' => 'تصميم', 'name_en' => 'Design']);
+        User::query()->forceCreate(['name_ar' => 'المحاضر', 'role' => 'teacher', 'active' => true, 'email' => 'teacher@rokn.test']);
         $html = (string) $this->adminGet($admin, route('admin.courses.show', $course))->assertOk()->getContent();
         $xpath = $this->dom($html);
 
         $this->assertLinksStylesheet($html, 'course-editor.css', 'course studio');
-        self::assertContains('admin/assets/js/vendor/select2/select2.min.css', $this->linkedLocalAssets($html));
-        self::assertSame(1, $xpath->query('//script[contains(@src, "select2.min.js")]')->length);
-        self::assertSame(1, $xpath->query('//section[@id="studioCoursePanel" and contains(concat(" ", normalize-space(@class), " "), " course-editor ")]')->length);
+        self::assertStringNotContainsString('select2.min.', $html);
+        self::assertSame(1, $xpath->query('//*[@role="dialog" and @id="studioCoursePanel" and contains(concat(" ", normalize-space(@class), " "), " course-editor ")]')->length);
         $form = '//form[@id="studioCourseForm"]';
         foreach (['classification_ids[]', 'teacher_ids[]', 'access_plans[basic][price_egp]'] as $field) {
             self::assertGreaterThan(0, $xpath->query($form.'//*[@name="'.$field.'"]')->length, $field);
@@ -137,26 +143,16 @@ final class AdminDashboardViewTest extends TestCase
         self::assertContains('admin/assets/js/course-studio-picker.js', $this->linkedLocalAssets($html));
     }
 
-    public function test_course_sections_use_the_single_inline_studio_editor(): void
+    public function test_course_sections_use_the_native_outline_and_the_bulk_upload_queue(): void
     {
         $admin = $this->dashboardUser('admin');
         $course = $this->draftCourse();
         $html = (string) $this->adminGet($admin, route('admin.courses.show', $course))->assertOk()->getContent();
         $xpath = $this->dom($html);
 
-        foreach ([
-            'section_type', 'title_ar', 'lesson_duration_minutes', 'video_source_type',
-            'bunny_video_claim', 'project_requirements_ar', 'project_submission_types[]',
-        ] as $field) {
-            self::assertGreaterThan(0, $xpath->query('//form//*[@name="'.$field.'"]')->length, $field);
-        }
-        self::assertSame(1, $xpath->query('//form//input[@id="bunny_video" and @type="file"]')->length);
-        // The outline, coordinator, section and module editors are exercised in
-        // scripts/tests/course-studio-authoring.browser.mjs; the studio loads them.
-        $assets = $this->linkedLocalAssets($html);
-        foreach (['outline', 'editor-coordinator', 'section-editor', 'module-editor'] as $module) {
-            self::assertContains('admin/assets/js/course-studio-'.$module.'.js', $assets);
-        }
+        self::assertSame(1, $xpath->query('//*[@data-native-course-outline]')->length);
+        self::assertSame(1, $xpath->query('//*[@id="studioReelQueue"]')->length);
+        self::assertContains('admin/assets/js/course-studio-queued-lesson.js', $this->linkedLocalAssets($html));
         self::assertNull(Route::getRoutes()->getByName('admin.course-sections.create'));
     }
 
@@ -232,11 +228,15 @@ final class AdminDashboardViewTest extends TestCase
     public function test_project_authoring_contains_content_not_ai_policy(): void
     {
         $course = $this->draftCourse();
-        $xpath = $this->dom((string) $this->adminGet($this->dashboardUser('admin'), route('admin.courses.show', $course))->assertOk()->getContent());
+        $module = $course->modules()->create(['order' => 1]);
+        $this->actingAs($this->dashboardUser('admin'), 'web');
 
-        self::assertGreaterThan(0, $xpath->query('//*[@name="project_requirements_ar"]')->length);
+        $editor = Livewire::test(CourseOutline::class, ['course' => $course])
+            ->mountAction('project', ['module' => $module->id])
+            ->assertFormFieldIsVisible('project_requirements_ar');
+
         foreach (['submission_max_files', 'ai_prompt', 'ai_model_type', 'temperature', 'tokens_number', 'passing_score', 'fallback_review_delay_seconds'] as $field) {
-            self::assertSame(0, $xpath->query('//*[@name="'.$field.'"]')->length, $field);
+            $editor->assertFormFieldDoesNotExist($field);
         }
     }
 
@@ -247,7 +247,6 @@ final class AdminDashboardViewTest extends TestCase
 
         $html = (string) $this->adminGet($admin, route('admin.courses.index'))->assertOk()->getContent();
         $index = $this->dom($html);
-        self::assertSame(1, $index->query('//select[@id="classificationFilter" and @name="classification_id"]')->length);
         self::assertSame(1, $index->query('//form[@action="'.route('admin.courses.destroy', $course->id).'"]')->length);
         self::assertSame(1, $index->query('//button[@data-archive-form="deleteForm'.$course->id.'"]')->length);
         self::assertSame(1, $index->query('//button[contains(@class,"btn-cancel") and @autofocus and @type="button"]')->length);
@@ -263,14 +262,29 @@ final class AdminDashboardViewTest extends TestCase
         }
     }
 
-    private function assertAdminMarkupWithoutInlineStyles(string $html, string $page): void
+    public function test_course_catalogue_filters_results_from_a_bookmark_and_after_edits(): void
     {
-        $xpath = $this->dom($html);
-        self::assertSame(1, $xpath->query('//main')->length, $page);
-        foreach ($xpath->query('//main//*[@id="courseStudio" or @id="courseForm"]//*[@style]') as $element) {
-            // Filament sizes its schema grid with CSS custom properties.
-            self::assertMatchesRegularExpression('/\A(?:\s*--(?:cols|col-(?:span|start|order))-[\w-]+:[^;]+;?\s*)+\z/', $element->getAttribute('style'), $page);
-        }
+        $admin = $this->dashboardUser('admin');
+        $design = Classification::query()->create(['name_ar' => 'تصميم', 'name_en' => 'Design']);
+        $course = $this->draftCourse();
+        $course->classifications()->attach($design);
+        $other = $this->draftCourse();
+        $other->update(['name_ar' => 'تصوير']);
+        $archived = $this->draftCourse();
+        $archived->delete();
+
+        $this->actingAs($admin, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        $page = Livewire::withQueryParams(['classification_id' => (string) $design->id, 'search' => 'الاستوديو'])
+            ->test(CourseCatalogue::class);
+        $ids = fn (): array => $page->instance()->getTableRecords()->getCollection()->keys()->all();
+        self::assertSame([$course->id], $ids());
+        $page->resetTableFilters()->searchTable('تصوير');
+        self::assertSame([$other->id], $ids());
+        $page->searchTable('')->filterTable('state', 'archived');
+        self::assertSame([$archived->id], $ids());
+        $page->filterTable('state', 'all')->filterTable('classification_id', $design->id);
+        self::assertSame([$course->id], $ids());
     }
 
     private function draftCourse(): Course
