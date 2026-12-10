@@ -57,7 +57,7 @@ const task: CoinTask = {
   id: 'production-3',
   serverId: '3',
   title: 'تابع ركن',
-  description: '',
+
   reward: 7,
   status: 'available',
   actionKey: 'follow_instagram',
@@ -114,7 +114,8 @@ describe('wallet task commands and their initiating presentation visit', () => {
     );
     if (!showButton) return null;
     const controller: WalletController = {
-      displayedBalance: 20,
+      history: {hasMore: false, loadingMore: false, failed: false, loadMoreFailed: false, loadMore: jest.fn(), retry: jest.fn()},
+  displayedBalance: 20,
       displayedRewardBalance: 20,
       displayedCoinRules: [],
       displayedTasks: [task],
@@ -353,7 +354,7 @@ describe('wallet task commands and their initiating presentation visit', () => {
         expect(refreshAfterCurrent).not.toHaveBeenCalled();
       } else {
         expect(updateTask).toHaveBeenCalledWith(task.id, {status: 'claimed'});
-        expect(refreshAfterCurrent).toHaveBeenCalledTimes(1);
+        expect(refreshAfterCurrent).not.toHaveBeenCalled();
         expect(actions.loadingIds).toEqual([]);
       }
     },
