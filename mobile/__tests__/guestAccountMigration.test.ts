@@ -3,10 +3,7 @@ import {
   resumeCompleteGuestAccountMigration,
   stageGuestAccountMigration,
 } from '../src/services/guestAccountMigration';
-import {
-  hasSeenAttachmentPrompt,
-  markAttachmentPromptSeen,
-} from '../src/services/attachmentPrompt';
+import {hasSeenAttachmentPrompt} from '../src/services/attachmentPrompt';
 import {getSearchHistory} from '../src/services/searchHistory';
 
 jest.mock('../src/services/accountStorage', () => ({
@@ -47,7 +44,13 @@ it('keeps account preferences and moves guest-only preferences and attachment re
   await AsyncStorage.clear();
   const guest = {scope: 'guest', epoch: 1};
   const account = {scope: 'learner', epoch: 1};
-  await markAttachmentPromptSeen('course/1', 'module:2', guest);
+  const receiptKey = 'course-attachment-prompt-seen:v1:guest:course%2F1:course';
+  const retiredKey =
+    'course-attachment-prompt-seen:v1:guest:course%2F2:module%3A2';
+  await AsyncStorage.multiSet([
+    [receiptKey, '1'],
+    [retiredKey, '1'],
+  ]);
   await AsyncStorage.multiSet([
     ['@rokn/home-scroll/v1:guest', '235'],
     ['PREF_WATCH_HISTORY:guest', 'true'],
@@ -57,12 +60,11 @@ it('keeps account preferences and moves guest-only preferences and attachment re
   ]);
   await stageGuestAccountMigration(guest.scope);
   expect(await resumeCompleteGuestAccountMigration()).toBe(true);
-  expect(await hasSeenAttachmentPrompt('course/1', 'module:2', account)).toBe(
-    true,
-  );
-  expect(await hasSeenAttachmentPrompt('course/1', 'module:2', guest)).toBe(
-    false,
-  );
+  expect(await hasSeenAttachmentPrompt('course/1', account)).toBe(true);
+  expect(await hasSeenAttachmentPrompt('course/1', guest)).toBe(false);
+  expect(
+    await AsyncStorage.getItem(retiredKey.replace(':guest:', ':learner:')),
+  ).toBeNull();
   expect(await AsyncStorage.getItem('@rokn/home-scroll/v1:learner')).toBeNull();
   expect(await AsyncStorage.getItem('PREF_WATCH_HISTORY:learner')).toBe(
     'false',

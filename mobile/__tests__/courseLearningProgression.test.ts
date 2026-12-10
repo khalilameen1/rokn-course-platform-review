@@ -539,7 +539,6 @@ describe('course progression boundaries', () => {
       title: 'ملفات التطبيق',
       body: 'حمّل القالب قبل تنفيذ الخطوة.',
       buttonText: 'افتح الملفات',
-      frequency: 'once_per_course',
     });
     expect(course?.attachments).toHaveLength(1);
     expect(course?.attachments[0].platform).toBe('computer');

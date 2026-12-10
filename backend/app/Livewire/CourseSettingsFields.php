@@ -38,7 +38,7 @@ final class CourseSettingsFields extends Component implements HasSchemas
         $this->choices = $choices;
         $initial = $course->only([
             'path_id', 'level_id', 'badge_track', 'awards_badge', 'home_sort_order', 'catalog_badge_ar', 'catalog_badge_en',
-            'attachment_prompt_enabled', 'attachment_prompt_at_seconds', 'attachment_prompt_frequency',
+            'attachment_prompt_enabled', 'attachment_prompt_at_seconds',
             'attachment_prompt_title', 'attachment_prompt_body', 'attachment_prompt_button_text',
         ]);
         $initial['is_catalog_visible'] = $catalogVisible;
@@ -48,7 +48,6 @@ final class CourseSettingsFields extends Component implements HasSchemas
         $initial['classification_ids'] = old('classification_ids_present') === null ? $course->classifications->modelKeys() : [];
         $initial['home_sort_order'] ??= 100;
         $initial['attachment_prompt_at_seconds'] ??= config('course_attachments.prompt.at_seconds');
-        $initial['attachment_prompt_frequency'] ??= config('course_attachments.prompt.default_frequency');
         foreach (['title', 'body', 'button_text'] as $suffix) {
             $key = 'attachment_prompt_'.$suffix;
             $initial[$key] = $initial[$key] ?: config('learner_contracts.attachment_prompt_copy.'.$suffix);
@@ -88,7 +87,6 @@ final class CourseSettingsFields extends Component implements HasSchemas
                 $check('attachment_prompt_enabled', 'إظهار تنبيه المرفقات'),
                 TextInput::make('attachment_prompt_at_seconds')->label('وقت الظهور بالثواني')->integer()->minValue(0)
                     ->maxValue(3600)->extraInputAttributes(['name' => 'attachment_prompt_at_seconds']),
-                $choice('attachment_prompt_frequency', 'التكرار', config('course_attachments.prompt.frequencies')),
                 $text('attachment_prompt_title', 'عنوان التنبيه', CourseRequest::ATTACHMENT_TITLE_MAX_LENGTH),
                 Textarea::make('attachment_prompt_body')->label('نص التنبيه')->maxLength(CourseRequest::ATTACHMENT_BODY_MAX_LENGTH)
                     ->extraInputAttributes(['name' => 'attachment_prompt_body']),

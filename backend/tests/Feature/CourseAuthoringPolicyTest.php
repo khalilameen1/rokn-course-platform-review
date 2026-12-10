@@ -128,6 +128,7 @@ final class CourseAuthoringPolicyTest extends TestCase
     {
         [$course, $module] = $this->readyDraft();
         $module->sections()->sole()->sectionable->update(['duration_minutes' => 4]);
+        $course->forceFill(['attachment_prompt_frequency' => 'once_per_module'])->save();
         $this->postJson(route('admin.courses.pdfs.store', $course), [
             'authoring_request_id' => (string) Str::uuid(),
             'authoring_version' => $course->authoring_version,
@@ -142,7 +143,6 @@ final class CourseAuthoringPolicyTest extends TestCase
             'publishing_intent' => 'publish',
             'attachment_prompt_enabled' => true,
             'attachment_prompt_at_seconds' => $seconds,
-            'attachment_prompt_frequency' => 'once_per_course',
         ]);
         $publish(60)->assertOk()->assertJsonPath('status', 'not_ready');
         self::assertTrue($course->fresh()->is_coming_soon);
@@ -157,6 +157,7 @@ final class CourseAuthoringPolicyTest extends TestCase
 
         self::assertTrue($details['attachment_prompt']['enabled']);
         self::assertSame(59, $details['attachment_prompt']['at_seconds']);
+        self::assertArrayNotHasKey('frequency', $details['attachment_prompt']);
     }
 
     public function test_moving_or_deleting_the_last_reel_in_a_draft_cannot_empty_a_published_module(): void

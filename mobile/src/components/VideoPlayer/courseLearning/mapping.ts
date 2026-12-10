@@ -237,7 +237,6 @@ export const mapCoursePayload = (
             attachmentPrompt.button_text,
             promptCopy.button_text,
           ),
-          frequency: 'once_per_course',
         }
       : undefined,
   };

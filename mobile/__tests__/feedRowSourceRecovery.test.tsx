@@ -234,7 +234,6 @@ describe('feed row source recovery', () => {
         title: 'مرفقات الكورس',
         body: 'حمّل الملفات',
         buttonText: 'تحميل',
-        frequency: 'once_per_course',
       },
       modules: [{...course.modules[0], reels: [playableReel, nextReel]}],
     };

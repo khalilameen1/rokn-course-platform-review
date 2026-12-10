@@ -187,7 +187,7 @@ final class ProductSchemaReadiness
         'courses' => [
             'authoring_version', 'authoring_request_id', 'deleted_at',
             'search_title_normalized', 'search_terms_normalized',
-            'attachment_prompt_frequency', 'certificate_text_template_key',
+            'certificate_text_template_key',
         ],
         'course_authoring_revisions' => [
             'canonical_course_id', 'revision_course_id',

@@ -181,7 +181,7 @@ describe('attachment row preparation feedback', () => {
     await act(async () => renderer.update(render({
       ...course,
       attachmentPrompt: {
-        enabled: true, atSeconds: 0, title: '', body: '', buttonText, frequency: 'once_per_course',
+        enabled: true, atSeconds: 0, title: '', body: '', buttonText,
       },
     })));
     const labels = row('ملف الهاتف').findAll(node => node.props.children === buttonText);

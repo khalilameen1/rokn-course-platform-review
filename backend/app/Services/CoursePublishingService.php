@@ -273,14 +273,6 @@ class CoursePublishingService
         }
 
         if ($course->attachment_prompt_enabled && $attachmentsCount > 0) {
-            $promptFrequency = (string) ($course->attachment_prompt_frequency
-                ?: config('course_attachments.prompt.default_frequency', 'once_per_course'));
-            if (! array_key_exists(
-                $promptFrequency,
-                (array) config('course_attachments.prompt.frequencies', [])
-            )) {
-                $issues['اختر متى يتكرر تنبيه المرفقات.'] = 'settings';
-            }
             $promptSections = $orderedModules->first()->sections ?? collect();
             $firstLesson = $this->sectionSequence->orderedSiblings($promptSections)
                 ->first(fn ($section) => $section->getSectionType() === 'lesson')?->sectionable;

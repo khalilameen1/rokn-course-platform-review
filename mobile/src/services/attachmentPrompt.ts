@@ -5,34 +5,35 @@ import {
   type AccountSessionBoundary,
 } from './accountStorage';
 
-const receiptPrefix = (scope: string) => `course-attachment-prompt-seen:v1:${scope}:`;
+const receiptPrefix = (scope: string) =>
+  `course-attachment-prompt-seen:v1:${scope}:`;
 
-const seenKey = (courseId: string, moduleId: string, boundary: AccountSessionBoundary) =>
-  `${receiptPrefix(boundary.scope)}${encodeURIComponent(courseId)}:${encodeURIComponent(moduleId)}`;
+// Preserve the stored key for courses whose prompt was already shown.
+const courseReceiptSuffix = ':course';
+const seenKey = (courseId: string, boundary: AccountSessionBoundary) =>
+  `${receiptPrefix(boundary.scope)}${encodeURIComponent(
+    courseId,
+  )}${courseReceiptSuffix}`;
 
 export const hasSeenAttachmentPrompt = async (
   courseId: string,
-  moduleId: string,
   ownerBoundary?: AccountSessionBoundary,
 ) => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   assertAccountSessionBoundary(boundary);
   const seen =
-    (await AsyncStorage.getItem(
-      seenKey(courseId, moduleId, boundary),
-    )) === '1';
+    (await AsyncStorage.getItem(seenKey(courseId, boundary))) === '1';
   assertAccountSessionBoundary(boundary);
   return seen;
 };
 
 export const markAttachmentPromptSeen = async (
   courseId: string,
-  moduleId: string,
   ownerBoundary?: AccountSessionBoundary,
 ) => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   assertAccountSessionBoundary(boundary);
-  await AsyncStorage.setItem(seenKey(courseId, moduleId, boundary), '1');
+  await AsyncStorage.setItem(seenKey(courseId, boundary), '1');
   assertAccountSessionBoundary(boundary);
 };
 
@@ -41,8 +42,8 @@ export const moveAttachmentPromptReceipts = async (
   accountScope: string,
 ) => {
   const sourcePrefix = receiptPrefix(guestScope);
-  const keys = (await AsyncStorage.getAllKeys()).filter(key =>
-    key.startsWith(sourcePrefix),
+  const keys = (await AsyncStorage.getAllKeys()).filter(
+    key => key.startsWith(sourcePrefix) && key.endsWith(courseReceiptSuffix),
   );
   for (const sourceKey of keys) {
     const suffix = sourceKey.slice(sourcePrefix.length);

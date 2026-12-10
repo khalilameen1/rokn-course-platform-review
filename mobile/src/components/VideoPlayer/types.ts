@@ -185,7 +185,6 @@ export interface CourseAttachmentPrompt {
   title: string;
   body: string;
   buttonText: string;
-  frequency: 'once_per_course';
 }
 
 export interface CourseLearningData {

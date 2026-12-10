@@ -185,14 +185,6 @@ class CourseResource extends BaseCourseResource
             ? (bool) ($this->resolvedEntitlement['has_learning_access'] ?? false)
             : false;
 
-        $promptFrequency = (string) ($this->attachment_prompt_frequency
-            ?: config('course_attachments.prompt.default_frequency', 'once_per_course'));
-        if (! array_key_exists(
-            $promptFrequency,
-            (array) config('course_attachments.prompt.frequencies', [])
-        )) {
-            $promptFrequency = 'once_per_course';
-        }
         $activePdfs = $this->relationLoaded('activePdfs') ? $this->activePdfs : collect();
         $hasDownloadableAttachments = $activePdfs->isNotEmpty();
         $baseData['attachments_count'] = $activePdfs->count();
@@ -216,7 +208,6 @@ class CourseResource extends BaseCourseResource
                 ?: (string) config('learner_contracts.attachment_prompt_copy.body'),
             'button_text' => trim((string) $this->attachment_prompt_button_text)
                 ?: (string) config('learner_contracts.attachment_prompt_copy.button_text'),
-            'frequency' => $promptFrequency,
         ];
 
         // Add enrollment information

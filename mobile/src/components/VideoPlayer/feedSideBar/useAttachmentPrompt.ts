@@ -32,10 +32,9 @@ export function useAttachmentPrompt({
   const presentationOwnerRef = useRef<AccountSessionBoundary | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attachments = course.attachments;
-  const scope = 'course';
 
   const sessionEpoch = peekSecureSession().epoch;
-  const scopeKey = scope ? `${sessionEpoch}:${course.id}:${scope}` : '';
+  const scopeKey = `${sessionEpoch}:${course.id}`;
   const promptDue = Boolean(
     course.attachmentPrompt?.enabled &&
       attachments.length &&
@@ -44,7 +43,7 @@ export function useAttachmentPrompt({
 
   const requestPresentation = useCallback(
     (owner: AccountSessionBoundary) => {
-      if (!scopeKey || !attachments.length) return;
+      if (!attachments.length) return;
       if (owner.epoch !== sessionEpoch) return;
       try {
         assertAccountSessionBoundary(owner);
@@ -73,7 +72,7 @@ export function useAttachmentPrompt({
   );
 
   const markAttachmentsVisible = useCallback(() => {
-    if (!scope || !scopeKey || visibleScopeRef.current === scopeKey) return;
+    if (visibleScopeRef.current === scopeKey) return;
     const owner = presentationOwnerRef.current;
     if (!owner || owner.epoch !== sessionEpoch) return;
     try {
@@ -90,10 +89,10 @@ export function useAttachmentPrompt({
     }
     // "Seen" means the sheet actually became visible, not merely that a
     // present() call was attempted while another modal owned the host.
-    void markAttachmentPromptSeen(course.id, scope, owner).catch(
+    void markAttachmentPromptSeen(course.id, owner).catch(
       () => undefined,
     );
-  }, [course.id, scope, scopeKey, sessionEpoch]);
+  }, [course.id, scopeKey, sessionEpoch]);
 
   useEffect(
     () => () => {
@@ -117,7 +116,7 @@ export function useAttachmentPrompt({
   );
 
   useEffect(() => {
-    if (!promptDue || !scope) return;
+    if (!promptDue) return;
 
     const checkId = scopeKey;
     if (checkedScopeRef.current === checkId || checkFlightRef.current) return;
@@ -128,7 +127,7 @@ export function useAttachmentPrompt({
       .then(async owner => {
         if (!ownsCheck() || owner.epoch !== sessionEpoch) return;
         assertAccountSessionBoundary(owner);
-        const seen = await hasSeenAttachmentPrompt(course.id, scope, owner);
+        const seen = await hasSeenAttachmentPrompt(course.id, owner);
         if (!ownsCheck()) return;
         checkedScopeRef.current = checkId;
         if (
@@ -152,7 +151,6 @@ export function useAttachmentPrompt({
     currentTime,
     promptDue,
     requestPresentation,
-    scope,
     scopeKey,
     sessionEpoch,
   ]);

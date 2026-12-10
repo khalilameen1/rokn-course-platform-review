@@ -71,7 +71,6 @@ const course: CourseLearningData = {
     title: 'مرفقات الكورس',
     body: 'حمّل الملفات',
     buttonText: 'تحميل',
-    frequency: 'once_per_course',
   },
   modules: [
     {
@@ -335,7 +334,7 @@ describe('attachment prompt lifecycle', () => {
       await Promise.resolve();
     });
 
-    expect(markSeen).toHaveBeenCalledWith('course-1', 'course', {
+    expect(markSeen).toHaveBeenCalledWith('course-1', {
       epoch: 1,
       scope: 'user-a',
     });
@@ -400,7 +399,7 @@ describe('attachment prompt lifecycle', () => {
       await Promise.resolve();
       renderer!.unmount();
     });
-    expect(markSeen).toHaveBeenCalledWith('course-1', 'course', {
+    expect(markSeen).toHaveBeenCalledWith('course-1', {
       epoch: 2,
       scope: 'user-b',
     });

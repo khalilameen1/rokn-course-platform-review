@@ -142,7 +142,7 @@
                         <strong>{{ $previewPayload['attachment_prompt']['title'] }}</strong>
                         <span>{{ $previewPayload['attachment_prompt']['body'] }}</span>
                         <span>تظهر بعد {{ number_format((int) $previewPayload['attachment_prompt']['at_seconds']) }} ثانية</span>
-                        <span>{{ config('course_attachments.prompt.frequencies.'.$previewPayload['attachment_prompt']['frequency']) }}</span>
+                        <span>مرة واحدة في الكورس</span>
                     </div>
                 @endif
             </section>
