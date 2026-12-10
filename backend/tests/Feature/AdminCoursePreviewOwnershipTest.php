@@ -157,6 +157,7 @@ final class AdminCoursePreviewOwnershipTest extends TestCase
         $lesson->update(['video_source_type' => 'bunny', 'bunny_video_id' => $guid, 'is_opened' => true]);
         $lesson->mediaState()->create([
             ...\App\Models\LessonMediaState::resetForGeneration($guid, 'ready'),
+            'duration_seconds' => 25,
             'last_reconciled_at' => now(),
         ]);
         foreach (['bunny' => true, 'youtube' => false] as $source => $expected) {

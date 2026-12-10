@@ -6,11 +6,18 @@ namespace Tests\Feature;
 
 use App\Models\Lesson;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\LearnerCourseApiTestCase;
 
 final class CompactCourseSearchTest extends LearnerCourseApiTestCase
 {
-    public function test_compact_search_uses_keywords_without_exposing_commercial_terms(): void
+    public static function cataloguePrices(): array
+    {
+        return ['free' => [0, true], 'paid' => [150, false], 'unpriced' => [null, false]];
+    }
+
+    #[DataProvider('cataloguePrices')]
+    public function test_compact_search_uses_keywords_without_exposing_commercial_terms(?int $price, bool $isFree): void
     {
         $course = $this->course([
             'name_ar' => 'أساسيات التصميم',
@@ -44,12 +51,23 @@ final class CompactCourseSearchTest extends LearnerCourseApiTestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        $course->allPhotos()->create([
+            'path' => 'courses/full.jpg',
+            'preview_path' => 'courses/preview.webp',
+            'type' => 'featured',
+        ]);
+        $course->accessPlans()->update(['price_egp' => $price, 'is_active' => true]);
+        $card = $this->getJson('/api/v1/courses/list')->assertOk()->json('data.courses.0');
+        self::assertStringEndsWith('/courses/preview.webp', $card['image']);
+        self::assertSame($isFree, $card['is_free']);
 
         $this->withHeader('Accept-Language', 'ar')
             ->getJson('/api/v1/search/courses?q=شعارات')
             ->assertOk()
             ->assertJsonPath('data.items.0.course_id', $course->id)
             ->assertJsonPath('data.items.0.title', 'أساسيات التصميم')
+            ->assertJsonPath('data.items.0.is_free', $card['is_free'])
+            ->assertJsonPath('data.items.0.image', $card['image'])
             ->assertJsonMissingPath('data.items.0.price')
             ->assertJsonMissingPath('data.items.0.access_plans')
             ->assertJsonMissingPath('data.items.0.modules');
