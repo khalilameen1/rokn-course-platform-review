@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\SectionProgressSummary;
+
 use App\Models\Course;
 use App\Models\CourseEnrollment;
 use App\Models\Level;
@@ -101,9 +103,7 @@ final readonly class UserPathProgressService
             $totalSections = $sectionIds->count();
             $completedSectionIds = $sectionIds->filter(fn ($id): bool => $allCompleted->has($id));
             $completedSections = $completedSectionIds->count();
-            $progressPercentage = $totalSections > 0
-                ? round(($completedSections / $totalSections) * 100, 2)
-                : 0.0;
+            $progressPercentage = SectionProgressSummary::percentage($completedSections, $totalSections);
 
             $courseProgress = $coursesWithLevels->mapWithKeys(function (Course $course) use (
                 $sectionsByCourse, $completedSectionIds
@@ -140,9 +140,7 @@ final readonly class UserPathProgressService
             $currentLevelCompleted = (int) $currentLevelCourseIds->sum(
                 fn ($courseId): int => (int) ($courseProgress->get((int) $courseId)['completed'] ?? 0)
             );
-            $currentLevelProgress = $currentLevelTotal > 0
-                ? round(($currentLevelCompleted / $currentLevelTotal) * 100, 2)
-                : 0.0;
+            $currentLevelProgress = SectionProgressSummary::percentage($currentLevelCompleted, $currentLevelTotal);
             $levels = $upcoming
                 ->map(fn (Level $level): array => [
                     'id' => $level->id,

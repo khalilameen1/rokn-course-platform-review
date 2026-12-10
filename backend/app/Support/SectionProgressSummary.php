@@ -11,6 +11,11 @@ use Illuminate\Support\Collection;
 /** Pure projection of an already-entitled section sequence and lineage-resolved progress. */
 final class SectionProgressSummary
 {
+    public static function percentage(int $completed, int $total, int $precision = 2): float
+    {
+        return $total > 0 ? round(($completed / $total) * 100, $precision) : 0.0;
+    }
+
     /**
      * @param  Collection<int, CourseSection>  $sections
      * @param  Collection<int, StudentSectionProgress>  $progress
@@ -36,7 +41,7 @@ final class SectionProgressSummary
         return [
             'total_sections' => $total,
             'completed_sections' => $completed,
-            'progress_percentage' => $total > 0 ? min(100, (int) round(($completed / $total) * 100)) : 0,
+            'progress_percentage' => (int) self::percentage($completed, $total, 0),
             'sections_by_type' => $sectionsByType,
             'completed_by_type' => $completedByType,
             'last_activity' => $progress->map(fn ($row) => $row->completed_at ?? $row->updated_at)->filter()->max(),

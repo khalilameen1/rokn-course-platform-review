@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\CourseSection;
+use App\Support\SectionProgressSummary;
 use Illuminate\Support\Collection;
 
 final class LearningProgressStateService
@@ -39,9 +40,7 @@ final class LearningProgressStateService
         return [
             'total_sections' => $total,
             'completed_sections' => $completedCount,
-            'progress_percentage' => $total > 0
-                ? round(($completedCount / $total) * 100, 2)
-                : 0.0,
+            'progress_percentage' => SectionProgressSummary::percentage($completedCount, $total),
             'is_completed' => $total > 0 && $completedCount === $total,
             'next_section' => $next ? $this->nextSection($next) : null,
         ];
