@@ -104,7 +104,7 @@ final class CourseCashAttributionService
                     continue;
                 }
 
-                if ($source->gateway_settlement_status === 'test_purchase') {
+                if ($source->gateway_settlement_status === Order::GATEWAY_SETTLEMENT_TEST_PURCHASE) {
                     $testChannel = (string) $source->payment_method.'_test';
                     $channels[$testChannel] ??= $this->emptyChannel(
                         $testChannel,
@@ -122,9 +122,9 @@ final class CourseCashAttributionService
 
                 // This debit's share of the lot: at most the whole lot.
                 $share = static fn (Money $amount): Money => $amount->prorate($shareNumerator, $shareDenominator);
-                $sourceGross = Money::ofEgp($source->gateway_gross_amount ?? $source->final_amount ?? 0);
-                $sourceGrossKnown = $source->gateway_gross_amount !== null
-                    && $source->gateway_settlement_status !== 'catalog_estimate';
+                $amounts = $source->providerAmounts();
+                $sourceGrossKnown = $amounts['gateway_gross_amount'] !== null;
+                $sourceGross = Money::ofEgp($amounts['gateway_gross_amount'] ?? $source->final_amount ?? 0);
                 $attributedGross = $share($sourceGross);
                 $method = (string) $source->payment_method;
                 $sourceCurrency = strtoupper((string) (
@@ -175,12 +175,12 @@ final class CourseCashAttributionService
                     $channels[$method]['gross_complete'] = false;
                 }
 
-                if ($source->gateway_net_amount !== null) {
-                    $attributedNet = $share(Money::ofEgp($source->gateway_net_amount));
+                if ($amounts['gateway_net_amount'] !== null) {
+                    $attributedNet = $share(Money::ofEgp($amounts['gateway_net_amount']));
                     $netKnown = $netKnown->add($attributedNet);
                     $channels[$method]['net_known_egp'] = $channels[$method]['net_known_egp']->add($attributedNet);
-                } elseif ($source->gateway_fee_amount !== null) {
-                    $attributedNet = $share($sourceGross->sub($source->gateway_fee_amount)->max(0));
+                } elseif ($sourceGrossKnown && $amounts['gateway_fee_amount'] !== null) {
+                    $attributedNet = $share($sourceGross->sub($amounts['gateway_fee_amount'])->max(0));
                     $netKnown = $netKnown->add($attributedNet);
                     $channels[$method]['net_known_egp'] = $channels[$method]['net_known_egp']->add($attributedNet);
                 } else {
@@ -206,12 +206,10 @@ final class CourseCashAttributionService
         return [
             'cash_gross_egp' => $gross->toFloat(),
             'cash_estimated_gross_egp' => $estimatedGross->toFloat(),
-            'cash_gross_complete' => collect($channels)->every(
-                fn (array $channel): bool => (bool) $channel['gross_complete']
-            ),
+            'cash_gross_complete' => ! in_array(false, array_column($channels, 'gross_complete'), true),
             'cash_net_known_egp' => $netKnown->toFloat(),
             'cash_pending_settlement_egp' => $pendingGross->toFloat(),
-            'cash_net_complete' => $pendingGross->compareTo('0.005') < 0 && ! $reconciliationMissing,
+            'cash_net_complete' => ! $reconciliationMissing && ! in_array(false, array_column($channels, 'net_complete'), true),
             'allocated_paid_coins' => $allocatedCoins,
             'cash_foreign_currency_amounts' => collect($foreignCurrencyAmounts)
                 ->map(fn (Money $amount): float => $amount->toFloat())

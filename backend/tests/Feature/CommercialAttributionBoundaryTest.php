@@ -74,9 +74,18 @@ final class CommercialAttributionBoundaryTest extends TestCase
             'explicit zero net' => [['gateway_net_amount' => 0], [
                 'cash_net_known_egp' => 0.0, 'cash_net_complete' => true,
             ], Order::PAYMENT_METHOD_KASHIER],
-            'catalogue estimate is not gross cash' => [['gateway_settlement_status' => 'catalog_estimate'], [
-                'cash_gross_egp' => 0.0, 'cash_estimated_gross_egp' => 25.0,
-                'cash_gross_complete' => false,
+            'catalogue fields do not confirm provider amounts' => [[
+                'gateway_settlement_status' => 'catalog_estimate', 'final_amount' => 80,
+            ], [
+                'cash_gross_egp' => 0.0, 'cash_estimated_gross_egp' => 20.0,
+                'cash_gross_complete' => false, 'cash_net_complete' => false,
+                'cash_net_known_egp' => 0.0, 'cash_pending_settlement_egp' => 20.0,
+            ], Order::PAYMENT_METHOD_KASHIER],
+            'fee cannot confirm net from an estimated gross' => [[
+                'gateway_gross_amount' => null, 'gateway_net_amount' => null, 'gateway_fee_amount' => 5,
+            ], [
+                'cash_gross_complete' => false, 'cash_net_complete' => false,
+                'cash_net_known_egp' => 0.0, 'cash_pending_settlement_egp' => 25.0,
             ], Order::PAYMENT_METHOD_KASHIER],
             'foreign currency remains separate' => [['gateway_currency' => 'USD', 'gateway_gross_amount' => 12], [
                 'cash_gross_egp' => 0.0, 'cash_net_known_egp' => 0.0,

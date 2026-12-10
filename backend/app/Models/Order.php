@@ -438,6 +438,28 @@ class Order extends Model
         return $this->status === self::STATUS_APPROVED;
     }
 
+    public const GATEWAY_SETTLEMENT_TEST_PURCHASE = 'test_purchase';
+
+    public const GATEWAY_SETTLEMENT_CATALOG_ESTIMATE = 'catalog_estimate';
+
+    public const GATEWAY_SETTLEMENT_UNCONFIRMED = [
+        self::GATEWAY_SETTLEMENT_TEST_PURCHASE, self::GATEWAY_SETTLEMENT_CATALOG_ESTIMATE,
+    ];
+
+    /** @return array{gateway_gross_amount:?string,gateway_fee_amount:?string,gateway_net_amount:?string} */
+    public function providerAmounts(bool $includeTestEvidence = false): array
+    {
+        $status = $this->gateway_settlement_status;
+        $hasAmounts = ! in_array($status, self::GATEWAY_SETTLEMENT_UNCONFIRMED, true)
+            || ($includeTestEvidence && $status === self::GATEWAY_SETTLEMENT_TEST_PURCHASE);
+
+        return [
+            'gateway_gross_amount' => $hasAmounts ? $this->gateway_gross_amount : null,
+            'gateway_fee_amount' => $hasAmounts ? $this->gateway_fee_amount : null,
+            'gateway_net_amount' => $hasAmounts ? $this->gateway_net_amount : null,
+        ];
+    }
+
     public function isDirectCoursePayment(): bool
     {
         return $this->payment_method === self::PAYMENT_METHOD_KASHIER

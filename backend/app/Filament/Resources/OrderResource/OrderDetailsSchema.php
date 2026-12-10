@@ -69,9 +69,15 @@ final class OrderDetailsSchema
                             $key === 'gateway_gross_amount' && self::isCashCourse($record) => 'المبلغ المحصّل لدى كاشير',
                             $key === 'final_amount' && self::isCashCourse($record) => 'المبلغ المطلوب دفعه',
                             default => $label,
-                        })->state(fn (Order $record): string => $record->getAttribute($key) === null ? 'بانتظار كشف التسوية' : number_format((float) $record->getAttribute($key), 2).' '.($record->gateway_currency ?: 'EGP'))
-                        ->visible(fn (Order $record): bool => ! self::isWallet($record) && ($record->payment_method !== Order::PAYMENT_METHOD_COURSE_CODE || $key === 'final_amount')))->values()->all(),
-                TextEntry::make('settlement_kind')->label('مصدر الإجمالي')->state(fn (Order $record): string => $record->gateway_gross_amount === null || $record->gateway_settlement_status === 'catalog_estimate' ? 'تقدير الكتالوج' : 'إجمالي المزود المسجل')
+                        })->state(function (Order $record) use ($key): string {
+                            $amounts = $record->providerAmounts(includeTestEvidence: true);
+                            $amount = array_key_exists($key, $amounts) ? $amounts[$key] : $record->getAttribute($key);
+
+                            return $amount === null ? 'بانتظار كشف التسوية' : number_format((float) $amount, 2).' '.($record->gateway_currency ?: 'EGP');
+                        })->visible(fn (Order $record): bool => ! self::isWallet($record)
+                            && ($record->payment_method !== Order::PAYMENT_METHOD_COURSE_CODE || $key === 'final_amount')))->values()->all(),
+                TextEntry::make('settlement_kind')->label('مصدر الإجمالي')
+                    ->state(fn (Order $record): string => $record->providerAmounts(includeTestEvidence: true)['gateway_gross_amount'] === null ? 'تقدير الكتالوج' : 'إجمالي المزود المسجل')
                     ->visible(fn (Order $record): bool => ! self::isWallet($record) && $record->payment_method !== Order::PAYMENT_METHOD_COURSE_CODE),
                 TextEntry::make('gateway_settlement_status')->label('حالة التسوية')->placeholder('غير واردة بعد')
                     ->formatStateUsing(fn (string $state): string => ['settled' => 'تمت التسوية', 'captured' => 'تم التحصيل', 'provider_verified' => 'تحقق المزود', 'catalog_estimate' => 'تقدير الكتالوج', 'test_purchase' => 'عملية اختبار'][$state] ?? $state),

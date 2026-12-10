@@ -16,6 +16,10 @@ final class PaymentChannelReportService
     /** Legacy Kashier amounts are EGP. Store receipts can await their currency. */
     private const REPORT_CURRENCY_SQL = "COALESCE(UPPER(gateway_currency), CASE WHEN payment_method = 'kashier' THEN 'EGP' ELSE 'PENDING' END)";
 
+    private const SETTLEMENT_STATUS_SQL = "COALESCE(gateway_settlement_status, '')";
+
+    private const CONFIRMED_GATEWAY_SQL = self::SETTLEMENT_STATUS_SQL.' NOT IN (?, ?)';
+
     /** @return array<string, string> */
     public function labels(): array
     {
@@ -83,30 +87,33 @@ final class PaymentChannelReportService
             $query->where('approved_at', '<=', $to);
         }
 
-        $aggregates = $query
-            ->selectRaw('payment_method, '.self::REPORT_CURRENCY_SQL.' as report_currency')
-            ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') = 'test_purchase' THEN 1 ELSE 0 END) as test_count")
-            ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') <> 'test_purchase' THEN 1 ELSE 0 END) as live_count")
-            ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') <> 'test_purchase' THEN COALESCE(package_coins, 0) ELSE 0 END) as live_coins")
-            ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') = 'test_purchase' THEN COALESCE(package_coins, 0) ELSE 0 END) as test_coins")
-            ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') <> 'test_purchase' THEN COALESCE(gateway_gross_amount, final_amount, 0) ELSE 0 END) as gross_amount")
-            ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') NOT IN ('test_purchase', 'catalog_estimate') AND gateway_gross_amount IS NOT NULL THEN gateway_gross_amount ELSE 0 END) as confirmed_gross_amount")
-            ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') <> 'test_purchase' AND (gateway_gross_amount IS NULL OR gateway_settlement_status = 'catalog_estimate') THEN COALESCE(final_amount, 0) ELSE 0 END) as catalog_estimated_gross_amount")
-            ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') NOT IN ('test_purchase', 'catalog_estimate') AND gateway_gross_amount IS NOT NULL THEN 1 ELSE 0 END) as confirmed_gross_count")
-            ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') <> 'test_purchase' AND (gateway_gross_amount IS NULL OR gateway_settlement_status = 'catalog_estimate') THEN 1 ELSE 0 END) as catalog_estimated_gross_count")
-            ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') NOT IN ('test_purchase', 'catalog_estimate') THEN COALESCE(gateway_fee_amount, 0) ELSE 0 END) as confirmed_fee_amount")
-            ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') NOT IN ('test_purchase', 'catalog_estimate') AND gateway_fee_amount IS NOT NULL THEN 1 ELSE 0 END) as confirmed_fee_count")
-            ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') NOT IN ('test_purchase', 'catalog_estimate') THEN COALESCE(gateway_net_amount, 0) ELSE 0 END) as confirmed_net_amount")
-            ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') NOT IN ('test_purchase', 'catalog_estimate') AND gateway_net_amount IS NOT NULL THEN 1 ELSE 0 END) as confirmed_net_count")
-            ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') <> 'test_purchase' AND gateway_net_amount IS NULL THEN 1 ELSE 0 END) as pending_settlement_count")
-            ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') <> 'test_purchase' THEN COALESCE(gateway_net_amount, COALESCE(gateway_gross_amount, final_amount, 0) - COALESCE(gateway_fee_amount, 0)) ELSE 0 END) as estimated_net_amount")
-            ->groupBy('payment_method', 'report_currency')
-            ->get();
+        $status = self::SETTLEMENT_STATUS_SQL;
+        $confirmed = self::CONFIRMED_GATEWAY_SQL;
+        $test = Order::GATEWAY_SETTLEMENT_TEST_PURCHASE;
+        $catalog = Order::GATEWAY_SETTLEMENT_CATALOG_ESTIMATE;
+        $unconfirmed = Order::GATEWAY_SETTLEMENT_UNCONFIRMED;
+        $estimatedGross = "{$status} <> ? AND (gateway_gross_amount IS NULL OR {$status} = ?)";
+        $query->selectRaw('payment_method, '.self::REPORT_CURRENCY_SQL.' as report_currency')
+            ->selectRaw("SUM(CASE WHEN {$status} = ? THEN 1 ELSE 0 END) as test_count", [$test])
+            ->selectRaw("SUM(CASE WHEN {$status} <> ? THEN 1 ELSE 0 END) as live_count", [$test])
+            ->selectRaw("SUM(CASE WHEN {$status} <> ? THEN COALESCE(package_coins, 0) ELSE 0 END) as live_coins", [$test])
+            ->selectRaw("SUM(CASE WHEN {$status} = ? THEN COALESCE(package_coins, 0) ELSE 0 END) as test_coins", [$test])
+            ->selectRaw("SUM(CASE WHEN {$estimatedGross} THEN COALESCE(final_amount, 0) ELSE 0 END) as catalog_estimated_gross_amount", [$test, $catalog])
+            ->selectRaw("SUM(CASE WHEN {$estimatedGross} THEN 1 ELSE 0 END) as catalog_estimated_gross_count", [$test, $catalog])
+            ->selectRaw("SUM(CASE WHEN {$confirmed} THEN COALESCE(gateway_net_amount, COALESCE(gateway_gross_amount, final_amount, 0) - COALESCE(gateway_fee_amount, 0))
+                WHEN {$status} = ? THEN COALESCE(final_amount, 0) ELSE 0 END) as estimated_net_amount", [...$unconfirmed, $catalog]);
+
+        foreach (['gross', 'fee', 'net'] as $kind) {
+            $amount = "gateway_{$kind}_amount";
+            $query->selectRaw("SUM(CASE WHEN {$confirmed} THEN COALESCE({$amount}, 0) ELSE 0 END) as confirmed_{$kind}_amount", $unconfirmed)
+                ->selectRaw("SUM(CASE WHEN {$confirmed} AND {$amount} IS NOT NULL THEN 1 ELSE 0 END) as confirmed_{$kind}_count", $unconfirmed);
+        }
+        $aggregates = $query->groupBy('payment_method', 'report_currency')->toBase()->get();
 
         $rows = collect();
         foreach ($this->labels() as $method => $label) {
             $matching = $aggregates->filter(
-                fn (Order $row): bool => $row->payment_method === $method
+                fn (\stdClass $row): bool => $row->payment_method === $method
             );
             if ($matching->isEmpty()) {
                 $rows->push($this->row($method, $label, 'EGP', null));
@@ -166,10 +173,7 @@ final class PaymentChannelReportService
             ->where('approved_at', '<', $to)
             ->whereRaw(self::REPORT_CURRENCY_SQL.' = ?', ['EGP'])
             ->whereNotNull('gateway_gross_amount')
-            ->where(function ($query): void {
-                $query->whereNull('gateway_settlement_status')
-                    ->orWhereNotIn('gateway_settlement_status', ['test_purchase', 'catalog_estimate']);
-            });
+            ->whereRaw(self::CONFIRMED_GATEWAY_SQL, Order::GATEWAY_SETTLEMENT_UNCONFIRMED);
         // Bind Cairo month boundaries as UTC instants. This also works on
         // MySQL installations without named-zone tables and across DST changes.
         $month = $from->toImmutable()->setTimezone(BusinessClock::timezoneName())->startOfMonth();
@@ -196,27 +200,28 @@ final class PaymentChannelReportService
         string $method,
         string $label,
         string $currency,
-        ?Order $aggregate
+        ?\stdClass $aggregate
     ): array {
         return [
             'method' => $method,
             'label' => $label,
             'currency' => $currency,
-            'live_count' => (int) ($aggregate?->live_count ?? 0),
-            'test_count' => (int) ($aggregate?->test_count ?? 0),
-            'live_coins' => (int) ($aggregate?->live_coins ?? 0),
-            'test_coins' => (int) ($aggregate?->test_coins ?? 0),
-            'gross_amount' => (float) ($aggregate?->gross_amount ?? 0),
-            'confirmed_gross_amount' => (float) ($aggregate?->confirmed_gross_amount ?? 0),
-            'catalog_estimated_gross_amount' => (float) ($aggregate?->catalog_estimated_gross_amount ?? 0),
-            'confirmed_gross_count' => (int) ($aggregate?->confirmed_gross_count ?? 0),
-            'catalog_estimated_gross_count' => (int) ($aggregate?->catalog_estimated_gross_count ?? 0),
-            'confirmed_fee_amount' => (float) ($aggregate?->confirmed_fee_amount ?? 0),
-            'confirmed_fee_count' => (int) ($aggregate?->confirmed_fee_count ?? 0),
-            'confirmed_net_amount' => (float) ($aggregate?->confirmed_net_amount ?? 0),
-            'confirmed_net_count' => (int) ($aggregate?->confirmed_net_count ?? 0),
-            'pending_settlement_count' => (int) ($aggregate?->pending_settlement_count ?? 0),
-            'estimated_net_amount' => (float) ($aggregate?->estimated_net_amount ?? 0),
+            'live_count' => (int) ($aggregate->live_count ?? 0),
+            'test_count' => (int) ($aggregate->test_count ?? 0),
+            'live_coins' => (int) ($aggregate->live_coins ?? 0),
+            'test_coins' => (int) ($aggregate->test_coins ?? 0),
+            'gross_amount' => Money::ofEgp($aggregate->confirmed_gross_amount ?? 0)
+                ->add($aggregate->catalog_estimated_gross_amount ?? 0)->toFloat(),
+            'confirmed_gross_amount' => (float) ($aggregate->confirmed_gross_amount ?? 0),
+            'catalog_estimated_gross_amount' => (float) ($aggregate->catalog_estimated_gross_amount ?? 0),
+            'confirmed_gross_count' => (int) ($aggregate->confirmed_gross_count ?? 0),
+            'catalog_estimated_gross_count' => (int) ($aggregate->catalog_estimated_gross_count ?? 0),
+            'confirmed_fee_amount' => (float) ($aggregate->confirmed_fee_amount ?? 0),
+            'confirmed_fee_count' => (int) ($aggregate->confirmed_fee_count ?? 0),
+            'confirmed_net_amount' => (float) ($aggregate->confirmed_net_amount ?? 0),
+            'confirmed_net_count' => (int) ($aggregate->confirmed_net_count ?? 0),
+            'pending_settlement_count' => (int) ($aggregate->live_count ?? 0) - (int) ($aggregate->confirmed_net_count ?? 0),
+            'estimated_net_amount' => (float) ($aggregate->estimated_net_amount ?? 0),
         ];
     }
 }

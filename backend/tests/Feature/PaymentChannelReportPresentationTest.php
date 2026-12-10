@@ -86,13 +86,16 @@ final class PaymentChannelReportPresentationTest extends TestCase
     public function test_test_and_catalog_amounts_do_not_turn_into_confirmed_fees_or_confirmation_counts(): void
     {
         $this->payment(['gateway_gross_amount' => 10, 'gateway_fee_amount' => 0, 'gateway_net_amount' => 10]);
-        $this->payment(['gateway_gross_amount' => 10, 'gateway_fee_amount' => 88, 'gateway_net_amount' => 77,
+        $this->payment(['gateway_gross_amount' => 90, 'gateway_fee_amount' => 88, 'gateway_net_amount' => 77,
             'gateway_settlement_status' => 'catalog_estimate']);
         $this->payment(['gateway_gross_amount' => 10, 'gateway_fee_amount' => 99, 'gateway_net_amount' => 66,
             'gateway_settlement_status' => 'test_purchase']);
         $report = app(PaymentChannelReportService::class)->summary();
         self::assertSame(1, $report['egp']['confirmed_fee_count']);
         self::assertSame(0.0, $report['egp']['confirmed_fee_amount']);
+        self::assertSame(20.0, $report['egp']['gross_amount']);
+        self::assertSame(20.0, $report['egp']['estimated_net_amount']);
+        self::assertSame(1, $report['egp']['pending_settlement_count']);
         $table = $this->renderTable();
         self::assertSame('0.00 جزئي · 1 من 2 عملية', $this->cell($table, 'Kashier', 5));
         self::assertSame('0.00 جزئي · 1 من 2 عملية', $this->total($table, 5));

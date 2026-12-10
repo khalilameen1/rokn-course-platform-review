@@ -151,9 +151,11 @@ final class OrderResource extends ReadResource
         if (in_array($order->payment_method, [Order::PAYMENT_METHOD_WALLET, Order::PAYMENT_METHOD_WALLET_COINS], true)) {
             return number_format((int) ($order->ledger_total_coins ?? 0)).' عملة رُكن';
         }
-        $cash = in_array($order->payment_method, [Order::PAYMENT_METHOD_KASHIER, Order::PAYMENT_METHOD_GOOGLE_PLAY, Order::PAYMENT_METHOD_APP_STORE], true);
+        $cash = $order->requiresProviderVerification();
 
-        return number_format((float) ($cash ? ($order->gateway_gross_amount ?? $order->final_amount) : $order->final_amount), 2).' '.($cash ? ($order->gateway_currency ?: 'EGP') : 'جنيه');
+        $amounts = $cash ? $order->providerAmounts(includeTestEvidence: true) : [];
+
+        return number_format((float) ($amounts['gateway_gross_amount'] ?? $order->final_amount), 2).' '.($cash ? ($order->gateway_currency ?: 'EGP') : 'جنيه');
     }
 
     private static function amountDetail(Order $order): ?string
@@ -163,11 +165,13 @@ final class OrderResource extends ReadResource
             $notes[] = number_format((int) $order->getAttribute('ledger_paid_coins')).' مدفوعة';
             $notes[] = number_format((int) $order->getAttribute('ledger_reward_coins')).' مكافآت';
         }
-        if (in_array($order->payment_method, [Order::PAYMENT_METHOD_KASHIER, Order::PAYMENT_METHOD_GOOGLE_PLAY, Order::PAYMENT_METHOD_APP_STORE], true)) {
-            if ($order->gateway_gross_amount === null || $order->gateway_settlement_status === 'catalog_estimate') {
+        if ($order->requiresProviderVerification()) {
+            $amounts = $order->providerAmounts(includeTestEvidence: true);
+            if ($amounts['gateway_gross_amount'] === null) {
                 $notes[] = 'تقدير كتالوج';
             }
-            $notes[] = 'الصافي '.($order->gateway_net_amount === null ? 'بانتظار التسوية' : number_format((float) $order->gateway_net_amount, 2).' '.($order->gateway_currency ?: 'EGP'));
+            $net = $amounts['gateway_net_amount'];
+            $notes[] = 'الصافي '.($net === null ? 'بانتظار التسوية' : number_format((float) $net, 2).' '.($order->gateway_currency ?: 'EGP'));
         }
         if (in_array($order->payment_method, [Order::PAYMENT_METHOD_WALLET, Order::PAYMENT_METHOD_WALLET_COINS], true) && ! $order->getAttribute('coin_allocation_complete')) {
             $notes[] = 'ربط الدفتر غير مكتمل';

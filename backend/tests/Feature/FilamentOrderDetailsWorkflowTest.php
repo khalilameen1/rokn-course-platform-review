@@ -79,6 +79,19 @@ final class FilamentOrderDetailsWorkflowTest extends TestCase
         Livewire::test(ViewOrder::class, ['record' => $test->id])->assertActionHidden('settlement')->assertSee('اختبار — لا يدخل في الإيراد');
     }
 
+    public function test_order_details_keep_catalogue_amounts_out_of_confirmed_settlement(): void
+    {
+        $order = $this->packageOrder([
+            'gateway_settlement_status' => 'catalog_estimate',
+            'gateway_gross_amount' => 91, 'gateway_fee_amount' => 14, 'gateway_net_amount' => 77,
+        ]);
+
+        Livewire::test(ViewOrder::class, ['record' => $order->id])
+            ->assertSee('تقدير الكتالوج')
+            ->assertSee('بانتظار كشف التسوية')
+            ->assertDontSee('77.00 EGP');
+    }
+
     public function test_dashboard_audits_a_recorded_settlement_without_copying_provider_evidence(): void
     {
         $order = $this->packageOrder();
