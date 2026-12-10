@@ -5,7 +5,6 @@ namespace App\Http\Resources;
 use App\Support\ProjectSubmissionText;
 use App\Support\CoachMessageLimits;
 use App\Models\CourseEnrollment;
-use App\Models\CourseRating;
 use App\Models\CourseSection;
 use App\Models\Lesson;
 use App\Models\Project;
@@ -104,6 +103,7 @@ class CourseResource extends BaseCourseResource
     public function toArray($request)
     {
         $baseData = $this->courseData($request, includePublicModules: false);
+        $baseData['certificate_upgrade_available'] = (bool) ($this->resolvedEntitlement['certificate_upgrade_available'] ?? false);
 
         $user = $this->dashboardPreviewUser ?? $this->resourceUser;
         // A dashboard actor supplies identity only so the entitled resource
@@ -231,31 +231,7 @@ class CourseResource extends BaseCourseResource
             'access_granted_at' => $enrollment->access_granted_at,
         ] : null;
 
-        // One logical rating survives soft deletion so restoring it cannot
-        // create a duplicate. Its version also protects edits from two devices.
-        $userRating = null;
-        $ratingEligibility = ['can_rate' => false, 'reason' => 'course_access_required'];
-        if ($user) {
-            $userRating = CourseRating::withTrashed()->where('user_id', $user->id)
-                ->where('course_id', $this->id)
-                ->first();
-            $ratingEligibility = app(CourseRatingEligibilityService::class)
-                ->for($user, $this->resource, $hasCourseAccess, $userRating !== null);
-        }
-
-        $baseData['user_rating'] = $userRating && ! $userRating->trashed() ? [
-            'id' => $userRating->id,
-            'rating' => (int) $userRating->rating,
-            'comment' => $userRating->comment,
-            'version' => (int) $userRating->version,
-            'created_at' => $userRating->created_at,
-            'updated_at' => $userRating->updated_at,
-        ] : null;
-        $baseData['rating_eligibility'] = [
-            'can_rate' => (bool) $ratingEligibility['can_rate'],
-            'reason' => (string) $ratingEligibility['reason'],
-            'version' => (int) ($userRating?->version ?? 0),
-        ];
+        $baseData += app(CourseRatingEligibilityService::class)->viewerState($learnerStateUser, $this->resource, $hasCourseAccess);
         $planAttachmentMax = max(0, (int) ($this->projectFeedbackContract['chat_attachment_max_files'] ?? 0));
         $baseData['chat_attachments_enabled'] = $hasCourseAccess
             && (bool) ($this->projectFeedbackContract['chat_attachments_enabled'] ?? false)
@@ -323,6 +299,7 @@ class CourseResource extends BaseCourseResource
             && ($section->sectionable?->isPlayablePreview() ?? false);
         $mediaUnavailable = $section->getSectionType() === 'lesson'
             && ! ($section->sectionable?->hasReadyMediaState() ?? false);
+        $accessReason = $this->sectionAccessStates->get((int) $section->id)['lock_reason'] ?? null;
         $isLocked = $isLocked || $mediaUnavailable;
         $data = $this->sectionIdentity($section) + [
             'is_preview' => $isPreview,
@@ -330,9 +307,7 @@ class CourseResource extends BaseCourseResource
             'is_completed' => (bool) (
                 $this->sectionAccessStates->get((int) $section->id)['is_completed'] ?? false
             ),
-            'lock_reason' => $mediaUnavailable
-                ? 'media_not_ready'
-                : ($this->sectionAccessStates->get((int) $section->id)['lock_reason'] ?? null),
+            'lock_reason' => $accessReason ?: ($mediaUnavailable ? 'media_not_ready' : null),
         ];
 
         if ($isLocked && $section->getSectionType() === 'project') {

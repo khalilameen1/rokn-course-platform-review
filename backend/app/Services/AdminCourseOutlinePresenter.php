@@ -54,7 +54,7 @@ final readonly class AdminCourseOutlinePresenter
 
         return [
             'id' => (int) $module->id,
-            'title' => (string) ($module->title_ar ?: $module->title_en),
+            'title' => $module->outlineTitle(),
             'title_ar' => $module->title_ar,
             'title_en' => $module->title_en,
             'order' => (int) $module->order,
@@ -113,26 +113,6 @@ final readonly class AdminCourseOutlinePresenter
             'update_url' => route('admin.courses.sections.update', [$course, $section]),
             'delete_url' => route('admin.courses.sections.destroy', [$course, $section]),
         ];
-    }
-
-    /** @return array<string, mixed> */
-    public function createdModule(Course $course, CourseModule $model): array
-    {
-        $module = $this->module($course, $model);
-
-        return $module + ['row_html' => view('admin.courses.partials.show.module-row', [
-            'module' => $module, 'position' => $module['order'], 'editable' => $course->is_coming_soon,
-        ])->render()];
-    }
-
-    /** @return array<string, mixed> */
-    public function savedSection(Course $course, CourseSection $model): array
-    {
-        $section = $this->section($course, $model);
-
-        return $section + ['row_html' => view('admin.courses.partials.show.section-row', [
-            'section' => $section, 'editable' => $course->is_coming_soon,
-        ])->render()];
     }
 
     /** @return list<string> */
