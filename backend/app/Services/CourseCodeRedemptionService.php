@@ -22,7 +22,6 @@ final class CourseCodeRedemptionService
     public function __construct(
         private readonly CourseCodeEligibilityService $eligibility,
         private readonly CourseCodeReceiptService $receipts,
-        private readonly CourseEntitlementService $access,
         private readonly StudentNotificationService $notifications,
         private readonly CourseEnrollmentWriter $enrollments
     ) {}
@@ -45,25 +44,14 @@ final class CourseCodeRedemptionService
                 if (! $code) {
                     throw new CourseCodeUnavailable(CourseCodeRejection::NOT_FOUND);
                 }
-                $courseId = $code->targetCourseId();
-                if ($expectedCourseId && $courseId !== $expectedCourseId) {
-                    throw new CourseCodeUnavailable(CourseCodeRejection::COURSE_MISMATCH, $code);
-                }
-                if ($code->type !== 'course') {
-                    throw new CourseCodeUnavailable(CourseCodeRejection::LEGACY_RETIRED, $code);
-                }
-                $course = Course::query()->lockForUpdate()->find($courseId);
-                if (! $this->eligibility->courseAvailable($code, $course)) {
-                    throw new CourseCodeUnavailable(CourseCodeRejection::COURSE_UNAVAILABLE, $code);
-                }
+                $course = Course::query()->lockForUpdate()->find($code->targetCourseId());
                 $code->setRelation('course', $course);
-                if ($this->access->hasLearningAccess((int) $learner->id, (int) $course->id)) {
-                    // An existing paid plan must never be replaced by a free code.
-                    // A repeated successful request consumes neither quota nor a claim.
-                    return new CourseCodeRedemptionResult($code, alreadyEnrolled: true);
+                $decision = $this->eligibility->assess($code, $learner, $expectedCourseId);
+                if ($decision['rejection'] !== null) {
+                    throw new CourseCodeUnavailable($decision['rejection'], $code);
                 }
-                if ($rejection = $this->eligibility->rejectionFor($code, $learner, $course)) {
-                    throw new CourseCodeUnavailable($rejection, $code);
+                if ($decision['already_enrolled']) {
+                    return new CourseCodeRedemptionResult($code, alreadyEnrolled: true);
                 }
 
                 $usage = $code->usages()->create([

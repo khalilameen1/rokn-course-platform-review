@@ -96,7 +96,10 @@ final class CourseCodeRedemptionOwnershipTest extends ApiTestCase
         foreach ($learners as $learner) {
             $this->actingAs($learner, 'api')->postJson('/api/v1/course-codes/check', ['code' => 'TESTCODE'])
                 ->assertOk()->assertJsonPath('data.can_use', true);
-            $this->redeem()->assertServiceUnavailable();
+            $this->redeem()->assertServiceUnavailable()
+                ->assertHeader('Retry-After', '300')
+                ->assertJsonPath('code', 'recovery_in_progress')
+                ->assertJsonPath('message', "الإجراء ده مش متاح مؤقتًا بسبب الصيانة\nتقدر تتابع تصفح المحتوى");
         }
         self::assertSame(0, (int) $this->code()->used_count);
         self::assertSame(0, CourseGrantClaim::query()->count());

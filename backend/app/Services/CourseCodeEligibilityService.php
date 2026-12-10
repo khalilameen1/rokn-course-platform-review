@@ -13,15 +13,33 @@ use App\Support\CourseCodeRejection;
 /** Read-only admission rules; the writer passes freshly locked user/code/course rows. */
 final class CourseCodeEligibilityService
 {
+    public function __construct(private readonly CourseEntitlementService $access) {}
+
+    /** @return array{already_enrolled: bool, rejection: ?CourseCodeRejection} */
+    public function assess(CourseCode $code, User $user, ?int $expectedCourseId, ?Course $course = null): array
+    {
+        if ($expectedCourseId !== null && $expectedCourseId !== $code->targetCourseId()) {
+            $rejection = CourseCodeRejection::COURSE_MISMATCH;
+        } elseif ($code->type !== 'course') {
+            $rejection = CourseCodeRejection::LEGACY_RETIRED;
+        } elseif (! $this->courseAvailable($code, $course ?? $code->course)) {
+            $rejection = CourseCodeRejection::COURSE_UNAVAILABLE;
+        } elseif ($this->access->hasLearningAccess((int) $user->id, (int) $code->course_id)) {
+            return ['already_enrolled' => true, 'rejection' => null];
+        } else {
+            $rejection = $this->claimRejection($code, $user);
+        }
+
+        return ['already_enrolled' => false, 'rejection' => $rejection];
+    }
+
     public function rejectionFor(CourseCode $code, User $user, ?Course $course = null): ?CourseCodeRejection
     {
-        if ($code->type !== 'course') {
-            return CourseCodeRejection::LEGACY_RETIRED;
-        }
-        $course ??= Course::query()->find($code->course_id);
-        if (! $this->courseAvailable($code, $course)) {
-            return CourseCodeRejection::COURSE_UNAVAILABLE;
-        }
+        return $this->assess($code, $user, null, $course)['rejection'];
+    }
+
+    private function claimRejection(CourseCode $code, User $user): ?CourseCodeRejection
+    {
         if ($this->hasReachedGrantLimit($code, $user)) {
             return CourseCodeRejection::GRANT_ALREADY_CLAIMED;
         }
@@ -44,7 +62,7 @@ final class CourseCodeEligibilityService
             : null;
     }
 
-    public function courseAvailable(CourseCode $code, ?Course $course): bool
+    private function courseAvailable(CourseCode $code, ?Course $course): bool
     {
         return $course !== null
             && (int) $course->id === (int) $code->course_id

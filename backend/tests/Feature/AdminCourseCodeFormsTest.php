@@ -89,8 +89,12 @@ final class AdminCourseCodeFormsTest extends TestCase
         Livewire::test(CreateCourseCode::class)->fillForm([...$this->fields(), 'number_of_codes' => 1])->call('create')->assertHasNoFormErrors();
         $code = CourseCode::query()->sole();
         $code->forceFill(['used_count' => 2])->save();
-        Livewire::test(EditCourseCode::class, ['record' => $code->id])->fillForm(['is_grant' => false])
-            ->call('save')->assertHasFormErrors(['course_id']);
+        $code->forceFill(['start_date' => $code->start_date->copy()->second(37)])->saveQuietly();
+        Livewire::test(EditCourseCode::class, ['record' => $code->id])
+            ->assertFormFieldIsDisabled('is_grant')->assertFormFieldIsDisabled('course_id')
+            ->assertFormFieldIsDisabled('allowed_email_domains')->assertFormFieldIsDisabled('start_date')
+            ->fillForm(['name' => 'تعديل كود مستخدم'])->call('save')->assertHasNoFormErrors();
+        self::assertSame(37, $code->fresh()->start_date->second);
         self::assertTrue($code->fresh()->is_grant);
         Livewire::test(EditCourseCode::class, ['record' => $code->id])->fillForm(['max_uses' => 1])
             ->call('save')->assertHasFormErrors(['max_uses' => 'min']);
