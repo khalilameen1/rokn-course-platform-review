@@ -219,6 +219,12 @@ final readonly class AiEntitlementBudgetService
 
     public function hasProjectFollowupCapacity(array $terms, ?CourseEnrollment $enrollment = null): bool
     {
+        return $this->projectFollowupCapacity($terms, $enrollment)['available'];
+    }
+
+    /** @return array{available:bool,pending:bool,remaining_messages:int} */
+    public function projectFollowupCapacity(array $terms, ?CourseEnrollment $enrollment = null): array
+    {
         $usage = $enrollment ? AiEntitlementUsage::query()
             ->where('enrollment_id', $enrollment->id)
             ->where('feature', AiEntitlementUsage::FEATURE_PROJECT_FOLLOWUP)->first() : null;
@@ -228,10 +234,18 @@ final readonly class AiEntitlementBudgetService
         $awaitingReservation = max(0, $committed - (int) $usage?->used_requests - (int) $usage?->reserved_requests);
         $reserve = max(1, AiUsageCost::micros($terms['project_followup_reserve_usd'] ?? 0));
 
-        return $committed < $limit
+        $available = $committed < $limit
             && $this->hasCapacity($usage, $limit, null,
                 AiUsageCost::micros($terms['project_followup_budget_usd'] ?? 0),
                 $reserve * (1 + $awaitingReservation));
+
+        return [
+            'available' => $available,
+            'pending' => ! $available
+                && $committed > (int) $usage?->used_requests
+                && $this->hasSettledProjectFollowupCapacity($terms, $usage),
+            'remaining_messages' => max(0, $limit - $committed),
+        ];
     }
 
     public function hasSettledProjectFollowupCapacity(array $terms, ?AiEntitlementUsage $usage): bool

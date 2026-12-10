@@ -934,6 +934,9 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 [ProjectFeedbackThreadService::replyContextFor](../backend/app/Services/ProjectFeedbackThreadService.php) يحدد أهلية الرد الجديد من حالة المناقشة والاشتراك الحالي ويستخدمه العرض ورفع المرفقات وقبول الرسالة والعامل
 استرجاع رد مدفوع بالفعل يسبق هذا الفحص في العامل ولا يولد طلبا جديدا
 
+[AiEntitlementBudgetService::projectFollowupCapacity](../backend/app/Services/AiEntitlementBudgetService.php) يجمع الاستهلاك والحجوزات والرسائل المنتظرة مرة واحدة لتحديد الرصيد المتبقي والانتظار ونفاد السعة
+قبول الرسالة وعرض المناقشة وأهلية الترقية يرجعون لهذا الحساب ويظل حجز تكلفة طلب المزود تحت القفل
+
 **البيانات**<br>
 [ProjectSubmission](../backend/app/Models/ProjectSubmission.php) → `project_submissions` · [ProjectFeedbackThread](../backend/app/Models/ProjectFeedbackThread.php) → `project_feedback_threads` · [ProjectFeedbackMessage](../backend/app/Models/ProjectFeedbackMessage.php) → `project_feedback_messages`
 

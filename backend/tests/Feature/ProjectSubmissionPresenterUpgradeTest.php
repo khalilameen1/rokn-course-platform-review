@@ -52,7 +52,7 @@ final class ProjectSubmissionPresenterUpgradeTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_thread_reports_capacity_without_reinterpreting_legacy_entitlement_permission(): void
+    public function test_thread_separates_reply_access_from_pending_and_consumed_capacity(): void
     {
         Bus::fake();
         Http::preventStrayRequests();
@@ -72,15 +72,16 @@ final class ProjectSubmissionPresenterUpgradeTest extends TestCase
         ]);
         self::assertFalse($threads->payload($thread->fresh())['reply_limit_reached']);
         foreach ([
-            ['used_requests' => 10],
-            ['used_cost_usd' => '0.190000'],
-            ['reserved_requests' => 9],
-            ['reserved_cost_usd' => '0.190000'],
-        ] as $exhaustion) {
+            [['used_requests' => 10], true, false],
+            [['used_cost_usd' => '0.190000'], true, false],
+            [['reserved_requests' => 9], false, true],
+            [['reserved_cost_usd' => '0.190000'], true, false],
+        ] as [$exhaustion, $limitReached, $capacityPending]) {
             $usage->forceFill([...$defaults, ...$exhaustion])->save();
             $payload = $threads->payload($thread->fresh());
-            self::assertTrue($payload['can_reply']); // v60 semantics stay intact.
-            self::assertTrue($payload['reply_limit_reached']);
+            self::assertTrue($payload['can_reply']);
+            self::assertSame($limitReached, $payload['reply_limit_reached']);
+            self::assertSame($capacityPending, $payload['reply_capacity_pending']);
             if (! isset($exhaustion['used_requests']) && ! isset($exhaustion['reserved_requests'])) {
                 self::assertSame(9, $payload['remaining_messages']);
             }
@@ -232,7 +233,7 @@ final class ProjectSubmissionPresenterUpgradeTest extends TestCase
         self::assertSame([], $offers->availablePlans($course, $enrollment, 'project_discussion')->pluck('code')->all());
         $usage->forceFill(['reserved_requests' => 1])->save();
         self::assertSame(9, $budget->projectFollowupCommittedRequests($enrollment, $usage->fresh()));
-        $terms = app(\App\Services\CourseAccessPlanService::class)->snapshot($target);
+        $terms = app(CourseAccessPlanService::class)->snapshot($target);
         self::assertTrue($budget->hasProjectFollowupCapacity($terms, $enrollment));
         self::assertSame(['mentor'], $offers->availablePlans($course, $enrollment, 'project_discussion')->pluck('code')->all());
         $usage->forceFill(['used_tokens' => 5000])->save();
@@ -296,6 +297,10 @@ final class ProjectSubmissionPresenterUpgradeTest extends TestCase
         $before = ProjectFeedbackMessage::query()->count();
         $threads = app(ProjectFeedbackThreadService::class);
         $requestId = (string) Str::uuid();
+        $display = $threads->payload($openThread->fresh());
+        self::assertSame(0, $display['remaining_messages']);
+        self::assertTrue($display['reply_capacity_pending']);
+        self::assertFalse($display['reply_limit_reached']);
         try {
             $threads->queueReply($fixture['user'], $openThread, 'كيف أحسن التنفيذ', $requestId);
             self::fail('Ten effective commitments must prevent an eleventh message.');
@@ -304,9 +309,13 @@ final class ProjectSubmissionPresenterUpgradeTest extends TestCase
         }
         self::assertSame($before, ProjectFeedbackMessage::query()->count());
         $usage->forceFill(['reserved_requests' => 1])->save();
+        $display = $threads->payload($openThread->fresh());
+        self::assertSame(1, $display['remaining_messages']);
+        self::assertFalse($display['reply_capacity_pending']);
         $accepted = $threads->queueReply($fixture['user'], $openThread, 'كيف أحسن التنفيذ', $requestId);
         self::assertSame(ProjectFeedbackMessage::QUEUED, $accepted->status);
         self::assertSame($before + 1, ProjectFeedbackMessage::query()->count());
+        self::assertSame(0, $threads->payload($openThread->fresh())['remaining_messages']);
         self::assertSame(10, app(AiEntitlementBudgetService::class)
             ->projectFollowupCommittedRequests($enrollment, $usage->fresh()));
         Http::assertNothingSent();

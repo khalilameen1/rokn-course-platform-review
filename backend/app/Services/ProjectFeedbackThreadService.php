@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Support\CoachMessageLimits;
 use App\Exceptions\AiPlanLimitReachedException;
 use App\Exceptions\AttachmentUploadRejected;
 use App\Exceptions\StudentCoachPausedException;
 use App\Jobs\GenerateProjectFeedbackReply;
-use App\Models\AiEntitlementUsage;
 use App\Models\AiInputAttachment;
 use App\Models\Course;
 use App\Models\CourseEnrollment;
@@ -17,6 +15,7 @@ use App\Models\ProjectFeedbackMessage;
 use App\Models\ProjectFeedbackThread;
 use App\Models\ProjectSubmission;
 use App\Models\User;
+use App\Support\CoachMessageLimits;
 use App\Support\DurableJobDispatch;
 use App\Support\ProjectSubmissionEvaluationSnapshot;
 use App\Support\ProjectSubmissionLifecycle;
@@ -361,23 +360,9 @@ final class ProjectFeedbackThreadService
             (string) data_get($thread->submission?->submission_metadata, 'ai_feedback.status'),
             (string) $thread->submission?->review_status
         );
-        $usage = AiEntitlementUsage::query()
-            ->where('enrollment_id', $thread->enrollment_id)
-            ->where('feature', AiEntitlementUsage::FEATURE_PROJECT_FOLLOWUP)
-            ->first();
-        $pendingMessages = ProjectFeedbackMessage::query()
-            ->where('role', 'user')
-            ->whereIn('status', [ProjectFeedbackMessage::QUEUED, ProjectFeedbackMessage::SENT])
-            ->whereHas('thread', fn ($query) => $query->where('enrollment_id', $thread->enrollment_id))
-            ->get(['status']);
-        $queuedRequests = $pendingMessages->where('status', ProjectFeedbackMessage::QUEUED)->count();
-        $sentRequests = $pendingMessages->where('status', ProjectFeedbackMessage::SENT)->count();
-        $reservedRequests = max((int) ($usage?->reserved_requests ?? 0), $sentRequests);
-
-        $capacityReached = $canReply && ! $this->budget->hasProjectFollowupCapacity($terms ?? [], $thread->enrollment);
-        $capacityPending = $capacityReached
-            && ($reservedRequests + $queuedRequests > 0)
-            && $this->budget->hasSettledProjectFollowupCapacity($terms ?? [], $usage);
+        $capacity = $this->budget->projectFollowupCapacity($terms ?? [], $thread->enrollment);
+        $capacityReached = $canReply && ! $capacity['available'];
+        $capacityPending = $capacityReached && $capacity['pending'];
 
         $attachmentsByMessage = AiInputAttachment::query()
             ->where('owner_type', AiInputAttachment::OWNER_PROJECT_FEEDBACK_MESSAGE)
@@ -404,13 +389,7 @@ final class ProjectFeedbackThreadService
                 : 0,
             'status' => $thread->status,
             'report_status' => $reportStatus,
-            'remaining_messages' => max(
-                0,
-                (int) $contract['project_message_limit']
-                    - (int) ($usage?->used_requests ?? 0)
-                    - $reservedRequests
-                    - $queuedRequests
-            ),
+            'remaining_messages' => $replyIncluded ? $capacity['remaining_messages'] : 0,
             'remaining_tokens' => null,
             'has_older_messages' => ProjectFeedbackMessage::query()
                 ->where('thread_id', $thread->id)
