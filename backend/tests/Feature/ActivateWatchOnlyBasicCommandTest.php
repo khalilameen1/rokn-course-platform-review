@@ -66,7 +66,7 @@ final class ActivateWatchOnlyBasicCommandTest extends TestCase
 
     public function test_only_new_basic_capabilities_change_and_old_receipts_remain_identical(): void
     {
-        $course = $this->course();
+        $course = $this->course(publicHero: true);
         [$order, $enrollment] = $this->legacyPurchase($course);
         $orderBefore = $order->fresh()->getAttributes();
         $enrollmentBefore = $enrollment->fresh()->getAttributes();
@@ -105,7 +105,7 @@ final class ActivateWatchOnlyBasicCommandTest extends TestCase
         self::assertTrue(app(CourseAccessPlanService::class)->termsForEnrollment($enrollment->fresh())['certificate_enabled']);
         self::assertFalse(app(CourseAccessPlanService::class)->snapshot($basic)['projects_enabled']);
         self::assertTrue($course->fresh()->is_main_course);
-        self::assertFalse($course->fresh()->is_catalog_visible);
+        self::assertTrue($course->fresh()->is_catalog_visible);
         self::assertSame(400, (int) $course->fresh()->price);
         self::assertSame(6, $course->fresh()->last_published_authoring_version);
         self::assertSame(0, CourseAuthoringRevision::query()->where('status', CourseAuthoringRevision::DRAFT)->count());
@@ -144,11 +144,11 @@ final class ActivateWatchOnlyBasicCommandTest extends TestCase
         self::assertSame($before, $this->databaseFacts());
     }
 
-    private function course(): Course
+    private function course(bool $publicHero = false): Course
     {
         $course = Course::query()->forceCreate([
             'tenant_id' => 1, 'name_ar' => 'كورس منشور', 'description_ar' => 'وصف الكورس', 'price' => 400,
-            'is_coming_soon' => false, 'is_catalog_visible' => false, 'is_main_course' => true,
+            'is_coming_soon' => false, 'is_catalog_visible' => $publicHero, 'is_main_course' => $publicHero,
             'authoring_version' => 4, 'last_published_authoring_version' => 4, 'published_at' => now(),
         ]);
         $module = CourseModule::query()->create(['course_id' => $course->id, 'title_ar' => 'الوحدة', 'order' => 1]);
