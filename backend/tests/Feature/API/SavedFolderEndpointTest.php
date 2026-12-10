@@ -299,6 +299,15 @@ class SavedFolderEndpointTest extends ApiTestCase
             ->count());
     }
 
+    public function test_save_reports_the_folder_as_unavailable_when_the_lesson_is_still_published(): void
+    {
+        $this->actingAs($this->user, 'api')
+            ->postJson('/api/v1/saved-folders/999/lessons', ['lesson_id' => 10])
+            ->assertNotFound()
+            ->assertJsonPath('code', 'folder_unavailable');
+        $this->assertDatabaseMissing('saved_folder_lessons', ['saved_folder_id' => 999]);
+    }
+
     public function test_can_remove_lesson_from_folder(): void
     {
         $this->actingAs($this->user, 'api')

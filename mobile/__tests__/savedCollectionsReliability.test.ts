@@ -211,28 +211,46 @@ describe('saved collection daily reliability', () => {
     ]);
   });
 
-  it('recreates a deleted watch-later folder once and completes the save', async () => {
-    await AsyncStorage.setItem('@rokn/watch-later-folder-id/v2:user-a', '7');
-    mockPublicRequest.get.mockResolvedValueOnce({data: {data: []}});
-    mockPublicRequest.post
-      .mockRejectedValueOnce({response: {status: 404}})
-      .mockResolvedValueOnce({
-        data: {data: {id: 9, name: 'المشاهدة لاحقًا'}},
-      })
-      .mockResolvedValueOnce({
-        data: {
-          data: {is_saved: true, folder_id: 9, lesson_id: 44},
-        },
-      });
+  it('keeps the watch-later folder when the selected lesson is unavailable', async () => {
+    const hint = '@rokn/watch-later-folder-id/v2:user-a';
+    const refused = {
+      response: {status: 404, data: {code: 'lesson_unavailable'}},
+    };
+    await AsyncStorage.setItem(hint, '7');
+    mockPublicRequest.post.mockRejectedValueOnce(refused);
 
-    await expect(toggleWatchLater('44', false)).resolves.toBe(true);
-    expect(mockPublicRequest.post).toHaveBeenNthCalledWith(
-      3,
-      'saved-folders/9/lessons',
-      {lesson_id: '44'},
-    );
-    expect(mockPlayerState.savedFolderLessons).toEqual({'9': ['44']});
+    await expect(toggleWatchLater('44', false)).rejects.toBe(refused);
+    expect(mockPublicRequest.post).toHaveBeenCalledTimes(1);
+    expect(mockPublicRequest.get).not.toHaveBeenCalled();
+    await expect(AsyncStorage.getItem(hint)).resolves.toBe('7');
+    expect(mockPlayerState.savedFolderLessons).toEqual({});
   });
+
+  it.each([undefined, 'folder_unavailable'])(
+    'recreates a deleted watch-later folder once and completes the save (%s)',
+    async code => {
+      await AsyncStorage.setItem('@rokn/watch-later-folder-id/v2:user-a', '7');
+      mockPublicRequest.get.mockResolvedValueOnce({data: {data: []}});
+      mockPublicRequest.post
+        .mockRejectedValueOnce({response: {status: 404, data: {code}}})
+        .mockResolvedValueOnce({
+          data: {data: {id: 9, name: 'المشاهدة لاحقًا'}},
+        })
+        .mockResolvedValueOnce({
+          data: {
+            data: {is_saved: true, folder_id: 9, lesson_id: 44},
+          },
+        });
+
+      await expect(toggleWatchLater('44', false)).resolves.toBe(true);
+      expect(mockPublicRequest.post).toHaveBeenNthCalledWith(
+        3,
+        'saved-folders/9/lessons',
+        {lesson_id: '44'},
+      );
+      expect(mockPlayerState.savedFolderLessons).toEqual({'9': ['44']});
+    },
+  );
 
   it('does not clear local icons when saved-state reconciliation is malformed', async () => {
     mockPlayerState = {

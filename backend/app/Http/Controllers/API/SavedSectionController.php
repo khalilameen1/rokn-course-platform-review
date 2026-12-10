@@ -241,9 +241,9 @@ final class SavedSectionController extends Controller
         );
 
         return match ($result['status']) {
-            'lesson_unavailable' => $this->responses->error('المقطع غير متاح', 404),
+            'lesson_unavailable' => $this->responses->error('المقطع غير متاح', 404, null, ['code' => $result['status']]),
             'forbidden' => $this->responses->error('افتح الكورس أولًا لحفظ هذا المقطع', 403),
-            'folder_unavailable' => $this->responses->error('المجلد غير متاح', 404),
+            'folder_unavailable' => $this->responses->error('المجلد غير متاح', 404, null, ['code' => $result['status']]),
             default => $this->responses->success([
                 // A visible historical reel may resolve to a published clone.
                 // Acknowledge this command's identity, as the state endpoint does.

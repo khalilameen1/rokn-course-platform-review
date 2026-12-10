@@ -763,6 +763,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 [SavedFolder::ownedBy](../backend/app/Models/SavedFolder.php) يحدد مجلدات الطالب وتشترك قراءة العضويات المسجلة في [SavedLessonQuery](../backend/app/Services/SavedLessonQuery.php) بين عرض المكتبة وحالة زر الحفظ والحذف من مجلد
 
+واجهة الحفظ تحدد سبب رفض الطلب ويرجع الموبايل للمجلد البديل لو المجلد الأصلي اختفى ويحافظ على المجلد لما الدرس نفسه يتشال من النشر
+
 **البيانات**<br>
 [SavedFolder](../backend/app/Models/SavedFolder.php) → `saved_folders` · [Lesson](../backend/app/Models/Lesson.php) → `lessons`
 

@@ -216,7 +216,8 @@ final class SavedLessonRevisionAcknowledgementTest extends ApiTestCase
 
         $this->actingAs($this->user, 'api')
             ->postJson('/api/v1/saved-folders/1/lessons', ['lesson_id' => 10])
-            ->assertNotFound();
+            ->assertNotFound()
+            ->assertJsonPath('code', 'lesson_unavailable');
         self::assertTrue($unpublished);
         $this->assertDatabaseCount('saved_folder_lessons', 0);
         $this->getJson('/api/v1/saved-lessons/10/folders')->assertNotFound();

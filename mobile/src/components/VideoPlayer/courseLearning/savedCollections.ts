@@ -12,6 +12,7 @@ import {
   captureAccountSessionBoundary,
 } from '../../../services/accountStorage';
 import {hasSession} from '../../../services/roknApi';
+import {errorCode, errorStatus} from '../../../utils/errorPayload';
 import {secureRandomUuid} from '../../../utils/secureRandom';
 import {settleWithin} from '../../../utils/settleWithin';
 import {
@@ -46,20 +47,12 @@ const saveMembershipFlights = createSingleFlight<boolean>();
 const removeMembershipFlights = createSingleFlight<{stillSaved: boolean | null}>();
 const watchLaterFlights = createSingleFlight<boolean>();
 
-const responseStatus = (error: unknown) =>
-  Number(
-    error && typeof error === 'object'
-      ? (error as {status?: unknown; response?: {status?: unknown}}).status ??
-          (error as {response?: {status?: unknown}}).response?.status
-      : 0,
-  );
-
 /** Resolves the server response, or null when the route was already gone. */
 const deleteIdempotently = async (route: string) => {
   try {
     return await deleteSavedResource(route);
   } catch (error) {
-    if (responseStatus(error) !== 404) throw error;
+    if (errorStatus(error) !== 404) throw error;
     return null;
   }
 };
@@ -73,7 +66,7 @@ const saveMembershipOnServer = async (
   try {
     response = await addLessonToSavedFolder(folderId, lessonId);
   } catch (error) {
-    const status = responseStatus(error);
+    const status = errorStatus(error);
     if (status > 0 && status < 500 && status !== 408) throw error;
     assertAccountSessionBoundary(boundary);
     await invalidateMembershipCounts(boundary, folderId);
@@ -223,15 +216,28 @@ export const toggleWatchLater = async (
         try {
           await saveMembershipOnServer(folderId, normalizedLessonId, accountBoundary);
         } catch (error) {
-          if (responseStatus(error) !== 404) throw error;
+          const reason = errorCode(error);
+          if (
+            errorStatus(error) !== 404 ||
+            !['folder_unavailable', 'not_found', ''].includes(reason)
+          ) {
+            throw error;
+          }
           assertAccountSessionBoundary(accountBoundary);
           await settleWithin(
             forgetWatchLaterHint(accountBoundary, folderId),
             undefined,
           );
           assertAccountSessionBoundary(accountBoundary);
-          folderId = await ensureWatchLaterFolder(accountBoundary, true);
-          if (!folderId) throw new Error('WATCH_LATER_FOLDER_UNAVAILABLE');
+          const currentFolderId = await ensureWatchLaterFolder(
+            accountBoundary,
+            true,
+          );
+          if (!currentFolderId) throw new Error('WATCH_LATER_FOLDER_UNAVAILABLE');
+          // Older responses used a generic 404. Retry only if the server
+          // confirms that the default folder has actually changed.
+          if (currentFolderId === folderId) throw error;
+          folderId = currentFolderId;
           await saveMembershipOnServer(folderId, normalizedLessonId, accountBoundary);
         }
         targetFolderId = folderId;
