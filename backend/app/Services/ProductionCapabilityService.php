@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Jobs\RecordQueueHeartbeat;
 use App\Models\Setting;
 use App\Support\AndroidPackageName;
 use App\Support\AppLinkIdentity;
 use App\Support\SocialEndpoint;
-use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Route;
 use Throwable;
@@ -19,7 +16,8 @@ final class ProductionCapabilityService
 {
     public function __construct(
         private readonly SocialAuthProviderRegistry $socialProviders,
-        private readonly RecoveryEvidenceService $recoveryEvidence
+        private readonly RecoveryEvidenceService $recoveryEvidence,
+        private readonly OperationalRuntimeService $runtime,
     ) {}
 
     /**
@@ -41,7 +39,7 @@ final class ProductionCapabilityService
      *     push: array{ready: bool, reason: string},
      *     social: array{ready: bool, reason: string, google: array, facebook: array, tiktok: array, apple: array, callbacks: array, handoff: array},
      *     app_links: array{ready: bool, reason: string, android: array, apple: array},
-     *     queue: array{ready: bool, reason: string, required_queues: list<string>, queues: array<string, array>},
+     *     queue: array{ready: bool, reason: string, required_queues?: list<string>, queues?: array<string, array>, heartbeat_snapshot?: array},
      *     recovery: array{ready: bool, reason: string, checks: array, recovery_mode: bool, rpo_seconds: ?int, rto_seconds: ?int}
      *   }
      * }
@@ -472,44 +470,20 @@ final class ProductionCapabilityService
             return $this->item(false, 'الإنتاج يحتاج Redis queue لهذا الحجم');
         }
 
-        $requiredQueues = RecordQueueHeartbeat::requiredQueues();
-        if ($requiredQueues === []) {
+        $heartbeats = $this->runtime->queueHeartbeats();
+        if ($heartbeats === []) {
             return [
                 ...$this->item(false, 'No required queue heartbeats are configured'),
                 'required_queues' => [],
                 'queues' => [],
+                'heartbeat_snapshot' => [],
             ];
         }
 
-        $maxAge = max(60, (int) config('operations.queue_heartbeat_max_age_seconds', 180));
-        $oldestAllowed = now()->subSeconds($maxAge);
-        $queueChecks = [];
-
-        foreach ($requiredQueues as $queue) {
-            try {
-                $value = Cache::get(RecordQueueHeartbeat::cacheKey($queue));
-
-                // During a rolling deployment, accept the historical key only
-                // for the configured default queue. It can never satisfy a
-                // heartbeat for notifications, AI feedback, or webhooks.
-                if (($value === null || $value === '') && $queue === RecordQueueHeartbeat::defaultQueueName()) {
-                    $value = Cache::get(RecordQueueHeartbeat::legacyCacheKey());
-                }
-
-                $heartbeat = is_string($value) && $value !== ''
-                    ? CarbonImmutable::parse($value)
-                    : null;
-                $fresh = $heartbeat !== null && $heartbeat->greaterThanOrEqualTo($oldestAllowed);
-            } catch (Throwable) {
-                $heartbeat = null;
-                $fresh = false;
-            }
-
-            $queueChecks[$queue] = [
-                'ready' => $fresh,
-                'last_heartbeat_at' => $heartbeat?->toIso8601String(),
-            ];
-        }
+        $queueChecks = array_map(static fn (array $state): array => [
+            'ready' => $state['healthy'],
+            'last_heartbeat_at' => $state['last_heartbeat_at']?->toIso8601String(),
+        ], $heartbeats);
 
         $missing = array_keys(array_filter(
             $queueChecks,
@@ -524,8 +498,9 @@ final class ProductionCapabilityService
                     ? "Every required {$driver} queue executed a recent heartbeat"
                     : 'Missing or stale queue heartbeats: '.implode(', ', $missing)
             ),
-            'required_queues' => $requiredQueues,
+            'required_queues' => array_keys($heartbeats),
             'queues' => $queueChecks,
+            'heartbeat_snapshot' => $heartbeats,
         ];
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\ProductOperationsController;
+use App\Jobs\RecordQueueHeartbeat;
 use App\Models\ClientEvent;
 use App\Models\Course;
 use App\Models\Lesson;
@@ -23,6 +24,7 @@ use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -123,6 +125,28 @@ final class AdminProductOperationsReadServiceTest extends TestCase
         self::assertTrue($report['backupReadiness']['checks']['backup_recent']);
         self::assertSame('recorded-provider', $report['backupReadiness']['provider']);
         self::assertSame(1, $backupReads);
+    }
+
+    public function test_launch_and_dashboard_agree_on_the_default_queue_heartbeat(): void
+    {
+        config([
+            'queue.default' => 'database',
+            'queue.connections.database.queue' => 'default',
+            'operations.queue_heartbeat_required_queues' => ['default', 'notifications'],
+            'operations.queue_heartbeat_max_age_seconds' => 180,
+        ]);
+        Cache::put(RecordQueueHeartbeat::legacyCacheKey(), now()->toIso8601String(), 600);
+        $reader = app(AdminProductOperationsReadService::class);
+        $legacy = $reader->report();
+        self::assertTrue($legacy['capabilityReport']['capabilities']['queue']['queues']['default']['ready']);
+        self::assertTrue($legacy['runtime']['queues']['default']['healthy']);
+        self::assertFalse($legacy['capabilityReport']['capabilities']['queue']['queues']['notifications']['ready']);
+        self::assertFalse($legacy['runtime']['queues']['notifications']['healthy']);
+
+        Cache::put(RecordQueueHeartbeat::cacheKey('default'), now()->subMinutes(10)->toIso8601String(), 600);
+        $current = $reader->report();
+        self::assertFalse($current['capabilityReport']['capabilities']['queue']['queues']['default']['ready']);
+        self::assertFalse($current['runtime']['queues']['default']['healthy']);
     }
 
     public function test_course_table_reads_only_requested_rows_and_searches_both_names_literally(): void

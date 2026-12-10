@@ -58,20 +58,40 @@ final class OperationalRuntimeService
         return $records;
     }
 
-    /** @return array<string, mixed> */
-    public function snapshot(): array
+    /** @return array<string, array{last_heartbeat_at: ?Carbon, heartbeat_age_seconds: int|float|null, healthy: bool}> */
+    public function queueHeartbeats(?Carbon $at = null): array
     {
-        $now = now();
-        $maxHeartbeatAge = max(60, (int) config('operations.queue_heartbeat_max_age_seconds', 180));
+        $at ??= now();
+        $maxAge = max(60, (int) config('operations.queue_heartbeat_max_age_seconds', 180));
+        $oldestAllowed = $at->copy()->subSeconds($maxAge);
+        $defaultQueue = RecordQueueHeartbeat::defaultQueueName();
         $queues = [];
         foreach (RecordQueueHeartbeat::requiredQueues() as $queue) {
-            $heartbeat = $this->cacheDate(RecordQueueHeartbeat::cacheKey($queue));
+            // During a rolling update, the old key can prove only the default queue.
+            $heartbeat = $this->cacheDate(
+                RecordQueueHeartbeat::cacheKey($queue),
+                $queue === $defaultQueue ? RecordQueueHeartbeat::legacyCacheKey() : null,
+            );
             $queues[$queue] = [
-                'size' => $this->queueSize($queue),
                 'last_heartbeat_at' => $heartbeat,
-                'heartbeat_age_seconds' => $heartbeat ? $heartbeat->diffInSeconds($now) : null,
-                'healthy' => $heartbeat?->gte($now->copy()->subSeconds($maxHeartbeatAge)) ?? false,
+                'heartbeat_age_seconds' => $heartbeat?->diffInSeconds($at),
+                'healthy' => $heartbeat?->gte($oldestAllowed) ?? false,
             ];
+        }
+
+        return $queues;
+    }
+
+    /**
+     * @param  array<string, array{last_heartbeat_at: ?Carbon, heartbeat_age_seconds: int|float|null, healthy: bool}>|null  $queueHeartbeats
+     * @return array<string, mixed>
+     */
+    public function snapshot(?array $queueHeartbeats = null): array
+    {
+        $now = now();
+        $queues = [];
+        foreach ($queueHeartbeats ?? $this->queueHeartbeats($now) as $queue => $heartbeat) {
+            $queues[$queue] = ['size' => $this->queueSize($queue), ...$heartbeat];
         }
 
         $scheduler = $this->cacheDate((string) config(
@@ -498,10 +518,13 @@ final class OperationalRuntimeService
         ]);
     }
 
-    private function cacheDate(string $key): ?Carbon
+    private function cacheDate(string $key, ?string $fallbackKey = null): ?Carbon
     {
         try {
             $value = Cache::get($key);
+            if (($value === null || $value === '') && $fallbackKey !== null) {
+                $value = Cache::get($fallbackKey);
+            }
 
             return is_string($value) && $value !== '' ? Carbon::parse($value) : null;
         } catch (Throwable) {

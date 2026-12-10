@@ -215,7 +215,9 @@ final class AdminProductOperationsReadService
         );
         $featureFlags = $this->productFeatureFlags->operationalSnapshot();
         $providerEvidence = $this->providerEvidenceService->report();
-        $runtime = $this->operationalRuntime->snapshot();
+        $runtime = $this->operationalRuntime->snapshot(
+            $capabilityReport['capabilities']['queue']['heartbeat_snapshot'] ?? null,
+        );
         $runtimeHeartbeatFailures = collect(data_get($runtime, 'queues', []))
             ->filter(fn (array $queue): bool => ! (bool) ($queue['healthy'] ?? false))
             ->keys()
