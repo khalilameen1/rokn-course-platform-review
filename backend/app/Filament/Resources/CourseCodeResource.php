@@ -175,7 +175,9 @@ final class CourseCodeResource extends DomainResource
                 ->description(fn (CourseCode $record): HtmlString => new HtmlString('<bdi dir="ltr">'.e($record->code).'</bdi>')),
             TextColumn::make('code')->label('الكود')->formatStateUsing(self::copyableCode(...))->visibleFrom('md'),
             TextColumn::make('target')->label('المحتوى')->state(fn (CourseCode $record): string => match ($record->type) {
-                'course' => $record->course?->title ?: 'كورس غير متاح', 'lesson' => $record->lesson?->title ?: 'مقطع غير متاح', 'multiple_lessons' => 'مقاطع متعددة قديمة',
+                'course' => $record->targetContentName() ?? 'كورس غير متاح',
+                'lesson' => $record->targetContentName() ?? 'مقطع غير متاح',
+                'multiple_lessons' => 'مقاطع متعددة قديمة',
             })->wrap(),
             TextColumn::make('institutional')->label('منحة جهة')->state(fn (CourseCode $record): string => $record->isInstitutionalGrant() ? 'نعم' : 'لا'),
             TextColumn::make('used_count')->label('الاستخدام')->numeric()->description(fn (CourseCode $record): string => 'من '.$record->max_uses),

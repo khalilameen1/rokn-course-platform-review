@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 class CourseCode extends Model
@@ -274,24 +275,33 @@ class CourseCode extends Model
             });
     }
 
-    /**
-     * Get the target content name
-     */
-    public function getTargetContentNameAttribute()
+    /** @return list<int> */
+    public function historicalLessonIds(): array
     {
-        switch ($this->type) {
-            case 'course':
-                return $this->course ? $this->course->name_ar : 'غير محدد';
-            case 'lesson':
-                return $this->lesson ? $this->lesson->title : 'غير محدد';
-            case 'multiple_lessons':
-                $lessons = Lesson::query()->whereIn('id', (array) $this->lesson_ids)->get();
-                $lessonNames = $lessons->pluck('title')->toArray();
+        return $this->type === 'multiple_lessons'
+            ? array_values(array_map('intval', (array) $this->lesson_ids))
+            : [];
+    }
 
-                return implode(', ', $lessonNames) ?: 'غير محدد';
-            default:
-                return 'غير محدد';
-        }
+    /** @param iterable<self> $codes @return Collection<int, Lesson> */
+    public static function historicalLessonsById(iterable $codes): Collection
+    {
+        $lessonIds = collect($codes)->flatMap(fn (self $code) => $code->historicalLessonIds())
+            ->filter()->unique()->values();
+
+        return $lessonIds->isEmpty() ? collect() : Lesson::query()->whereIntegerInRaw('id', $lessonIds)
+            ->orderBy('id')->get(['id', 'title', 'title_ar', 'title_en'])->keyBy('id');
+    }
+
+    /** @param Collection<int, Lesson>|null $lessons */
+    public function targetContentName(?Collection $lessons = null, string $separator = ', '): ?string
+    {
+        return match ($this->type) {
+            'course' => $this->course?->title,
+            'lesson' => $this->lesson?->title,
+            'multiple_lessons' => ($lessons ?? self::historicalLessonsById([$this]))
+                ->only($this->historicalLessonIds())->pluck('title')->filter()->implode($separator) ?: null,
+        };
     }
 
     /**

@@ -2216,12 +2216,6 @@ parameters:
 			count: 1
 			path: app/Services/AdminCourseCodeReadService.php
 
-		-
-			message: '#^Method App\\Services\\AdminCourseCodeReadService\:\:pdfRows\(\) should return Illuminate\\Support\\Collection\<int, object\> but returns Illuminate\\Support\\Collection\<int, object\{name\: string, target_content_name\: mixed, code\: string, type\: ''course''\|''lesson''\|''multiple_lessons'', max_uses\: int, is_grant\: bool, allowed_email_domains\: array\}&stdClass\>\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Services/AdminCourseCodeReadService.php
-
 
 		-
 			message: '#^Access to an undefined property App\\Models\\Course\:\:\$authoring_version\.$#'

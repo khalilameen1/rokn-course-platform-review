@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Tests\Feature\API;
 
 use App\Models\Order;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Feature tests covering Course Code API endpoints:
@@ -200,5 +202,56 @@ class CourseCodeEndpointTest extends ApiTestCase
             ->assertJsonPath('data.0.access_type', 'none')
             ->assertJsonPath('data.0.projects_available', false)
             ->assertJsonPath('data.0.lessons', []);
+    }
+
+    public function test_legacy_lesson_history_reads_target_titles_once_per_response(): void
+    {
+        Schema::table('course_codes', fn (Blueprint $table) => $table->json('lesson_ids')->nullable());
+        for ($index = 1; $index <= 8; $index++) {
+            $codeId = DB::table('course_codes')->insertGetId([
+                'code' => 'LEGACY-'.$index, 'type' => 'multiple_lessons',
+                'course_id' => $this->courseId, 'lesson_ids' => json_encode([10], JSON_THROW_ON_ERROR),
+                'is_active' => false, 'used_count' => 1, 'max_uses' => 1,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            DB::table('course_code_usages')->insert([
+                'course_code_id' => $codeId, 'user_id' => $this->user->id,
+                'used_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        $this->actingAs($this->user, 'api');
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            $this->withHeader('Accept-Language', 'en')->getJson('/api/v1/course-codes/my-codes')
+                ->assertOk()->assertJsonCount(8, 'data')
+                ->assertJsonPath('data.0.target_content_name', 'Lesson 10')
+                ->assertJsonPath('data.0.lessons.0.title', 'Lesson 10')
+                ->assertJsonPath('data.0.learning_access', false);
+            $lessonReads = collect(DB::getQueryLog())->filter(
+                fn (array $query): bool => str_starts_with(strtolower($query['query']), 'select')
+                    && str_contains($query['query'], '"lessons"'),
+            );
+            self::assertCount(1, $lessonReads);
+        } finally {
+            DB::disableQueryLog();
+        }
+    }
+
+    public function test_grant_target_uses_the_same_course_title_as_its_localized_course(): void
+    {
+        DB::table('courses')->where('id', $this->courseId)->update([
+            'name_ar' => 'عنوان الكورس', 'name_en' => 'Grant course',
+        ]);
+        $this->actingAs($this->user, 'api')->withHeader('Accept-Language', 'en');
+        $input = ['code' => 'TESTCODE', 'course_id' => $this->courseId];
+        $this->postJson('/api/v1/course-codes/check', $input)->assertOk()
+            ->assertJsonPath('data.target_content_name', 'Grant course');
+        $this->postJson('/api/v1/course-codes/redeem', $input)->assertOk()
+            ->assertJsonPath('data.target_content_name', 'Grant course')
+            ->assertJsonPath('data.course.name', 'Grant course');
+        $this->getJson('/api/v1/course-codes/my-codes')->assertOk()
+            ->assertJsonPath('data.0.target_content_name', 'Grant course')
+            ->assertJsonPath('data.0.course.name', 'Grant course');
     }
 }

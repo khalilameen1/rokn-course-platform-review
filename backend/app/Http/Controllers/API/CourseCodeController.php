@@ -59,14 +59,14 @@ final class CourseCodeController extends Controller
         if ($result->alreadyEnrolled) {
             $data['already_enrolled'] = true;
             $data['course'] = $code->course ? [
-                'id' => $code->course->id, 'name' => $code->course->name_ar,
+                'id' => $code->course->id, 'name' => $code->course->title,
             ] : null;
         } else {
-            $data['target_content_name'] = $code->target_content_name;
+            $data['target_content_name'] = $code->targetContentName() ?? 'غير محدد';
             $data['course'] = [
                 'id' => $code->course->id,
-                'name' => $code->course->name_ar,
-                'description' => $code->course->description_ar,
+                'name' => $code->course->title,
+                'description' => $code->course->description,
             ];
         }
 
@@ -95,7 +95,7 @@ final class CourseCodeController extends Controller
             'code' => $code->code,
             'name' => $code->name,
             'type' => $code->type,
-            'target_content_name' => $code->target_content_name,
+            'target_content_name' => $code->targetContentName() ?? 'غير محدد',
             'is_valid' => $code->isValid(),
             'can_use' => $rejection === null,
             'already_enrolled' => $decision['already_enrolled'],
@@ -151,7 +151,7 @@ final class CourseCodeController extends Controller
             $data = [
                 'expected_course_id' => $expectedCourseId,
                 'code_course_id' => $code->targetCourseId(),
-                'course' => $code->course ? ['id' => $code->course->id, 'name' => $code->course->name_ar] : null,
+                'course' => $code->course ? ['id' => $code->course->id, 'name' => $code->course->title] : null,
             ];
         }
 
@@ -176,18 +176,7 @@ final class CourseCodeController extends Controller
             $query->where('user_id', $user->id);
         }])->get();
 
-        $lessonIds = $codes
-            ->where('type', 'multiple_lessons')
-            ->flatMap(static fn (CourseCode $code): array => array_map(
-                'intval',
-                is_array($code->lesson_ids) ? $code->lesson_ids : []
-            ))
-            ->filter()
-            ->unique()
-            ->values();
-        $lessons = $lessonIds->isEmpty()
-            ? collect()
-            : Lesson::query()->whereIn('id', $lessonIds)->get()->keyBy('id');
+        $lessons = CourseCode::historicalLessonsById($codes);
 
         $entitlements = $this->courseAccess->entitlementsFor((int) $user->id, $codes->where('type', 'course')->pluck('course_id'));
         $formattedCodes = $codes->map(function (CourseCode $code) use ($lessons, $entitlements) {
@@ -198,7 +187,7 @@ final class CourseCodeController extends Controller
                 'code' => $code->code,
                 'name' => $code->name,
                 'type' => $code->type,
-                'target_content_name' => $code->target_content_name,
+                'target_content_name' => $code->targetContentName($lessons) ?? 'غير محدد',
                 'access_type' => $entitlement['access_type'] ?? 'none',
                 'is_grant' => $isGrant,
                 // Usage history is not an entitlement. Legacy partial codes,
@@ -212,14 +201,14 @@ final class CourseCodeController extends Controller
                 'used_at' => $code->usages->first()->used_at->format('Y-m-d H:i:s'),
                 'course' => $code->course ? [
                     'id' => $code->course->id,
-                    'name' => $code->course->name_ar,
+                    'name' => $code->course->title,
                 ] : null,
                 'lesson' => $code->lesson ? [
                     'id' => $code->lesson->id,
                     'title' => $code->lesson->title,
                 ] : null,
                 'lessons' => $code->type === 'multiple_lessons'
-                    ? collect($code->lesson_ids)
+                    ? collect($code->historicalLessonIds())
                         ->map(static fn ($lessonId) => $lessons->get((int) $lessonId))
                         ->filter()
                         ->map(static fn (Lesson $lesson): array => [

@@ -6,7 +6,6 @@ namespace App\Services;
 
 use App\Models\CourseCode;
 use App\Models\DesignSetting;
-use App\Models\Lesson;
 use App\Support\AdminStudentSearch;
 use App\Support\BusinessClock;
 use App\Support\CsvCell;
@@ -43,11 +42,10 @@ final class AdminCourseCodeReadService
     {
         $code->loadMissing(['course', 'lesson']);
 
-        return match ($code->type) {
-            'course' => $code->course?->title ?: 'كورس غير متاح',
-            'lesson' => $code->lesson?->title ?: 'مقطع غير متاح',
-            'multiple_lessons' => Lesson::query()->whereIn('id', $code->lesson_ids ?? [])->orderBy('id')
-                ->get(['id', 'title', 'title_ar', 'title_en'])->pluck('title')->filter()->implode(' — ') ?: 'مقاطع غير متاحة',
+        return $code->targetContentName(separator: ' — ') ?? match ($code->type) {
+            'course' => 'كورس غير متاح',
+            'lesson' => 'مقطع غير متاح',
+            'multiple_lessons' => 'مقاطع غير متاحة',
         };
     }
 
@@ -103,13 +101,9 @@ final class AdminCourseCodeReadService
 
         foreach ($this->query($filters, $at)->lazyByIdDesc(500)->chunk(500) as $chunk) {
             $codes = $chunk->collect();
-            $lessonIds = $codes->where('type', 'multiple_lessons')->flatMap(fn (CourseCode $code): array => $code->lesson_ids ?? [])->unique()->values();
-            $lessonTitles = $lessonIds->isEmpty() ? collect() : Lesson::query()->whereIn('id', $lessonIds)->orderBy('id')
-                ->get(['id', 'title', 'title_ar', 'title_en'])->mapWithKeys(fn (Lesson $lesson): array => [$lesson->id => $lesson->title]);
+            $lessons = CourseCode::historicalLessonsById($codes);
             foreach ($codes as $code) {
-                $target = $code->type === 'multiple_lessons'
-                    ? ($lessonTitles->only($code->lesson_ids ?? [])->filter()->implode(', ') ?: 'غير محدد')
-                    : $code->target_content_name;
+                $target = $code->targetContentName($lessons) ?? 'غير محدد';
                 $status = $code->availabilityStatus($at);
                 yield CsvCell::row([
                     $code->code,
@@ -139,7 +133,7 @@ final class AdminCourseCodeReadService
      * One extra row lets the HTTP adapter reject oversized exports without loading them all.
      *
      * @param  array<string, mixed>  $filters
-     * @return Collection<int, object>
+     * @return Collection<int, object{name: string, target_content_name: string, code: string, type: 'course'|'lesson'|'multiple_lessons', max_uses: int, is_grant: bool, allowed_email_domains: array}&\stdClass>
      */
     public function pdfRows(array $filters): Collection
     {
@@ -148,7 +142,7 @@ final class AdminCourseCodeReadService
             ->map(static fn (CourseCode $code): object => (object) [
                 'name' => $code->name ?? 'غير محدد',
                 'target_content_name' => $code->type === 'multiple_lessons'
-                    ? 'دروس متعددة' : ($code->target_content_name ?? 'غير محدد'),
+                    ? 'دروس متعددة' : ($code->targetContentName() ?? 'غير محدد'),
                 'code' => $code->code ?? 'غير محدد',
                 'type' => $code->type ?? 'course',
                 'max_uses' => $code->max_uses ?? 0,

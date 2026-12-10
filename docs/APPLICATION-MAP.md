@@ -447,6 +447,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 - [CourseCodeEligibilityService::assess](../backend/app/Services/CourseCodeEligibilityService.php) ← `POST /api/v1/course-codes/check`
 - [CourseCodeRedemptionService::redeem](../backend/app/Services/CourseCodeRedemptionService.php) ← `POST /api/v1/course-codes/redeem`
 
+وصف محتوى الكود يرجع إلى عنوان الكورس أو المقطع حسب لغة العرض، وسجل الاستخدام والتصدير يقرآن مقاطع الأكواد القديمة دفعة واحدة.
 صرف الكود بيراجع تفعيل الحساب بعد قفل سجل الطالب وقبل إنشاء الاستخدام أو إيصال المنحة. صلاحية الكورس للالتحاق الجديد مشتركة بين فحص الكود وصرفه وشراء الكورس.
 `CourseCode` يحدد حالة الكود حسب التفعيل ونافذة الاستخدام والعدد المتبقي. فحص المنحة وفلتر الداش وملفات التصدير بيرجعوا للقواعد دي.
 
