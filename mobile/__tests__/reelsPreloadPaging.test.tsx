@@ -103,7 +103,6 @@ jest.mock('../src/screens/reels/useReelsCourseState', () => ({
 }));
 jest.mock('../src/screens/reels/usePlaybackPreferences', () => ({
   usePlaybackPreferences: () => ({
-    autoplay: true,
     changePlaybackSpeed: mockNoop,
     changeQuality: mockNoop,
     dataSaver: false,

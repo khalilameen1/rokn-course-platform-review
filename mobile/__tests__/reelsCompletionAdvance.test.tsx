@@ -78,7 +78,6 @@ const renderProgress = async ({
 
   const Harness = () => {
     api = useReelsProgress({
-      autoplay: true,
       course,
       currentIndex: 0,
       feedItems,

@@ -74,7 +74,9 @@ export const usePlaybackPreferences = (accountIdentity: string) => {
       }
       const normalizedSpeed = Number(savedSpeed);
       if (fields.speed && ownsPreferenceRead('speed')) {
-        setPlaybackSpeed(reelSpeeds.includes(normalizedSpeed) ? normalizedSpeed : 1);
+        setPlaybackSpeed(
+          reelSpeeds.includes(normalizedSpeed) ? normalizedSpeed : 1,
+        );
       }
     };
     const durablePreferenceRead = (async () => {
@@ -255,7 +257,6 @@ export const usePlaybackPreferences = (accountIdentity: string) => {
   const getPlaybackSpeed = useCallback(() => playbackSpeedRef.current, []);
 
   return {
-    autoplay: true,
     changePlaybackSpeed,
     changeQuality,
     dataSaver,

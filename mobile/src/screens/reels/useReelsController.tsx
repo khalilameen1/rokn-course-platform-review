@@ -84,7 +84,6 @@ export const useReelsController = () => {
     scopeKey: requestedCourseViewKey,
   });
   const {
-    autoplay,
     changePlaybackSpeed,
     changeQuality,
     dataSaver,
@@ -513,7 +512,6 @@ export const useReelsController = () => {
     setLearningMapRetryIndex,
   ]);
   const {completeAndAdvance, persistProgress: saveProgress} = useReelsProgress({
-    autoplay,
     course,
     currentIndex,
     feedItems,

@@ -142,17 +142,6 @@ describe('course journey contract', () => {
     expect(courseLearningGateState(module, steps, 1)).toBe('locked_purchase');
   });
 
-  it('opens an authored project boundary independently of video autoplay', () => {
-    const progress = source('src/screens/reels/useReelsProgress.ts');
-
-    expect(progress).toContain(
-      'await refreshAfterSectionCompletion(currentIndex + 1);',
-    );
-    expect(progress).not.toContain(
-      'autoplay ? currentIndex + 1 : currentIndex',
-    );
-  });
-
   it('does not carry catalogue copies of price or copy into course routes', () => {
     const home = source('src/screens/Home.tsx');
     const card = source('src/components/view/CourseCard.tsx');

@@ -142,7 +142,6 @@ async function mount({
       positions: React.useRef<Record<string, number>>({}),
     };
     const progress = useReelsProgress({
-      autoplay: true,
       course,
       currentIndex: index,
       feedItems,

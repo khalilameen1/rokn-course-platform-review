@@ -40,7 +40,6 @@ type ReelsProgressRefs = {
 };
 
 export const useReelsProgress = ({
-  autoplay,
   course,
   currentIndex,
   feedItems,
@@ -54,7 +53,6 @@ export const useReelsProgress = ({
   setCourse,
   setPreviewGateVisible,
 }: {
-  autoplay: boolean;
   course: CourseLearningData | null;
   currentIndex: number;
   feedItems: CourseFeedItem[];
@@ -99,7 +97,6 @@ export const useReelsProgress = ({
     if (!awaitingNext) return;
     if (
       awaitingNext.owner === renderOwnerGeneration &&
-      autoplay &&
       ownsActiveReel(awaitingNext.courseId, awaitingNext.reel)
     ) {
       const next = feedItems[currentIndex + 1];
@@ -109,7 +106,6 @@ export const useReelsProgress = ({
     setAwaitingNext(null);
   }, [
     awaitingNext,
-    autoplay,
     currentIndex,
     feedItems,
     ownsActiveReel,
@@ -274,12 +270,13 @@ export const useReelsProgress = ({
       if (!course || !ownsCourse(course.id)) return;
       const completeLocally = previewMode;
       const nextItem = feedItems[currentIndex + 1];
+      const nextIsAccessibleReel =
+        nextItem?.type === 'reel' && !nextItem.reel.isLocked;
       // Moving to an already-accessible reel needs no new completion grant.
       // Keep recording/confirming progress, but do not hold autoplay behind
       // that acknowledgement. Projects and newly locked steps still wait.
       const canAdvanceWithoutConfirmation =
-        completeLocally ||
-        (nextItem?.type === 'reel' && !nextItem.reel.isLocked);
+        completeLocally || nextIsAccessibleReel;
       if (completeLocally) {
         updateReelCompletion(course.id, reel);
       }
@@ -313,28 +310,24 @@ export const useReelsProgress = ({
           // The fresh contract owns project requirements, report tier and the
           // newly-opened gate. On failure, stay on the completed reel so the
           // learner never lands on an empty or incorrectly locked transition.
-          // Autoplay controls reel-to-reel motion. A crossing project is the
-          // next authored step itself, so it must open after completion even
-          // when automatic video playback is disabled.
           await refreshAfterSectionCompletion(currentIndex + 1);
           return;
         }
         // Optional consent belongs only to an ordinary reel boundary, never
         // the last preview, course end or an authored project transition.
-        if (nextItem?.type === 'reel' && !nextItem.reel.isLocked) {
+        if (nextIsAccessibleReel) {
           maybeOfferReminders();
         }
-        if (autoplay && ownsActiveReel(course.id, reel)) {
-          if (nextItem?.type === 'reel' && !nextItem.reel.isLocked)
-            scrollToIndex(currentIndex + 1);
-          else if (!previewMode && nextLearningTitle(course, reel)) {
-            // A gated successor enters the pager only after the completion state commits.
-            setAwaitingNext({
-              courseId: course.id,
-              reel,
-              owner: renderOwnerGeneration,
-            });
-          }
+        if (!ownsActiveReel(course.id, reel)) return;
+        if (nextIsAccessibleReel) {
+          scrollToIndex(currentIndex + 1);
+        } else if (!previewMode && nextLearningTitle(course, reel)) {
+          // A gated successor enters the pager after the completion state commits.
+          setAwaitingNext({
+            courseId: course.id,
+            reel,
+            owner: renderOwnerGeneration,
+          });
         }
       };
       if (!refs.completionSent.current.has(reel.sectionId)) {
@@ -377,7 +370,6 @@ export const useReelsProgress = ({
     },
     [
       renderOwnerGeneration,
-      autoplay,
       course,
       confirmReelCompletion,
       currentIndex,
