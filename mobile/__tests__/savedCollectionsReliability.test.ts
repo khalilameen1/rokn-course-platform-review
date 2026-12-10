@@ -43,7 +43,6 @@ jest.mock('../src/utils/secureRandom', () => ({
 
 jest.mock('../src/services/learningPlayerState', () => ({
   readPlayerState: jest.fn(async () => mockPlayerState),
-  readPlayerStateForScope: jest.fn(async () => mockPlayerState),
   updatePlayerStateForScope: jest.fn(
     async (
       _scope: string,

@@ -20,7 +20,8 @@ import {
 } from './savedMembershipCache';
 import {canonicalFolderName, limitSavedFolderName} from './savedFolderNames';
 import {valueAsString} from './shared';
-import {createSingleFlight, ownerKey} from './savedCollectionConcurrency';
+import {createSingleFlight} from '../../../utils/singleFlight';
+import {ownerKey} from './savedCollectionConcurrency';
 import {acceptRemoteCacheRepair} from './savedCollectionCacheRepair';
 import {
   cacheCreatedSavedFolder,
