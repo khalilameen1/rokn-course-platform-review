@@ -101,6 +101,7 @@ final class InitialProjectReportPresentationRecoveryTest extends TestCase
         self::assertSame('ready', $fresh->feedbackThread->status);
         self::assertSame('completed', $report->status);
         self::assertSame($answer, $report->body);
+        self::assertEquals($event->id, $report->usage_event_id);
         self::assertSame('passed', $fresh->review_status);
         self::assertSame('ready', app(ProjectSubmissionPresenter::class)->present($fresh)['report_status']);
         self::assertSame(1, (int) data_get($event->fresh()->metadata, 'provider_call_attempt'));
@@ -143,6 +144,20 @@ final class InitialProjectReportPresentationRecoveryTest extends TestCase
         Bus::assertNotDispatched(GenerateProjectFeedback::class);
         self::assertSame('processing', $submission->fresh()->feedbackThread->status);
         Http::assertNothingSent();
+    }
+
+    public function test_recovery_respects_a_live_owner_and_finishes_after_its_lease_expires(): void
+    {
+        [$submission] = $this->fixture();
+        User::query()->whereKey($submission->user_id)->update(['active' => false]);
+        $metadata = $submission->submission_metadata;
+        foreach ([true, false] as $live) {
+            $metadata['ai_feedback'] = ['status' => 'processing', 'execution_id' => (string) Str::uuid(),
+                'lease_expires_at' => ($live ? now()->addMinute() : now()->subMinute())->toIso8601String()];
+            $submission->forceFill(['submission_metadata' => $metadata])->save();
+            app()->call([new GenerateProjectFeedback($submission->id), 'handle']);
+            self::assertSame($live ? 'processing' : 'unavailable', data_get($submission->refresh()->submission_metadata, 'ai_feedback.status'));
+        }
     }
 
     private function fixture(): array

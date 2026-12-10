@@ -37,7 +37,7 @@ final class ProjectSubmissionDetailsSchema
             ]),
             Section::make('سجل القرار')->columns(2)->schema([
                 TextEntry::make('review_source')->label('مصدر القرار')->placeholder('لم يصدر قرار بعد')
-                    ->formatStateUsing(fn (string $state): string => ['admin_manual' => 'مراجعة بشرية', 'ai' => 'تقييم رُكن', 'effort_guard' => 'فحص كفاية التسليم', 'graceful_fallback' => 'عبور تلقائي عند تعذّر التقرير'][$state] ?? 'قرار مسجل'),
+                    ->formatStateUsing(fn (string $state): string => ['admin_manual' => 'مراجعة بشرية', 'ai' => 'تقييم رُكن', 'relevance_review' => 'تقييم رُكن', 'effort_guard' => 'فحص كفاية التسليم', 'graceful_fallback' => 'عبور تلقائي عند تعذّر التقرير'][$state] ?? 'قرار مسجل'),
                 TextEntry::make('reviewer.name')->label('المراجع')->placeholder('مراجعة آلية أو غير محدد'),
                 TextEntry::make('reviewed_at')->label('القرار بتوقيت القاهرة')->dateTime('Y-m-d H:i')->timezone(BusinessClock::timezoneName())->placeholder('—'),
                 TextEntry::make('score')->label('النتيجة')->suffix('/100')->placeholder('—'),

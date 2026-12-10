@@ -12,6 +12,8 @@ use App\Jobs\GenerateProjectFeedbackReply;
 use App\Models\AiUsageEvent;
 use App\Models\Classification;
 use App\Models\Course;
+use App\Livewire\CourseOutline;
+use Livewire\Livewire;
 use App\Models\CourseAccessPlan;
 use App\Models\CourseChatTurn;
 use App\Models\CourseEnrollment;
@@ -69,6 +71,128 @@ final class CourseAuthoringPolicyTest extends TestCase
             'الوحدة النظرية: يمكن إضافة مشروع عبور واحد فقط؛ قسّم المشاريع على وحدات مستقلة.',
             $this->audit($course)['issues']
         );
+    }
+
+    public function test_an_untitled_module_can_publish_a_captionless_reel_next_to_a_module_with_a_crossing_project(): void
+    {
+        [$course, $first] = $this->readyDraft();
+        $attachment = $this->postJson(route('admin.courses.pdfs.store', $course), [
+            'authoring_request_id' => (string) Str::uuid(), 'authoring_version' => $course->authoring_version,
+            'title' => 'ملفات العمل', 'source_type' => 'external', 'platform' => 'computer',
+            'external_url' => 'https://files.example.test/work.zip',
+        ])->assertOk()->json('pdf.id');
+        $course->refresh();
+        $course->update(['attachment_prompt_enabled' => true]);
+        $this->deleteJson(route('admin.courses.pdfs.destroy', [$course, $attachment]), [
+            'authoring_version' => $course->authoring_version,
+        ])->assertOk();
+        $course->refresh();
+        self::assertSame(0, $course->activePdfs()->count());
+        $this->patchJson(route('admin.courses.update', $course), [
+            'authoring_version' => $course->authoring_version, 'publishing_intent' => 'save',
+            'attachment_prompt_enabled' => 1, 'attachment_prompt_title' => '', 'attachment_prompt_at_seconds' => '',
+            'attachment_prompt_frequency' => '',
+        ])->assertOk()->assertJsonPath('saved', true);
+        $course->refresh();
+        $this->patchJson(route('admin.courses.modules.update', [$course, $first]), [
+            'authoring_version' => $course->authoring_version, 'title_ar' => '',
+        ])->assertOk()->assertJsonPath('module.title', 'الوحدة 1');
+        $created = $this->postJson(route('admin.courses.modules.store', $course), [
+            'authoring_request_id' => (string) Str::uuid(), 'authoring_version' => $course->fresh()->authoring_version,
+        ])->assertOk()->assertJsonPath('module.title', 'الوحدة 2');
+        $second = CourseModule::query()->findOrFail($created->json('module.id'));
+        self::assertNull($second->title_ar);
+        self::assertContains('الوحدة 2: أضف مقطعًا تعليميًا واحدًا على الأقل', $this->audit($course)['issues']);
+        $this->patchJson(route('admin.courses.modules.update', [$course, $second]), [
+            'authoring_version' => $course->fresh()->authoring_version, 'title_ar' => 'التطبيق العملي',
+        ])->assertOk();
+        $reel = $this->reel($course, $second, 1, '44444444-4444-4444-8444-444444444444');
+        $this->project($course, $second, 2);
+        self::assertEmpty($reel->sectionable->description_ar);
+        $this->patchJson(route('admin.courses.update', $course), [
+            'authoring_version' => $course->fresh()->authoring_version, 'publishing_intent' => 'publish',
+        ])->assertOk()->assertJsonPath('published', true);
+        $live = $course->fresh()->load('modules.sections.sectionable');
+        $live->load('activePdfs');
+        $student = User::query()->forceCreate(['role' => 'client', 'active' => true]);
+        $learning = (new CourseResource($live))->withLearningContext($student, collect(), ['has_learning_access' => true], null)->resolve(request());
+        self::assertFalse($learning['attachment_prompt']['enabled']);
+        $outline = (new BaseCourseResource($live))->resolve(request())['modules'];
+        $modules = json_decode(json_encode($outline, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(['الوحدة 1', 'التطبيق العملي'], array_column($modules, 'title'));
+        self::assertSame(['lesson'], array_column($modules[0]['sections'], 'type'));
+        self::assertSame(['lesson', 'project'], array_column($modules[1]['sections'], 'type'));
+    }
+
+    public function test_moving_or_deleting_the_last_reel_in_a_draft_cannot_empty_a_published_module(): void
+    {
+        [$live, $first] = $this->readyDraft();
+        $second = $live->modules()->create(['order' => 2]);
+        $this->reel($live, $second, 1, '44444444-4444-4444-8444-444444444444');
+        $this->patchJson(route('admin.courses.update', $live), [
+            'authoring_version' => $live->fresh()->authoring_version, 'publishing_intent' => 'publish',
+        ])->assertOk()->assertJsonPath('published', true);
+        $started = $this->postJson(route('admin.courses.draft.start', $live))->assertOk();
+        $draft = Course::findOrFail($started->json('draft_course_id'));
+        [$source, $destination] = $draft->modules()->orderBy('order')->get()->all();
+        $reel = $source->sections()->sole();
+        $route = route('admin.courses.sections.update', [$draft, $reel]);
+        $verify = function () use ($draft, $first): void {
+            $this->patchJson(route('admin.courses.update', $draft), [
+                'authoring_version' => $draft->fresh()->authoring_version, 'publishing_intent' => 'publish',
+            ])->assertOk()->assertJsonPath('status', 'not_ready');
+            self::assertSame(1, $first->sections()->count());
+            self::assertFalse((bool) $first->course()->firstOrFail()->is_coming_soon);
+        };
+
+        $this->patchJson($route, ['module_id' => $destination->id, 'authoring_version' => $draft->fresh()->authoring_version])->assertOk();
+        $verify();
+        $this->patchJson($route, ['module_id' => $source->id, 'authoring_version' => $draft->fresh()->authoring_version])->assertOk();
+        $this->deleteJson(route('admin.courses.sections.destroy', [$draft, $reel]), [
+            'authoring_version' => $draft->fresh()->authoring_version,
+        ])->assertOk();
+        $verify();
+    }
+
+    public function test_filament_outline_mutations_keep_project_last_and_reject_foreign_or_stale_edits(): void
+    {
+        [$course, $first] = $this->readyDraft();
+        $studio = Livewire::test(CourseOutline::class, ['course' => $course->fresh()]);
+        $studio->call('mountAction', 'module')->call('callMountedAction')->assertHasNoErrors();
+        $second = $course->modules()->where('order', 2)->sole();
+        self::assertNull($second->title_ar);
+        $studio->call('mountAction', 'project', ['module' => $second->id])
+            ->set('mountedActions.0.data.title_ar', 'مشروع العبور')
+            ->set('mountedActions.0.data.project_requirements_ar', 'سلم التصميم')
+            ->set('mountedActions.0.data.project_submission_types', ['text'])
+            ->call('callMountedAction')->assertHasNoErrors();
+        $project = $second->sections()->sole();
+        $reel = $first->sections()->sole();
+        $studio->call('moveSection', $reel->id, 1, $second->id)->assertHasNoErrors();
+        self::assertSame([$reel->id, $project->id], $second->sections()->pluck('id')->all());
+        $studio->call('mountAction', 'reel', ['id' => $reel->id])
+            ->set('mountedActions.0.data.bunny_video_claim', 'upload-pending')
+            ->call('callMountedAction')->assertHasErrors(['mountedActions.0.data.bunny_video_claim']);
+        $studio->set('mountedActions.0.data.bunny_video_claim', null)
+            ->set('mountedActions.0.data.title_ar', 'عنوان بعد التحرير')
+            ->set('mountedActions.0.data.lesson_description_ar', '')
+            ->call('callMountedAction')->assertHasNoErrors();
+        self::assertSame('عنوان بعد التحرير', $reel->fresh()->title_ar);
+        self::assertEmpty($reel->fresh()->sectionable->description_ar);
+        $studio->call('moveModule', $second->id, 0)->assertHasNoErrors();
+        self::assertSame(1, $second->fresh()->order);
+        $studio->call('mountAction', 'module', ['id' => $second->id]);
+        $course->increment('authoring_version');
+        $studio->set('mountedActions.0.data.title_ar', 'اسم قديم')->call('callMountedAction')->assertHasErrors();
+        self::assertNull($second->fresh()->title_ar);
+        $sort = Livewire::test(CourseOutline::class, ['course' => $course->fresh()]);
+        $course->increment('authoring_version');
+        $sort->call('moveModule', $first->id, 0)->assertSet('sortAttempt', 1);
+        self::assertSame(1, $second->fresh()->order);
+        Livewire::test(CourseOutline::class, ['course' => $course->fresh()])->call('mountAction', 'module', ['id' => PHP_INT_MAX])->assertStatus(404);
+        Livewire::test(CourseOutline::class, ['course' => $course->fresh()])
+            ->call('mountAction', 'deleteItem', ['section' => $project->id])->call('callMountedAction')->assertHasNoErrors();
+        self::assertSame([$reel->id], $second->sections()->pluck('id')->all());
     }
 
     public function test_a_crossing_project_must_close_its_module(): void
@@ -156,42 +280,20 @@ final class CourseAuthoringPolicyTest extends TestCase
 
     public function test_authoring_ui_exposes_one_visible_reel_title_and_a_separate_caption(): void
     {
-        [$course] = $this->readyDraft();
-        $xpath = $this->studio($course);
-
-        $form = '//form[@id="sectionForm"]';
-        self::assertSame('العنوان', trim($xpath->evaluate("string({$form}//label[@for='title_ar'])")));
-        self::assertSame(1, $xpath->query("{$form}//*[@name='title_ar']")->length);
-        self::assertSame('الكابشن', trim($xpath->evaluate("string({$form}//label[@for='lesson_description_ar'])")));
-        self::assertSame(1, $xpath->query("{$form}//textarea[@id='lesson_description_ar' and @name='lesson_description_ar']")->length);
-        self::assertSame(1, $xpath->query("{$form}//input[@name='section_type']")->length);
-        // A template for newly added modules contains an inert copy of the project button.
-        self::assertGreaterThan(0, $xpath->query('//*[@data-inline-editor-open="lesson"]')->length);
-        self::assertSame(1, $xpath->query('//*[@data-module-actions]//*[@data-inline-editor-open="project"]')->length);
-        self::assertSame(0, $xpath->query('//*[@data-inline-editor-open and @data-inline-editor-open!="lesson" and @data-inline-editor-open!="project"]')->length);
-
-        $authoring = $xpath->evaluate('string(//*[@id="studioInlineAuthoring"])');
-        self::assertSame(0, $xpath->query('//*[contains(@class, "lesson-title-sync-fields")]')->length);
-        foreach (['quiz', 'exam', 'اختبار الوحدة'] as $retired) {
-            self::assertStringNotContainsStringIgnoringCase($retired, $authoring);
-        }
+        [$course, $module] = $this->readyDraft();
+        Livewire::test(CourseOutline::class, ['course' => $course->fresh()])
+            ->call('mountAction', 'reel', ['module' => $module->id])
+            ->assertFormFieldExists('title_ar', fn ($field) => $field->isRequired())
+            ->assertFormFieldExists('lesson_description_ar', fn ($field) => ! $field->isRequired())
+            ->assertFormFieldExists('bunny_video_claim', fn ($field) => $field->isRequired())
+            ->assertFormFieldDoesNotExist('quiz');
     }
 
     public function test_modules_only_ask_moderators_for_a_title(): void
     {
         [$course] = $this->readyDraft();
-        $xpath = $this->studio($course);
-
-        self::assertSame(1, $xpath->query('//form[@id="studioModuleForm"]//input[@id="studioInlineModuleName" and @name="title_ar"]')->length);
-        $moduleFields = array_map(
-            static fn (\DOMElement $field): string => $field->getAttribute('name'),
-            iterator_to_array($xpath->query('//form[@id="studioModuleForm"]//*[@name]'))
-        );
-        self::assertSame(
-            ['_token', 'authoring_request_id', 'authoring_version', '_method', 'order', 'title_ar'],
-            $moduleFields
-        );
-        self::assertSame(0, $xpath->query('//*[@id="studioInlineAuthoring"]//*[@name="attachment_platform"]')->length);
+        Livewire::test(CourseOutline::class, ['course' => $course->fresh()])->call('mountAction', 'module')
+            ->assertFormFieldExists('title_ar', fn ($field) => ! $field->isRequired())->assertFormFieldDoesNotExist('description_ar');
 
         $this->postJson(route('admin.courses.modules.store', $course), [
             'authoring_request_id' => (string) Str::uuid(),
@@ -234,10 +336,10 @@ final class CourseAuthoringPolicyTest extends TestCase
     public function test_project_authoring_cannot_submit_ai_runtime_policy(): void
     {
         [$course, $module] = $this->readyDraft();
-        $xpath = $this->studio($course);
-        self::assertSame(1, $xpath->query('//*[@id="studioInlineProjectFields"]//textarea[@name="project_requirements_ar"]')->length);
+        $editor = Livewire::test(CourseOutline::class, ['course' => $course->fresh()])
+            ->call('mountAction', 'project', ['module' => $module->id])->assertFormFieldExists('project_requirements_ar');
         foreach (['ai_prompt', 'ai_model_type', 'temperature', 'tokens_number', 'passing_score'] as $field) {
-            self::assertSame(0, $xpath->query("//*[@name='{$field}']")->length, $field);
+            $editor->assertFormFieldDoesNotExist($field);
         }
 
         $forged = [
@@ -274,12 +376,9 @@ final class CourseAuthoringPolicyTest extends TestCase
         self::assertNotContains('video/mp4', (array) config('projects.allowed_mime_types'));
 
         [$course, $module] = $this->readyDraft();
-        $xpath = $this->studio($course);
-        $rendered = array_map(
-            static fn (\DOMElement $input): string => $input->getAttribute('value'),
-            iterator_to_array($xpath->query('//*[@id="studioInlineProjectFields"]//input[@type="checkbox" and @name="project_submission_types[]"]'))
-        );
-        self::assertSame(array_keys($types), $rendered);
+        $editor = Livewire::test(CourseOutline::class, ['course' => $course->fresh()])
+            ->call('mountAction', 'project', ['module' => $module->id]);
+        $editor->assertFormFieldExists('project_submission_types', fn ($field) => $field->getOptions() === array_map(fn ($type) => $type['label'], $types));
 
         $this->postJson(route('admin.courses.sections.store', $course), [
             'authoring_request_id' => (string) Str::uuid(),

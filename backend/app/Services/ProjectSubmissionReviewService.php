@@ -179,10 +179,7 @@ final class ProjectSubmissionReviewService
         $status = $passed
             ? ProjectSubmission::STATUS_PASSED
             : ProjectSubmission::STATUS_NEEDS_RESUBMISSION;
-        $isParticipationAcceptance = $passed && $source === 'graceful_fallback';
-        // The forgiving fallback grants progression only. A numeric score is
-        // evidence of assessment, so it is reserved for a human review.
-        $score = $source === 'relevance_review' ? null : ($passed ? ($isParticipationAcceptance ? null : 100) : 0);
+        $score = $source === 'relevance_review' ? null : ($passed ? 100 : 0);
         $reviewedAt = now();
         $metadata = is_array($locked->submission_metadata)
             ? $locked->submission_metadata
@@ -195,9 +192,11 @@ final class ProjectSubmissionReviewService
         } else {
             unset($metadata['human_review_until'], $metadata['human_review_requested_at']);
         }
-        $metadata['assessment_type'] = $isParticipationAcceptance
-            ? 'participation'
-            : ($source === 'admin_manual' ? 'human_review' : ($source === 'relevance_review' ? 'relevance_review' : 'effort_guard'));
+        $metadata['assessment_type'] = match ($source) {
+            'admin_manual' => 'human_review',
+            'relevance_review' => 'relevance_review',
+            default => 'effort_guard',
+        };
         $metadata['skill_verified'] = $passed && $source === 'admin_manual';
         $metadata['progression_credit'] = $passed;
         if ($passed

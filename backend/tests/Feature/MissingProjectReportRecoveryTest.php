@@ -61,7 +61,7 @@ final class MissingProjectReportRecoveryTest extends TestCase
         $readyThread = ProjectFeedbackThread::query()->create(['public_id' => (string) Str::uuid(), 'submission_id' => $ready->id,
             'user_id' => $ready->user_id, 'course_id' => $enrollment->course_id, 'project_id' => $ready->project_id,
             'enrollment_id' => $enrollment->id, 'access_plan_id' => $enrollment->access_plan_id,
-            'feedback_level' => 'report', 'can_reply' => false, 'status' => 'ready']);
+            'status' => 'ready']);
         $readyThread->messages()->create(['public_id' => (string) Str::uuid(), 'role' => 'assistant',
             'client_request_id' => 'report:'.$ready->public_id, 'status' => 'completed',
             'body' => 'التقرير المكتمل موجود بالفعل', 'completed_at' => now()]);

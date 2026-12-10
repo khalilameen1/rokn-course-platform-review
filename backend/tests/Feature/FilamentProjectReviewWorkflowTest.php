@@ -89,7 +89,7 @@ final class FilamentProjectReviewWorkflowTest extends TestCase
         $submission->update(['evaluation_snapshot' => ProjectSubmissionEvaluationSnapshot::capture($project, $project->section, $enrollment, $terms)]);
         $thread = ProjectFeedbackThread::query()->create(['public_id' => (string) Str::uuid(), 'submission_id' => $submission->id,
             'user_id' => $submission->user_id, 'course_id' => $course->id, 'project_id' => $project->id,
-            'enrollment_id' => $enrollment->id, 'feedback_level' => 'report', 'can_reply' => false, 'status' => 'ready']);
+            'enrollment_id' => $enrollment->id, 'status' => 'ready']);
         ProjectFeedbackMessage::query()->create(['public_id' => (string) Str::uuid(), 'thread_id' => $thread->id, 'role' => 'assistant',
             'status' => 'completed', 'client_request_id' => 'report:'.$submission->public_id, 'body' => 'التقرير الأصلي الذي لا يضيع']);
         foreach (range(1, 62) as $index) {

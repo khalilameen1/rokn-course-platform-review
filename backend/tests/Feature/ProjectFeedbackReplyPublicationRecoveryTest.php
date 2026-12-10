@@ -139,6 +139,25 @@ final class ProjectFeedbackReplyPublicationRecoveryTest extends TestCase
         self::assertTrue($message->updated_at->equalTo(now()));
     }
 
+    public function test_early_failure_of_a_retry_closes_both_queued_messages(): void
+    {
+        [$submission, $enrollment, $terms] = $this->fixture();
+        $thread = app(ProjectFeedbackThreadService::class)->storeInitialReport(
+            $submission, $enrollment, $enrollment->course_id, $terms, 'التقرير الأول'
+        );
+        $question = $thread->messages()->create([
+            'public_id' => (string) Str::uuid(), 'role' => 'user',
+            'client_request_id' => (string) Str::uuid(), 'status' => ProjectFeedbackMessage::QUEUED,
+        ]);
+        $answer = $thread->messages()->create([
+            'public_id' => (string) Str::uuid(), 'role' => 'assistant',
+            'client_request_id' => 'reply:'.$question->public_id, 'status' => ProjectFeedbackMessage::QUEUED,
+        ]);
+        (new GenerateProjectFeedbackReply($question->id))->failed(new \RuntimeException('Input unavailable'));
+        self::assertSame(ProjectFeedbackMessage::FAILED, $question->refresh()->status);
+        self::assertSame(ProjectFeedbackMessage::FAILED, $answer->refresh()->status);
+    }
+
     private function fixture(): array
     {
         $user = new User;
