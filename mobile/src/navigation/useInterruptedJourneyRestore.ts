@@ -2,6 +2,7 @@ import {CommonActions} from '@react-navigation/native';
 import React from 'react';
 import {useSelector} from 'react-redux';
 
+import {assertAccountSessionBoundary} from '../services/accountStorage';
 import {setNotificationNavigationReady} from '../services/pushNotificationNavigation';
 import {sessionIdentityKey} from '../services/secureSession';
 import type {RootState} from '../store/store';
@@ -175,13 +176,19 @@ export const useInterruptedJourneyRestore = () => {
         claimPendingCheckoutReturn(),
         undefined,
       );
-      if (
-        enteredSession.current.key !== operationSessionKey ||
-        !checkoutClaim ||
-        !navigationRef.isReady()
-      ) {
-        return false;
-      }
+      if (!checkoutClaim) return false;
+      const ownsCheckoutReturn = () => {
+        try {
+          assertAccountSessionBoundary(checkoutClaim.accountBoundary);
+          return (
+            enteredSession.current.key === operationSessionKey &&
+            navigationRef.isReady()
+          );
+        } catch {
+          return false;
+        }
+      };
+      if (!ownsCheckoutReturn()) return false;
 
       if (newerTap()) {
         // A slow read can return a receipt written from the newly opened screen.
@@ -206,8 +213,11 @@ export const useInterruptedJourneyRestore = () => {
 
       let returnTo = checkoutClaim.returnTo;
       if (checkoutClaim.checkoutId && returnTo.name === 'CourseDetails') {
-        const checkout = await navigationDeadline(resumeCourseCheckout(checkoutClaim.checkoutId), null);
-        if (enteredSession.current.key !== operationSessionKey) return false;
+        const checkout = await navigationDeadline(
+          resumeCourseCheckout(checkoutClaim.checkoutId),
+          null,
+        );
+        if (!ownsCheckoutReturn()) return false;
         if (newerTap()) {
           if (checkoutClaim.createdAt < startedAt) await acknowledgePendingCheckoutReturn(checkoutClaim).catch(() => undefined);
           return false;

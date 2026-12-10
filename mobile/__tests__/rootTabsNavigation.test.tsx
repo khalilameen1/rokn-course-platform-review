@@ -15,6 +15,7 @@ import type {RootNavigation} from '../src/navigation/types';
 import {reportClientError} from '../src/services/operationalTelemetry';
 
 let mockInitialUrl: string | null = null;
+let mockSessionEpoch = 1;
 let mockRenderFault: string | null = null;
 const mockMounts: Record<string, number> = {};
 const mockUnmounts: Record<string, number> = {};
@@ -34,10 +35,14 @@ jest.mock('../src/services/operationalTelemetry', () => ({
   reportClientError: jest.fn(),
 }));
 jest.mock('../src/services/secureSession', () => ({
+  peekSecureSession: () => ({epoch: mockSessionEpoch, ready: true}),
   sessionIdentityKey: (value: {user?: {id?: number}}) =>
     value?.user?.id ? `account-${value.user.id}` : 'guest',
 }));
 jest.mock('../src/services/accountStorage', () => ({
+  assertAccountSessionBoundary: jest.requireActual(
+    '../src/services/accountStorage',
+  ).assertAccountSessionBoundary,
   extractApiToken: (value: {api_token?: string}) => value?.api_token || '',
   getCurrentAccountStorageScope: async () => 'guest-test',
   getCurrentGuestJourneyScope: async () => 'guest-test',
@@ -190,6 +195,7 @@ describe('root bottom tabs', () => {
   beforeEach(async () => {
     await AsyncStorage.clear();
     mockInitialUrl = null;
+    mockSessionEpoch = 1;
     mockRenderFault = null;
     jest.mocked(reportClientError).mockClear();
     for (const record of [mockMounts, mockUnmounts, mockParams]) {
@@ -663,6 +669,7 @@ describe('root bottom tabs', () => {
       .mockReturnValueOnce(pending);
 
     await act(async () => {
+      mockSessionEpoch = 2;
       store.dispatch(
         saveLoginData({api_token: 'replacement-token', user: {id: 9}}),
       );
@@ -694,6 +701,7 @@ describe('root bottom tabs', () => {
       .mockResolvedValueOnce(staleCheckout);
 
     await act(async () => {
+      mockSessionEpoch = 2;
       store.dispatch(saveLoginData({api_token: 'guest-now-in', user: {id: 9}}));
     });
 
@@ -740,6 +748,57 @@ describe('root bottom tabs', () => {
       } finally {
         unsubscribe?.();
       }
+    },
+  );
+
+  it.each(['same session', 'replacement session'] as const)(
+    'only reopens the checkout after a failed status read from the %s',
+    async session => {
+      const claim = {
+        returnTo: {
+          name: 'CourseDetails' as const,
+          params: {courseId: '11', openPurchase: true},
+        },
+        checkoutId: 'in-flight',
+        receipt: 'saved-checkout',
+        createdAt: serverNowMs(),
+        storageKey: 'checkout-return',
+        accountBoundary: {scope: 'user-7', epoch: 1},
+      };
+      jest
+        .spyOn(checkoutReturns, 'claimPendingCheckoutReturn')
+        .mockResolvedValueOnce(claim);
+      const acknowledge = jest
+        .spyOn(checkoutReturns, 'acknowledgePendingCheckoutReturn')
+        .mockClear();
+      let rejectRead!: (error: Error) => void;
+      const reading = new Promise<never>((_resolve, reject) => {
+        rejectRead = reject;
+      });
+      const checkouts = require('../src/services/api/courseCheckout');
+      const resume = jest
+        .spyOn(checkouts, 'resumeCourseCheckout')
+        .mockReturnValueOnce(reading);
+      const store = await open();
+      expect(resume).toHaveBeenCalledWith(claim.checkoutId);
+      expect(currentRoute()?.name).toBe('Home');
+
+      const replaced = session === 'replacement session';
+      await act(async () => {
+        if (replaced) {
+          mockSessionEpoch = 2;
+          store.dispatch(
+            saveLoginData({api_token: 'replacement-token', user: {id: 7}}),
+          );
+        }
+        rejectRead(
+          new Error(replaced ? 'ACCOUNT_CHANGED_DURING_REQUEST' : 'offline'),
+        );
+      });
+
+      expect(currentRoute()?.name).toBe(replaced ? 'Home' : 'CourseDetails');
+      if (replaced) expect(acknowledge).not.toHaveBeenCalled();
+      else expect(acknowledge).toHaveBeenCalledWith(claim);
     },
   );
 
