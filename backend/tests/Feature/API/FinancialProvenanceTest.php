@@ -928,6 +928,9 @@ final class FinancialProvenanceTest extends ApiTestCase
         $ledgerCount = WalletTransaction::count();
         $allocationCount = DB::table('wallet_debit_allocations')->count();
 
+        $readiness = app(FinancialProvenanceReadiness::class);
+        $unlinkedOrder = '1 paid course order(s) are not linked to their wallet debit.';
+        self::assertContains($unlinkedOrder, $readiness->failures());
         self::assertSame(Command::FAILURE, Artisan::call('finance:backfill-provenance'));
         self::assertNull($order->fresh()->wallet_transaction_id);
         self::assertSame(Command::SUCCESS, Artisan::call('finance:backfill-provenance', ['--apply' => true]));
@@ -936,6 +939,55 @@ final class FinancialProvenanceTest extends ApiTestCase
         self::assertSame($walletBefore, $this->user->fresh()->only(array_keys($walletBefore)));
         self::assertSame($ledgerCount, WalletTransaction::count());
         self::assertSame($allocationCount, DB::table('wallet_debit_allocations')->count());
+        self::assertNotContains($unlinkedOrder, $readiness->failures());
+    }
+
+    public function test_backfill_audit_scopes_all_paid_provenance_failures_to_one_learner(): void
+    {
+        $this->paidPackage(500);
+        [$order] = $this->courseSpend(200);
+        DB::table('wallet_debit_allocations')->where('wallet_transaction_id', $order->wallet_transaction_id)
+            ->update(['amount' => 199]);
+        $order->forceFill(['wallet_transaction_id' => null, 'notes' => 'Wallet course purchase'])->save();
+        $this->paidPackage(75, false, [
+            'financial_status' => Order::FINANCIAL_REFUNDED,
+            'reversed_at' => now(),
+        ]);
+        $otherLearner = DB::table('users')->insertGetId(['name' => 'Other learner']);
+
+        $expected = [
+            'missing_lots' => 1,
+            'incomplete_debits' => 1,
+            'incomplete_orders' => 1,
+            'unlinked_orders' => 1,
+            'unreconciled_reversals' => 1,
+            'balance_mismatches' => 1,
+        ];
+        $readiness = app(FinancialProvenanceReadiness::class);
+        self::assertSame($expected, $readiness->provenanceViolations());
+        self::assertSame($expected, $readiness->provenanceViolations((int) $this->user->id));
+        self::assertSame(array_fill_keys(array_keys($expected), 0), $readiness->provenanceViolations($otherLearner));
+        self::assertSame(Command::SUCCESS, Artisan::call('finance:backfill-provenance', ['--user' => $otherLearner]));
+        self::assertSame(Command::FAILURE, Artisan::call('finance:backfill-provenance', ['--user' => $this->user->id]));
+    }
+
+    public function test_release_audit_also_checks_wallet_projection_and_missing_ledger(): void
+    {
+        $this->paidPackage(500);
+        $readiness = app(FinancialProvenanceReadiness::class);
+        $before = $readiness->failures();
+        DB::table('users')->where('id', $this->user->id)->update(['wallet_coins' => 499]);
+        DB::table('users')->insert([
+            'name' => 'Unledgered learner',
+            'wallet_coins' => 1,
+            'wallet_reward_coins' => 1,
+        ]);
+
+        self::assertSame(Command::SUCCESS, Artisan::call('finance:backfill-provenance'));
+        self::assertSame([
+            '1 wallet ledger tail(s) do not match the learner balance projection.',
+            '1 non-zero learner wallet(s) have no ledger entry.',
+        ], array_values(array_diff($readiness->failures(), $before)));
     }
 
     public function test_backfill_refuses_an_incomplete_allocation_as_backlink_evidence(): void

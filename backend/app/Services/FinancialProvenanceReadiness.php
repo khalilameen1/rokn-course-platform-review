@@ -4,13 +4,21 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Order;
+use App\Models\WalletCreditLot;
 use App\Models\WalletTransaction;
+use App\Support\FinancialProvenanceSchema;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 final class FinancialProvenanceReadiness
 {
+    public const PROVENANCE_CREDIT_CATEGORIES = [
+        'package_purchase',
+        'course_service_compensation',
+    ];
+
     /** @return list<string> */
     public function failures(): array
     {
@@ -29,12 +37,7 @@ final class FinancialProvenanceReadiness
             $releaseFailures[] = 'Financial anomaly isolation is missing. Run the current forward migrations before release.';
         }
 
-        $required = [
-            'wallet_credit_lots',
-            'wallet_debit_allocations',
-            'financial_entitlement_holds',
-        ];
-        foreach ($required as $table) {
+        foreach (FinancialProvenanceSchema::TABLES as $table) {
             if (! Schema::hasTable($table)) {
                 return [
                     ...$releaseFailures,
@@ -55,102 +58,18 @@ final class FinancialProvenanceReadiness
 
         try {
             $failures = $releaseFailures;
-            $missingLots = DB::table('wallet_transactions as wallet_credit')
-                ->leftJoin(
-                    'wallet_credit_lots as lot',
-                    'lot.credit_transaction_id',
-                    '=',
-                    'wallet_credit.id'
-                )
-                ->where('wallet_credit.direction', WalletTransaction::DIRECTION_CREDIT)
-                ->whereIn('wallet_credit.category', [
-                    'package_purchase',
-                    'course_service_compensation',
-                ])
-                ->where('wallet_credit.paid_amount', '>', 0)
-                ->whereNull('lot.id')
-                ->count();
-            if ($missingLots > 0) {
-                $failures[] = "{$missingLots} paid wallet credit(s) have no immutable credit lot.";
-            }
-
-            $unreconciledReversals = DB::table('orders as orders')
-                ->leftJoin('wallet_credit_lots as lot', 'lot.source_order_id', '=', 'orders.id')
-                ->whereNotNull('orders.package_id')
-                ->where('orders.status', 'approved')
-                ->where(function ($query): void {
-                    $query->whereNotNull('orders.reversed_at')
-                        ->orWhereIn('orders.financial_status', [
-                            'refunded',
-                            'chargeback',
-                            'reversed',
-                            'partially_recovered',
-                            'review_required',
-                        ]);
-                })
-                ->where(function ($query): void {
-                    $query->whereNull('lot.id')->orWhere('lot.status', 'active');
-                })
-                ->count();
-            if ($unreconciledReversals > 0) {
-                $failures[] = "{$unreconciledReversals} historical package reversal(s) still require explicit finance reconciliation.";
-            }
-
-            $incompleteDebits = DB::query()->fromSub(
-                DB::table('wallet_transactions as wt')
-                    ->leftJoin('wallet_debit_allocations as allocation', 'allocation.wallet_transaction_id', '=', 'wt.id')
-                    ->where('wt.direction', 'debit')
-                    ->whereIn('wt.category', WalletTransaction::COURSE_DEBIT_CATEGORIES)
-                    ->where('wt.paid_amount', '>', 0)
-                    ->groupBy('wt.id', 'wt.paid_amount')
-                    ->havingRaw('COALESCE(SUM(allocation.amount), 0) <> wt.paid_amount')
-                    ->select('wt.id'),
-                'incomplete_paid_debits'
-            )->count();
-            if ($incompleteDebits > 0) {
-                $failures[] = "{$incompleteDebits} paid wallet debit(s) have incomplete FIFO source allocation.";
-            }
-
-            $incompleteOrders = DB::query()->fromSub(
-                DB::table('orders as orders')
-                    ->leftJoin('wallet_debit_allocations as allocation', 'allocation.course_order_id', '=', 'orders.id')
-                    ->whereNotNull('orders.course_id')
-                    ->where('orders.payment_method', 'wallet_coins')
-                    ->where('orders.status', 'approved')
-                    ->where('orders.paid_coins', '>', 0)
-                    ->groupBy('orders.id', 'orders.paid_coins')
-                    ->havingRaw('COALESCE(SUM(allocation.amount), 0) <> orders.paid_coins')
-                    ->select('orders.id'),
-                'incomplete_paid_orders'
-            )->count();
-            if ($incompleteOrders > 0) {
-                $failures[] = "{$incompleteOrders} paid course order(s) have incomplete source allocation.";
-            }
-
-            $unlinkedPaidOrders = DB::table('orders')
-                ->whereNotNull('course_id')
-                ->where('payment_method', 'wallet_coins')
-                ->where('status', 'approved')
-                ->where('paid_coins', '>', 0)
-                ->whereNull('wallet_transaction_id')
-                ->count();
-            if ($unlinkedPaidOrders > 0) {
-                $failures[] = "{$unlinkedPaidOrders} paid course order(s) are not linked to their wallet debit.";
-            }
-
-            $balanceMismatches = DB::query()->fromSub(
-                DB::table('users as users')
-                    ->leftJoin('wallet_credit_lots as lot', function ($join): void {
-                        $join->on('lot.user_id', '=', 'users.id')
-                            ->where('lot.status', '=', 'active');
-                    })
-                    ->groupBy('users.id', 'users.wallet_purchased_coins')
-                    ->havingRaw('COALESCE(SUM(lot.remaining_amount), 0) <> users.wallet_purchased_coins')
-                    ->select('users.id'),
-                'paid_balance_mismatches'
-            )->count();
-            if ($balanceMismatches > 0) {
-                $failures[] = "{$balanceMismatches} learner paid balance(s) do not match active source lots.";
+            $violations = $this->provenanceViolations();
+            foreach ([
+                'missing_lots' => 'paid wallet credit(s) have no immutable credit lot.',
+                'unreconciled_reversals' => 'historical package reversal(s) still require explicit finance reconciliation.',
+                'incomplete_debits' => 'paid wallet debit(s) have incomplete FIFO source allocation.',
+                'incomplete_orders' => 'paid course order(s) have incomplete source allocation.',
+                'unlinked_orders' => 'paid course order(s) are not linked to their wallet debit.',
+                'balance_mismatches' => 'learner paid balance(s) do not match active source lots.',
+            ] as $check => $description) {
+                if ($violations[$check] > 0) {
+                    $failures[] = "{$violations[$check]} {$description}";
+                }
             }
 
             $ledgerTailMismatches = DB::table('wallet_transactions as wt')
@@ -193,5 +112,75 @@ final class FinancialProvenanceReadiness
         } catch (Throwable) {
             return ['Financial provenance audit could not complete; production release is blocked.'];
         }
+    }
+
+    /** @return array{missing_lots:int,incomplete_debits:int,incomplete_orders:int,unlinked_orders:int,unreconciled_reversals:int,balance_mismatches:int} */
+    public function provenanceViolations(?int $userId = null): array
+    {
+        $creditQuery = DB::table('wallet_transactions as wt')
+            ->leftJoin('wallet_credit_lots as lot', 'lot.credit_transaction_id', '=', 'wt.id')
+            ->where('wt.direction', WalletTransaction::DIRECTION_CREDIT)
+            ->whereIn('wt.category', self::PROVENANCE_CREDIT_CATEGORIES)
+            ->where('wt.paid_amount', '>', 0)
+            ->whereNull('lot.id')
+            ->when($userId, fn ($query) => $query->where('wt.user_id', $userId));
+
+        $debitRows = DB::table('wallet_transactions as wt')
+            ->leftJoin('wallet_debit_allocations as allocation', 'allocation.wallet_transaction_id', '=', 'wt.id')
+            ->where('wt.direction', WalletTransaction::DIRECTION_DEBIT)
+            ->whereIn('wt.category', WalletTransaction::COURSE_DEBIT_CATEGORIES)
+            ->where('wt.paid_amount', '>', 0)
+            ->when($userId, fn ($query) => $query->where('wt.user_id', $userId))
+            ->groupBy('wt.id', 'wt.paid_amount')
+            ->havingRaw('COALESCE(SUM(allocation.amount), 0) <> wt.paid_amount');
+
+        $paidCourseOrders = DB::table('orders')
+            ->whereNotNull('orders.course_id')
+            ->where('orders.payment_method', Order::PAYMENT_METHOD_WALLET_COINS)
+            ->where('orders.status', Order::STATUS_APPROVED)
+            ->where('orders.paid_coins', '>', 0)
+            ->when($userId, fn ($query) => $query->where('orders.user_id', $userId));
+        $orderRows = (clone $paidCourseOrders)
+            ->leftJoin('wallet_debit_allocations as allocation', 'allocation.course_order_id', '=', 'orders.id')
+            ->groupBy('orders.id', 'orders.paid_coins')
+            ->havingRaw('COALESCE(SUM(allocation.amount), 0) <> orders.paid_coins');
+
+        $balanceRows = DB::table('users as users')
+            ->leftJoin('wallet_credit_lots as lot', function ($join): void {
+                $join->on('lot.user_id', '=', 'users.id')
+                    ->where('lot.status', '=', WalletCreditLot::STATUS_ACTIVE);
+            })
+            ->when($userId, fn ($query) => $query->where('users.id', $userId))
+            ->groupBy('users.id', 'users.wallet_purchased_coins')
+            ->havingRaw('COALESCE(SUM(lot.remaining_amount), 0) <> users.wallet_purchased_coins');
+
+        // Never mutate a historical reversal in a bulk migration. Flag it so
+        // finance can reconcile the exact provider event/order deliberately.
+        $unreconciledReversals = DB::table('orders as orders')
+            ->leftJoin('wallet_credit_lots as lot', 'lot.source_order_id', '=', 'orders.id')
+            ->whereNotNull('orders.package_id')
+            ->where('orders.status', Order::STATUS_APPROVED)
+            ->where(function ($query): void {
+                $query->whereNotNull('orders.reversed_at')
+                    ->orWhereIn('orders.financial_status', [
+                        ...Order::REVERSED_FINANCIAL_STATUSES,
+                        Order::FINANCIAL_REVIEW_REQUIRED,
+                    ]);
+            })
+            ->where(function ($query): void {
+                $query->whereNull('lot.id')
+                    ->orWhere('lot.status', WalletCreditLot::STATUS_ACTIVE);
+            })
+            ->when($userId, fn ($query) => $query->where('orders.user_id', $userId))
+            ->count();
+
+        return [
+            'missing_lots' => $creditQuery->count(),
+            'incomplete_debits' => DB::query()->fromSub($debitRows->select('wt.id'), 'incomplete_paid_debits')->count(),
+            'incomplete_orders' => DB::query()->fromSub($orderRows->select('orders.id'), 'incomplete_paid_orders')->count(),
+            'unlinked_orders' => $paidCourseOrders->whereNull('wallet_transaction_id')->count(),
+            'unreconciled_reversals' => $unreconciledReversals,
+            'balance_mismatches' => DB::query()->fromSub($balanceRows->select('users.id'), 'paid_balance_mismatches')->count(),
+        ];
     }
 }
