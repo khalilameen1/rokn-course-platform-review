@@ -441,6 +441,7 @@
         "recovery/2026_12_06_000002_add_course_cash_prices.php": "b5159acc130e40539da28a25ddec9fb331e0808d15fcb4b96d2e878cfdc52a01",
         "recovery/2026_12_07_000004_create_chatwoot_contacts.php": "9bdda69e551a00dc330f8db7645b55d6d690c5c060504da685eca74b8b36334e",
         "recovery/2026_12_08_000001_create_student_broker_accounts.php": "58c55ba31b3acd95f59f593d08c6a1db6dad0dbb89ac3d0e570d8e6c25414ce0",
+        "recovery/2026_12_08_000002_move_staff_audit_to_activity_log.php": "8b6da1c1a86abfcf5b553d5b8293737ef651dd9a804639d3a286708eb2768ce0",
         "recovery/2026_12_08_000005_bind_api_tokens_to_broker_sessions.php": "b80a0964e7ff36f31a3426f5dacc76b1378cd3e85732990b2d677e82d289415f",
         "recovery/2026_12_08_000006_link_report_conversations.php": "358fc394becc688fa092a3d2f967cd459d59ecc8347f3e3aa860441364610297",
         "recovery/2026_12_09_000001_move_social_profiles_to_settings.php": "c5be202117dcbc9babe4121bdd6bcd96b123f0a69ae731d1f73886c97386d51a",

@@ -27,6 +27,7 @@ use App\Models\Setting;
 use App\Models\StaffRole;
 use App\Models\User;
 use App\Services\AdminAuditLogReadService;
+use App\Services\ProductSchemaReadiness;
 use App\Services\StaffRoleService;
 use App\Support\AdminAuditChangeRecorder;
 use App\Support\BusinessClock;
@@ -116,7 +117,8 @@ final class AdminAuditLogPageTest extends TestCase
         $admin = $this->staff('admin', 'Operator');
         $audit = $this->entry($admin, 'admin.orders.show', now());
         $order = activity('lunar')->log('order activity');
-        $migration = require database_path('migrations/2026_12_08_000002_move_staff_audit_to_activity_log.php');
+        $files = app(ProductSchemaReadiness::class)->releaseMigrationFiles();
+        $migration = require $files['2026_12_08_000002_move_staff_audit_to_activity_log'];
         $migration->down();
         $old = DB::table('admin_audit_logs')->sole();
         self::assertSame('admin.orders.show', $old->route_name);

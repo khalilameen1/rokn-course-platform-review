@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Composer\InstalledVersions;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -349,6 +352,77 @@ final class ReleaseCreateMigrationRecoveryTest extends TestCase
             true,
             flags: JSON_THROW_ON_ERROR,
         );
+    }
+
+    public function test_staff_audit_migration_resumes_after_a_failed_chunk_without_changing_actor_type(): void
+    {
+        $migration = '2026_12_08_000002_move_staff_audit_to_activity_log';
+        Schema::create('users', fn (Blueprint $table) => $table->id());
+        DB::table('users')->insert(['id' => 7]);
+        (require database_path('migrations/2026_08_07_000001_create_admin_audit_logs_table.php'))->up();
+        (require database_path('migrations/2026_10_17_210000_add_changes_to_admin_audit_logs.php'))->up();
+        $lunar = InstalledVersions::getInstallPath('lunarphp/core');
+        (require $lunar.'/database/migrations/2021_08_17_142630_create_activity_log_table.php')->up();
+        DB::table('activity_log')->insert(['log_name' => 'lunar', 'description' => 'Unrelated order history']);
+        DB::table('admin_audit_logs')->insert(array_map(static fn (int $id): array => [
+            'id' => $id,
+            'request_id' => 'staff-request-'.$id,
+            'actor_id' => $id === 252 ? null : 7,
+            'actor_role' => 'admin',
+            'route_name' => 'admin.orders.show',
+            'http_method' => 'GET',
+            'path' => '/dashboard/orders',
+            'request_fields' => '{"filter":"current"}',
+            'response_status' => 200,
+            'occurred_at' => '2026-12-01 05:30:00',
+        ], range(1, 252)));
+        DB::unprepared(<<<'SQL'
+            CREATE TRIGGER interrupt_staff_transfer
+                BEFORE INSERT ON activity_log
+                WHEN json_extract(NEW.properties, '$.original_audit_id') = 252
+                BEGIN
+                    SELECT RAISE(ABORT, 'fixture interrupt during staff transfer');
+                END
+            SQL);
+
+        try {
+            Artisan::call('migrate', [
+                '--database' => self::CONNECTION,
+                '--path' => ["database/migrations/{$migration}.php"],
+                '--force' => true,
+            ]);
+            self::fail('Expected an interruption in the second staff audit chunk.');
+        } catch (QueryException $exception) {
+            self::assertStringContainsString('fixture interrupt during staff transfer', $exception->getMessage());
+        }
+
+        self::assertSame(0, DB::table('migrations')->where('migration', $migration)->count());
+        self::assertSame([251, 252], DB::table('admin_audit_logs')->orderBy('id')->pluck('id')->all());
+        self::assertSame(250, DB::table('activity_log')->where('log_name', 'staff')->count());
+        DB::unprepared('DROP TRIGGER interrupt_staff_transfer');
+
+        // A future runtime alias must not alter the stored identity chosen by this migration.
+        $morphMap = Relation::morphMap();
+        try {
+            Relation::morphMap(['runtime-staff-actor' => 'App\Models\User'], false);
+            $this->completeMigration($migration);
+        } finally {
+            Relation::morphMap($morphMap, false);
+        }
+
+        self::assertFalse(Schema::hasTable('admin_audit_logs'));
+        $staff = DB::table('activity_log')->where('log_name', 'staff');
+        $ids = (clone $staff)->orderBy('id')->pluck('properties')
+            ->map(static fn (string $properties): int => json_decode($properties, true, flags: JSON_THROW_ON_ERROR)['original_audit_id']);
+        self::assertSame(range(1, 252), $ids->all());
+        $actor = (clone $staff)->where('properties->original_audit_id', 251)->sole();
+        self::assertSame(7, $actor->causer_id);
+        self::assertSame('App\Models\User', $actor->causer_type);
+        self::assertSame(['filter' => 'current'], json_decode($actor->properties, true, flags: JSON_THROW_ON_ERROR)['request_fields']);
+        $anonymous = (clone $staff)->where('properties->original_audit_id', 252)->sole();
+        self::assertNull($anonymous->causer_id);
+        self::assertNull($anonymous->causer_type);
+        self::assertSame('Unrelated order history', DB::table('activity_log')->where('log_name', 'lunar')->value('description'));
     }
 
     private function completeMigration(string $migration): void
