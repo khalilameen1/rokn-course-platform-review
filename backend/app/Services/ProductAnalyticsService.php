@@ -19,14 +19,14 @@ final class ProductAnalyticsService
         private readonly LessonCompletionReportService $lessonCompletion) {}
 
     /** @return array<string, mixed> */
-    public function overview(?int $courseId = null, ?ReportPeriod $period = null): array
+    public function overview(?int $courseId = null, ?ReportPeriod $period = null, bool $includeFinance = false): array
     {
         $period ??= ReportPeriod::fromKey('30d');
         $quality = $this->quality($courseId, $period);
         $previousPeriod = $period->previous();
         $previousQuality = $previousPeriod ? $this->quality($courseId, $previousPeriod) : null;
-        $ai = app(AiUsageReportService::class)->summary($period, $courseId);
-        $previousAi = $previousPeriod
+        $ai = $includeFinance ? app(AiUsageReportService::class)->summary($period, $courseId) : null;
+        $previousAi = $includeFinance && $previousPeriod
             ? app(AiUsageReportService::class)->summary($previousPeriod, $courseId)
             : null;
         $previousActivity = $previousPeriod
@@ -38,21 +38,6 @@ final class ProductAnalyticsService
             ]
         )->all();
 
-        $attribution = $this->activityScope($courseId, $period)
-            ->whereIn('event_name', ['course_opened', 'purchase_started', 'purchase_completed'])
-            ->selectRaw("source, COALESCE(campaign_key, '') as campaign, event_name, COUNT(*) as total, COUNT(DISTINCT actor_key) as actors")
-            ->groupBy('source', 'campaign_key', 'event_name')
-            ->orderByDesc('total')
-            ->limit(100)
-            ->get()
-            ->map(fn ($row): array => [
-                'source' => (string) $row->source,
-                'campaign' => (string) $row->campaign,
-                'event' => (string) $row->event_name,
-                'total' => (int) $row->total,
-                'actors' => (int) $row->actors,
-            ]);
-
         return [
             'period' => $period,
             'course_id' => $courseId,
@@ -60,7 +45,6 @@ final class ProductAnalyticsService
             'purchase_funnel' => $this->purchaseFunnel->report($courseId, $period),
             'lesson_completion' => $this->lessonCompletion->report($courseId, $period),
             'cohorts' => $this->acquisitionCohorts($period, $courseId),
-            'attribution' => $attribution,
             'quality' => $quality,
             'ai' => $ai,
             'changes' => [
@@ -68,7 +52,7 @@ final class ProductAnalyticsService
                 'sessions' => ReportPeriod::compare($quality['sessions'], $previousQuality['sessions'] ?? null),
                 'events' => ReportPeriod::compare($quality['events'], $previousQuality['events'] ?? null),
                 'cost_usd' => ReportPeriod::compare(
-                    $ai['cost_complete'] ? $ai['cost_usd'] : null,
+                    ($ai['cost_complete'] ?? false) ? $ai['cost_usd'] : null,
                     ($previousAi['cost_complete'] ?? false) ? $previousAi['cost_usd'] : null
                 ),
             ],
@@ -120,18 +104,13 @@ final class ProductAnalyticsService
 
     private function activityScope(?int $courseId, ReportPeriod $period): Builder
     {
-        // Legacy client checkout events stay in raw telemetry. In reports,
-        // each checkout transition must come from the committed server flow.
-        return $this->eventScope($courseId, $period)
-            ->where(fn (Builder $query) => $query
-                ->whereNotIn('event_name', ProductEvent::CHECKOUT_TRANSITIONS)
-                ->orWhere('source', ProductEvent::SOURCE_SERVER));
+        return $this->eventScope($courseId, $period)->trustedTransitions();
     }
 
     /** @return Collection<int, array{date:string,actors:int}> */
     private function acquisitionCohorts(ReportPeriod $period, ?int $courseId): Collection
     {
-        $firstSeen = ProductEvent::query()
+        $firstSeen = ProductEvent::query()->trustedTransitions()
             ->whereNotNull('actor_key')
             ->when($courseId, fn ($query) => $query->where('course_id', $courseId))
             ->selectRaw('actor_key, MIN(occurred_at) as first_seen')
@@ -156,6 +135,7 @@ final class ProductAnalyticsService
 
     private function quality(?int $courseId, ReportPeriod $period): array
     {
+        // This is an ingestion diagnostic, not a count of verified transitions.
         $totals = $this->eventScope($courseId, $period)->selectRaw(
             'COUNT(*) as events, COUNT(DISTINCT actor_key) as actors, '
             .'COUNT(DISTINCT session_key) as sessions, '
