@@ -57,6 +57,7 @@ final class FinancialProvenanceTest extends ApiTestCase
             $table->unsignedSmallInteger('sort_order')->default(100);
             $table->timestamps();
         });
+        (require database_path('migrations/2026_08_30_000011_add_native_store_billing.php'))->up();
         Schema::create('package_user', function (Blueprint $table): void {
             $table->unsignedBigInteger('order_id')->nullable()->unique();
             $table->unsignedBigInteger('user_id');
@@ -99,6 +100,8 @@ final class FinancialProvenanceTest extends ApiTestCase
         Schema::dropIfExists('wallet_credit_lots');
         Schema::dropIfExists('order_financial_events');
         Schema::dropIfExists('package_user');
+        Schema::dropIfExists('store_notification_events');
+        Schema::dropIfExists('store_purchases');
         Schema::dropIfExists('packages');
 
         parent::tearDown();
