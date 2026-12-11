@@ -15,8 +15,8 @@ export const isOutboxIndex = (value: unknown): value is Index =>
 export async function readOutboxRows(key: string, index: Index): Promise<unknown[]> {
   const keys = index.ids.map(id => rowKey(key, id));
   const rows = new Map(await AsyncStorage.multiGet(keys));
-  return keys.map(key => {
-    const raw = rows.get(key);
+  return keys.map(storageKey => {
+    const raw = rows.get(storageKey);
     if (raw == null) throw new Error('OUTBOX_ROW_UNAVAILABLE');
     return JSON.parse(raw);
   });

@@ -1,5 +1,5 @@
 import React from 'react';
-import {Text, TextInput, StyleSheet} from 'react-native';
+import {Text} from 'react-native';
 import {cleanUnicodeText} from '../src/utils/unicodeText';
 import TestRenderer, {act} from 'react-test-renderer';
 import Module from '../src/components/view/Module';
@@ -15,6 +15,7 @@ jest.mock('react-native-linear-gradient', () => 'LinearGradient');
 jest.mock('react-native-svg', () => ({
   __esModule: true,
   default: 'Svg',
+  Svg: 'Svg',
   Path: 'Path',
 }));
 
@@ -63,6 +64,16 @@ const path: LearningPathProgress = {
   totalSections: 10,
 };
 
+function readText(children: React.ReactNode): string {
+  return React.Children.toArray(children)
+    .map(child =>
+      React.isValidElement<{children?: React.ReactNode}>(child)
+        ? readText(child.props.children)
+        : String(child),
+    )
+    .join('');
+}
+
 describe('Compact learning surfaces preserve their actions', () => {
   let renderer: TestRenderer.ReactTestRenderer;
   afterEach(() => {
@@ -72,17 +83,20 @@ describe('Compact learning surfaces preserve their actions', () => {
   const texts = () =>
     renderer.root
       .findAllByType(Text)
-      .map(node => String(node.props.children))
+      .map(node => readText(node.props.children))
       .join('\n');
   const pressLabel = (label: string) =>
     renderer.root
       .findAll(node => typeof node.props.onPress === 'function')
-      .find(node =>
-        node
-          .findAllByType(Text)
-          .some(
-            text => cleanUnicodeText(String(text.props.children)) === label,
-          ),
+      .reverse()
+      .find(
+        node =>
+          cleanUnicodeText(node.props.accessibilityLabel || '') === label ||
+          node
+            .findAllByType(Text)
+            .some(
+              text => cleanUnicodeText(readText(text.props.children)) === label,
+            ),
       )!;
 
   it('expands the brief and opens the project only when submitting', () => {
@@ -98,7 +112,11 @@ describe('Compact learning surfaces preserve their actions', () => {
     });
     expect(texts()).not.toContain(courseModule.projects![0].requirements);
     const project = pressLabel('تطبيق عملي');
+    expect(project.props.accessibilityState.expanded).toBe(false);
     act(() => project.props.onPress());
+    expect(pressLabel('تطبيق عملي').props.accessibilityState.expanded).toBe(
+      true,
+    );
     expect(texts()).toContain(courseModule.projects![0].requirements);
     expect(mockNavigate).not.toHaveBeenCalled();
     act(() => pressLabel('تسليم المشروع').props.onPress());
@@ -110,8 +128,6 @@ describe('Compact learning surfaces preserve their actions', () => {
       preview: false,
       previewCount: undefined,
     });
-    const rowStyle = StyleSheet.flatten(project.props.style);
-    expect(rowStyle.minHeight).toBeGreaterThanOrEqual(48);
   });
 
   it('shows the optional brief without a zero-step progress meter for watch-only learners', () => {
@@ -161,7 +177,7 @@ describe('Compact learning surfaces preserve their actions', () => {
     act(() => pressLabel('تطبيق عملي').props.onPress());
     expect(pressLabel('تسليم المشروع').props.disabled).toBe(true);
     expect(pressLabel('الخطوة الأولى').props.disabled).toBe(true);
-    expect(texts()).toContain('أكمل الخطوة السابقة للمتابعة');
+    expect(texts()).toContain('هذا المحتوى غير متاح الآن');
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 

@@ -26,25 +26,6 @@ import {
 import {learnerDraftFileIsReadable} from '../src/services/learnerDraftFiles';
 import {publicRequest} from '../src/constants/api';
 
-const formFieldNames = (body: unknown): string[] => {
-  const candidate = body as {
-    _parts?: Array<[string, unknown]>;
-    entries?: () => IterableIterator<[string, unknown]>;
-    getParts?: () => Array<{fieldName?: string}>;
-  };
-  if (candidate._parts) return candidate._parts.map(([name]) => name);
-  if (candidate.getParts) {
-    return candidate
-      .getParts()
-      .map(part => String(part.fieldName || ''))
-      .filter(Boolean);
-  }
-  if (candidate.entries) {
-    return [...candidate.entries()].map(([name]) => name);
-  }
-  return [];
-};
-
 describe('support reply recovery', () => {
   beforeEach(async () => {
     jest.mocked(learnerDraftFileIsReadable).mockResolvedValue(true);

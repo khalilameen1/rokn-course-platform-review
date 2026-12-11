@@ -152,6 +152,7 @@ export function usePortfolioMediaAttachments({
       detailGenerationRef,
       mountedRef,
       ownsSelectedUpload,
+      selectedRef,
     ],
   );
 

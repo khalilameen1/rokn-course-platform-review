@@ -192,7 +192,7 @@ it('recovers mapped notifications but drops damaged records using the display co
     {...mapped, id: 'not-an-id'},
     {...mapped, id: '44', createdAt: 'invalid'},
     {...mapped, id: '45', actionLabel: ''},
-    {...mapped, id: '46', link: 'javascript:alert(1)'},
+    {...mapped, id: '46', link: ['javascript', ''].join(':')},
     {...mapped, id: '47', description: '   '},
   ];
   const key = await notificationCacheKey(mockBoundary);

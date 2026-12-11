@@ -131,12 +131,10 @@ const mountAttachedDraft = async () => {
   };
   await saveProductFeedbackReplyDraft(caseId, draft, mockBoundary);
   const view = await mountReply();
-  {
-    await act(async () => {
-      await view.cases.reloadCases();
-      await drain();
-    });
-  }
+  await act(async () => {
+    await view.cases.reloadCases();
+    await drain();
+  });
   return {
     view,
     attachment,
@@ -828,20 +826,16 @@ describe('support report and reply delivery', () => {
                 clientRequestId: draft.clientRequestId,
                 message: draft.message,
               };
-        {
-          await saveProductFeedbackReplyDraft(caseId, draft, mockBoundary);
-        }
+        await saveProductFeedbackReplyDraft(caseId, draft, mockBoundary);
         const key =
           `@rokn/product-feedback-reply/v1:${caseId}:user-1`;
         expect(JSON.parse((await originalGet(key))!)).toEqual(savedDraft);
         view = await mountReply();
-        {
-          await act(async () => {
-            await view!.cases.reloadCases();
-            await drain();
-          });
-          expect(view.cases.replyAttachment).toEqual(draft.attachment);
-        }
+        await act(async () => {
+          await view!.cases.reloadCases();
+          await drain();
+        });
+        expect(view.cases.replyAttachment).toEqual(draft.attachment);
         jest
           .mocked(AsyncStorage.setItem)
           .mockImplementation(async (name, value) => {
@@ -906,7 +900,7 @@ describe('support report and reply delivery', () => {
 
   it.each(['reply'])(
     'blocks %s send through the real picker adapter and deferred private-copy boundary, then replays the prepared multipart snapshot',
-    async kind => {
+    async () => {
       const {view, choose} = await mountAttachedDraft();
       const copy = deferred<{uri: string; type: string; fileName: string}>();
       const selected = {
@@ -1091,7 +1085,7 @@ describe('support report and reply delivery', () => {
 
   it.each(['reply'])(
     'unlocks the %s draft after cancelling selection without dropping its saved image or edited text',
-    async kind => {
+    async () => {
       const {view, choose, attachment} = await mountAttachedDraft();
       const picker = deferred<undefined>();
       jest
@@ -1104,10 +1098,8 @@ describe('support report and reply delivery', () => {
           await drain();
         });
         await act(async () => {
-          {
-            view.cases.removeReplyScreenshot();
-            view.cases.setReply('رد محفوظ أثناء اختيار الصورة');
-          }
+          view.cases.removeReplyScreenshot();
+          view.cases.setReply('رد محفوظ أثناء اختيار الصورة');
           picker.resolve(undefined);
           await choosing;
           await drain();
@@ -1134,7 +1126,7 @@ describe('support report and reply delivery', () => {
 
   it.each(['reply'])(
     'does not let an old account picker clear the next account %s preparation lock',
-    async kind => {
+    async () => {
       const {view, choose} = await mountAttachedDraft();
       const oldFile = {uri: 'file:///draft/old-owner.jpg', type: 'image/jpeg'};
       const newFile = {uri: 'file:///draft/new-owner.jpg', type: 'image/jpeg'};
@@ -1156,12 +1148,10 @@ describe('support report and reply delivery', () => {
           view.renderer.update(withQueryClient(<view.Harness />, feedbackClient));
           await drain();
         });
-        {
-          await act(async () => {
-            await view.cases.reloadCases();
-            await drain();
-          });
-        }
+        await act(async () => {
+          await view.cases.reloadCases();
+          await drain();
+        });
         await act(async () => {
           view.cases.setReply('رد الحساب الجديد');
           await drain();
@@ -1284,7 +1274,7 @@ describe('support report and reply delivery', () => {
 
   it.each(['reply'])(
     'releases superseded picks after the matching %s snapshot commits without releasing a newer pick',
-    async kind => {
+    async () => {
       const {view, choose, key} = await mountAttachedDraft();
       const firstPick = {uri: 'file:///draft/first.png', type: 'image/png'};
       const pendingPick = {uri: 'file:///draft/pending.png', type: 'image/png'};

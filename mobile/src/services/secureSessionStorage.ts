@@ -26,7 +26,7 @@ const importExistingSession = (): Promise<void> | undefined => {
   if (Platform.OS !== 'android') return;
   const source: SessionImport | undefined = NativeModules.RoknSessionImport;
   if (!source) return;
-  return importing ??= (async () => {
+  importing ??= (async () => {
     const entries = await source.read();
     if (entries === null) return;
     for (const [key, value] of Object.entries(entries)) {
@@ -38,6 +38,7 @@ const importExistingSession = (): Promise<void> | undefined => {
     importing = undefined;
     throw error;
   });
+  return importing;
 };
 
 const storageFailure = (stage: string, error?: unknown) => {

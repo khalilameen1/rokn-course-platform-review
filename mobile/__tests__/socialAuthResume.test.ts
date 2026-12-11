@@ -197,12 +197,12 @@ describe('social auth cold-start recovery', () => {
     jest.useFakeTimers();
     try {
       mockPost.mockRejectedValue(new Error('network'));
-      const result = expect(resumePendingSocialAuth(
-        `rokn://auth?code=retryable-code&attempt=${pending.challenge}`,
-      )).rejects.toThrow('network');
-
-      await jest.advanceTimersByTimeAsync(5200);
-      await result;
+      await Promise.all([
+        expect(resumePendingSocialAuth(
+          `rokn://auth?code=retryable-code&attempt=${pending.challenge}`,
+        )).rejects.toThrow('network'),
+        jest.advanceTimersByTimeAsync(5200),
+      ]);
       expect(mockPost).toHaveBeenCalledTimes(4);
       expect(mockSave).toHaveBeenCalled();
       expect(mockDelete).not.toHaveBeenCalled();

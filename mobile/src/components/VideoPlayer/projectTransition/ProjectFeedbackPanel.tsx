@@ -16,7 +16,6 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import Svg, {Path} from 'react-native-svg';
 import {
   Palette,
-  Type,
   rtlRowStyle,
   textDirection,
 } from '../../../constants/designSystem';

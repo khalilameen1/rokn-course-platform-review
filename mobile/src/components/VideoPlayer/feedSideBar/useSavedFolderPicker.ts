@@ -130,21 +130,21 @@ export function useSavedFolderPicker({
           const snapshot =
             membershipEnabled && lessonId
               ? await getSavedLessonFolderMembership(lessonId)
-                  .catch(error => {
+                  .catch(requestError => {
                     if (
-                      error instanceof Error &&
-                      error.message ===
+                      requestError instanceof Error &&
+                      requestError.message ===
                         'SAVED_LESSON_STATE_CHANGED_DURING_READ' &&
                       stillOwned(generation)
                     ) {
                       return getSavedLessonFolderMembership(lessonId);
                     }
-                    throw error;
+                    throw requestError;
                   })
-                  .catch(error => {
+                  .catch(requestError => {
                     // Older servers may only expose the folder index. A failed connection
                     // needs the local index, not another request to the same server.
-                    cacheOnly = httpFailureOf(error).status !== 404;
+                    cacheOnly = httpFailureOf(requestError).status !== 404;
                     return null;
                   })
               : null;

@@ -168,15 +168,15 @@ const courseModules = (course: CourseDto): CourseModulePreview[] => {
       const moduleId = String(module.id ?? '').trim();
       if (!moduleId) return [];
       const sections = Array.isArray(module.sections) ? module.sections : [];
-      const sectionType = (section: CourseSectionDto) =>
+      const readSectionType = (section: CourseSectionDto) =>
         String(section.type || '').toLowerCase();
       const lessons = sections.filter(
-        section => sectionType(section) === 'lesson',
+        section => readSectionType(section) === 'lesson',
       );
       const isPreviewSection = (section: CourseSectionDto) =>
         valueAsBoolean(section.is_preview);
       const items = sections.flatMap(section => {
-        const rawType = sectionType(section);
+        const rawType = readSectionType(section);
         const content = section.content || {};
         const type =
           rawType === 'project'
@@ -211,7 +211,7 @@ const courseModules = (course: CourseDto): CourseModulePreview[] => {
           title: String(module.title),
           reelCount: lessons.length,
           projectCount: sections.filter(
-            section => sectionType(section) === 'project',
+            section => readSectionType(section) === 'project',
           ).length,
           previewReelCount: lessons.filter(isPreviewSection).length,
           items,

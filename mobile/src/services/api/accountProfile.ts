@@ -236,6 +236,35 @@ export const updatePrivacyPreferences = async (
   await updateProfilePreferences(body, boundary);
 };
 
+export const getWhatsAppPreference = async (
+  boundary: AccountSessionBoundary,
+) => {
+  const data = payload(await publicRequest.get('whatsapp-connection'));
+  assertAccountSessionBoundary(boundary);
+  return isApiRecord(data) && data.connected === true
+    ? {phone: String(data.phone), optIn: data.marketing_opt_in === true}
+    : null;
+};
+
+export const updateWhatsAppPreference = async (
+  optIn: boolean,
+  boundary: AccountSessionBoundary,
+): Promise<void> => {
+  assertAccountSessionBoundary(boundary);
+  const result = payload(
+    await publicRequest.put('whatsapp-connection/consent', {
+      marketing_opt_in: optIn,
+    }),
+  );
+  assertAccountSessionBoundary(boundary);
+  if (
+    !isApiRecord(result.connection) ||
+    result.connection.marketing_opt_in !== optIn
+  ) {
+    throw new Error('WHATSAPP_CONSENT');
+  }
+};
+
 export const updatePlaybackPreferences = async (
   input: {
     videoQualityPreference?: string;

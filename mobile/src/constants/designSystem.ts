@@ -1,5 +1,5 @@
 import {useWindowDimensions} from 'react-native';
-import {Colors, Fonts, PixelPerfect} from './styleConstants';
+import {Fonts, PixelPerfect} from './styleConstants';
 import {BrandColors} from './brandTokens';
 
 export const Palette = {

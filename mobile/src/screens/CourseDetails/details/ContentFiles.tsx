@@ -1,7 +1,7 @@
 import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 import Paperclip from 'lucide-react-native/icons/paperclip';
 import React, {useState} from 'react';
-import {Pressable, Text, View} from 'react-native';
+import {Pressable, Text} from 'react-native';
 import type {CourseLearningData} from '../../../components/VideoPlayer/types';
 import {Palette} from '../../../constants/designSystem';
 import styles from './styles';

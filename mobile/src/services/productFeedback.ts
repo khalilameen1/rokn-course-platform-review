@@ -12,7 +12,6 @@ import {
   isUuid,
   isFeedbackPublicId,
   type FeedbackAttachment,
-  type ProductFeedbackReceipt,
   type ProductFeedbackCase,
 } from './productFeedback/contracts';
 import {

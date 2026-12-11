@@ -166,13 +166,13 @@ export function PortfolioMediaPager(props: Props) {
               style={{flex: 1}}
               onLayout={({
                 nativeEvent: {
-                  layout: {width, height},
+                  layout: {width: viewportWidth, height},
                 },
               }) =>
                 setViewport(previous =>
-                  previous.width === width && previous.height === height
+                  previous.width === viewportWidth && previous.height === height
                     ? previous
-                    : {width, height},
+                    : {width: viewportWidth, height},
                 )
               }>
               {pager}

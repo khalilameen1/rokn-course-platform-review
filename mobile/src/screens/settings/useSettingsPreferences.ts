@@ -178,6 +178,7 @@ export const useSettingsPreferences = ({
   }, [accountIdentity, privacyDirtyKeys, setNotificationPrimer]);
 
   const hydratePreferences = useCallback(() => {
+    if (confirmationOwnerRef.current?.accountIdentity !== accountIdentity) return;
     let active = true;
     void (async () => {
       const initialRevisions = {
