@@ -7,13 +7,11 @@ namespace App\Services;
 use App\Models\AiInputAttachment;
 use App\Models\ProjectFeedbackThread;
 use App\Models\ProjectSubmission;
-use App\Support\ProjectSubmissionEvaluationSnapshot;
 use App\Support\ProjectSubmissionLifecycle;
 
 final readonly class ProjectSubmissionPresenter
 {
     public function __construct(
-        private CourseAccessPlanService $accessPlans,
         private ProjectFeedbackThreadService $feedbackThreads,
         private AiFailurePolicy $failurePolicy,
         private ProjectSubmissionEvaluationService $evaluations,
@@ -41,20 +39,12 @@ final readonly class ProjectSubmissionPresenter
         $reviewFailure = $reviewUnavailable
             ? $this->failurePolicy->describe((string) data_get($metadata, 'evaluation.reason'))
             : null;
-        $contract = $this->contract($submission);
         $thread = $submission->feedbackThread;
-        $reportEnabled = (bool) $contract['project_report_enabled'] || $thread?->hasPublishedReport() === true;
-        $replyEnabled = (bool) $contract['project_thread_reply_enabled'];
-        $feedbackLevel = (string) $contract['project_feedback_level'];
-        if ($reportEnabled && $feedbackLevel === 'pass_only') {
-            $feedbackLevel = 'report';
-        }
-        $reportStatus = ProjectSubmissionLifecycle::reportStatus(
-            $reportEnabled,
-            $thread?->status,
-            data_get($metadata, 'ai_feedback.status'),
-            $reviewStatus
-        );
+        $report = $this->feedbackThreads->reportReadState($submission, $thread);
+        $reportEnabled = $report['enabled'];
+        $reportStatus = $report['status'];
+        $replyEnabled = $report['reply_enabled'];
+        $feedbackLevel = $report['feedback_level'];
         $threadPayload = null;
         if ($thread && $reportEnabled) {
             $threadPayload = $includeThreadTranscript
@@ -116,15 +106,6 @@ final readonly class ProjectSubmissionPresenter
             ) ? 3 : null,
             'feedback_thread' => $threadPayload,
         ];
-    }
-
-    /** @return array<string,mixed> */
-    private function contract(ProjectSubmission $submission): array
-    {
-        $snapshot = ProjectSubmissionEvaluationSnapshot::fromSubmission($submission);
-        $terms = data_get($snapshot, 'access.terms');
-
-        return $this->accessPlans->publicPayloadFromTerms(is_array($terms) ? $terms : []);
     }
 
     /** @return array<string,mixed> */

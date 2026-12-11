@@ -324,6 +324,28 @@ final class ProjectFeedbackThreadService
         return $message;
     }
 
+    /** @return array{enabled: bool, status: string, feedback_level: string, reply_enabled: bool} */
+    public function reportReadState(?ProjectSubmission $submission, ?ProjectFeedbackThread $thread): array
+    {
+        $snapshot = $submission ? ProjectSubmissionEvaluationSnapshot::fromSubmission($submission) : null;
+        $terms = data_get($snapshot, 'access.terms');
+        $contract = $this->accessPlans->publicPayloadFromTerms(is_array($terms) ? $terms : []);
+        $enabled = (bool) $contract['project_report_enabled'] || $thread?->hasPublishedReport() === true;
+        $feedbackLevel = (string) $contract['project_feedback_level'];
+
+        return [
+            'enabled' => $enabled,
+            'status' => ProjectSubmissionLifecycle::reportStatus(
+                $enabled,
+                $thread?->status,
+                data_get($submission?->submission_metadata, 'ai_feedback.status'),
+                $submission?->reviewOutcome()['status'] ?? ''
+            ),
+            'feedback_level' => $enabled && $feedbackLevel === 'pass_only' ? 'report' : $feedbackLevel,
+            'reply_enabled' => (bool) $contract['project_thread_reply_enabled'],
+        ];
+    }
+
     /** @return array<string,mixed> */
     public function payload(ProjectFeedbackThread $thread): array
     {
@@ -343,18 +365,9 @@ final class ProjectFeedbackThreadService
             ? $this->accessPlans->termsForEnrollment($thread->enrollment)
             : null;
         $contract = $this->accessPlans->publicPayloadFromTerms($terms ?? []);
-        $snapshot = $thread->submission ? ProjectSubmissionEvaluationSnapshot::fromSubmission($thread->submission) : [];
-        $reportTerms = data_get($snapshot, 'access.terms');
-        $reportContract = $this->accessPlans->publicPayloadFromTerms(is_array($reportTerms) ? $reportTerms : []);
-        $reportIncluded = (bool) $reportContract['project_report_enabled'] || $thread->hasPublishedReport();
+        $report = $this->reportReadState($thread->submission, $thread);
         $replyIncluded = (bool) $contract['project_thread_reply_enabled'];
         $canReply = $this->activeReplyContract($thread) !== null;
-        $reportStatus = ProjectSubmissionLifecycle::reportStatus(
-            $reportIncluded,
-            (string) $thread->status,
-            (string) data_get($thread->submission?->submission_metadata, 'ai_feedback.status'),
-            (string) $thread->submission?->review_status
-        );
         $capacity = $this->budget->projectFollowupCapacity($terms ?? [], $thread->enrollment);
         $capacityReached = $canReply && ! $capacity['available'];
         $capacityPending = $capacityReached && $capacity['pending'];
@@ -372,8 +385,8 @@ final class ProjectFeedbackThreadService
             'course_id' => (int) $thread->course_id,
             'project_id' => (int) $thread->project_id,
             'submission_id' => $thread->submission?->public_id,
-            'feedback_level' => $replyIncluded ? $contract['project_feedback_level'] : ($reportIncluded ? 'report' : $contract['project_feedback_level']),
-            'report_enabled' => $reportIncluded,
+            'feedback_level' => $replyIncluded ? $contract['project_feedback_level'] : ($report['enabled'] ? 'report' : $contract['project_feedback_level']),
+            'report_enabled' => $report['enabled'],
             'can_reply' => $canReply,
             'reply_limit_reached' => $capacityReached && ! $capacityPending,
             'reply_capacity_pending' => $capacityPending,
@@ -383,7 +396,7 @@ final class ProjectFeedbackThreadService
                 ? min(CoachMessageLimits::attachmentsPerMessage(), max(0, (int) ($contract['project_attachment_max_files'] ?? 0)))
                 : 0,
             'status' => $thread->status,
-            'report_status' => $reportStatus,
+            'report_status' => $report['status'],
             'remaining_messages' => $replyIncluded ? $capacity['remaining_messages'] : 0,
             'remaining_tokens' => null,
             'has_older_messages' => ProjectFeedbackMessage::query()
