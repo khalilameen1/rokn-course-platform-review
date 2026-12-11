@@ -14,7 +14,6 @@ export function courseChatSheetLayout(
     ),
   );
   return {
-    height,
     compact: height < 320,
     inputMaxHeight: Math.max(48, Math.min(110, height * 0.25)),
   };
