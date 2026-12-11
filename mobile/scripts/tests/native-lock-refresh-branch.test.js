@@ -48,7 +48,12 @@ const androidFiles = [
   'mobile/android/settings-gradle.lockfile',
   'mobile/android/gradle/verification-metadata.xml',
 ];
-const nativeFiles = [...androidFiles, 'mobile/Gemfile.lock', 'mobile/ios/Podfile.lock'];
+const nativeFiles = [
+  ...androidFiles,
+  'mobile/Gemfile.lock',
+  'mobile/ios/Podfile.lock',
+  'mobile/scripts/licenses/ios-pod-coordinates.json',
+];
 const legalFile = 'mobile/NATIVE_THIRD_PARTY_NOTICES.md';
 
 test('native refresh compiles Android once on Linux and resolves CocoaPods on macOS', () => {
