@@ -8,6 +8,7 @@ import {
   type SearchEntry,
 } from '../../services/searchHistory';
 import {trackProductEvent} from '../../services/productAnalytics';
+import {isAccountChangedDuringRequest} from '../../services/accountSessionErrors';
 import {learnerCopy} from '../../constants/learnerCopy';
 
 export const useHomeSearch = (identityKey: string) => {
@@ -58,11 +59,16 @@ export const useHomeSearch = (identityKey: string) => {
   const clearHistory = useCallback(() => {
     const generation = ++historyGenerationRef.current;
     setHistory([]);
-    void clearSearchHistory().catch(() => {
+    void clearSearchHistory().catch((error: unknown) => {
       // An unremoved history reappears on the next visit. Show the stored
       // list again and say so, unless a newer search or account owns it.
-      if (generation !== historyGenerationRef.current) return;
-      Alert.alert('متمسحش', learnerCopy.retry);
+      if (
+        generation !== historyGenerationRef.current ||
+        isAccountChangedDuringRequest(error)
+      ) {
+        return;
+      }
+      Alert.alert('تعذّر مسح سجل البحث', learnerCopy.retry);
       void getSearchHistory()
         .then(items => {
           if (generation === historyGenerationRef.current) setHistory(items);

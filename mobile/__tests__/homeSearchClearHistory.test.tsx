@@ -1,6 +1,7 @@
 import React from 'react';
 import {Alert} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
+import {ACCOUNT_CHANGED_DURING_REQUEST} from '../src/services/accountSessionErrors';
 
 const saved = [{label: 'تسويق'}, {label: 'تصميم'}];
 const mockGetSearchHistory = jest.fn();
@@ -70,8 +71,21 @@ describe('Home search history clearing', () => {
     await mount();
     mockClearSearchHistory.mockRejectedValueOnce(new Error('STORAGE_FAILED'));
     await act(async () => search.clearHistory());
-    expect(alertSpy).toHaveBeenCalledWith('متمسحش', 'أعد المحاولة');
+    expect(alertSpy).toHaveBeenCalledWith('تعذّر مسح سجل البحث', 'أعد المحاولة');
     expect(search.history).toEqual(saved);
+  });
+
+  it('leaves the next session in charge when storage detects its arrival before Home rerenders', async () => {
+    await mount();
+    mockClearSearchHistory.mockRejectedValueOnce(
+      new Error(ACCOUNT_CHANGED_DURING_REQUEST),
+    );
+
+    await act(async () => search.clearHistory());
+
+    expect(alertSpy).not.toHaveBeenCalled();
+    expect(mockGetSearchHistory).toHaveBeenCalledTimes(1);
+    expect(search.history).toEqual([]);
   });
 
   it('leaves a newer search in charge of the history when an older clear fails', async () => {
