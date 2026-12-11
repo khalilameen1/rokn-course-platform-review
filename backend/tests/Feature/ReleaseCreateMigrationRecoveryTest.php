@@ -240,6 +240,117 @@ final class ReleaseCreateMigrationRecoveryTest extends TestCase
         }
     }
 
+    public function test_social_settings_migration_recovers_the_archive_table_unique_key(): void
+    {
+        $this->createSettingValuesTable(unique: false);
+        Schema::create('design_settings', function (Blueprint $table): void {
+            $table->id();
+            $table->softDeletes();
+            foreach (['facebook_url', 'youtube_url', 'instagram_url', 'tiktok_url', 'whatsapp_url', 'telegram_url'] as $name) {
+                $table->string($name)->nullable();
+            }
+        });
+        DB::table('design_settings')->insert(['id' => 1, 'facebook_url' => 'https://example.test/social']);
+
+        self::assertFalse(Schema::hasIndex('app_setting_values', ['group', 'name'], 'unique'));
+        $this->completeMigration('2026_12_09_000001_move_social_profiles_to_settings');
+        self::assertTrue(Schema::hasIndex('app_setting_values', ['group', 'name'], 'unique'));
+        self::assertSame('https://example.test/social', $this->settingValue('social_profiles', 'facebook_url'));
+        self::assertSame(6, DB::table('app_setting_values')->where('group', 'social_profiles')->count());
+    }
+
+    public function test_social_settings_migration_preserves_archived_values_after_one_column_was_removed(): void
+    {
+        $this->createSettingValuesTable(unique: true);
+        Schema::create('design_settings', function (Blueprint $table): void {
+            $table->id();
+            $table->softDeletes();
+            $table->string('youtube_url')->nullable();
+        });
+        DB::table('design_settings')->insert([
+            ['id' => 1, 'youtube_url' => 'https://example.test/current-video'],
+            ['id' => 2, 'youtube_url' => 'https://example.test/archive-video'],
+        ]);
+        $this->insertSettingValue('social_profiles', 'facebook_url', 'https://example.test/current-social');
+        $this->insertSettingValue('retired_design_links', '2', [
+            'facebook_url' => 'https://example.test/archived-social',
+            'youtube_url' => 'https://example.test/old-copied-video',
+        ]);
+
+        $this->completeMigration('2026_12_09_000001_move_social_profiles_to_settings');
+        self::assertFalse(Schema::hasColumn('design_settings', 'youtube_url'));
+        self::assertSame('https://example.test/current-social', $this->settingValue('social_profiles', 'facebook_url'));
+        self::assertSame('https://example.test/current-video', $this->settingValue('social_profiles', 'youtube_url'));
+        self::assertSame([
+            'facebook_url' => 'https://example.test/archived-social',
+            'youtube_url' => 'https://example.test/archive-video',
+        ], $this->settingValue('retired_design_links', '2'));
+    }
+
+    public function test_site_settings_migration_preserves_archived_values_after_one_column_was_removed(): void
+    {
+        $this->createSettingValuesTable(unique: true);
+        Schema::create('settings', function (Blueprint $table): void {
+            $table->id();
+            $table->string('site_name_en')->nullable();
+            $table->string('email')->nullable();
+        });
+        DB::table('settings')->insert([
+            ['id' => 1, 'site_name_en' => 'Previous live name', 'email' => 'current@example.test'],
+            ['id' => 2, 'site_name_en' => 'Archived live name', 'email' => null],
+        ]);
+        $this->insertSettingValue('site', 'site_name_ar', 'الاسم الحالي');
+        $this->insertSettingValue('site', 'site_name_en', 'Current dedicated name');
+        $this->insertSettingValue('retired_site', '2', [
+            'site_name_ar' => 'الاسم المحفوظ',
+            'site_name_en' => 'Old copied name',
+            'email' => 'archived@example.test',
+        ]);
+
+        $this->completeMigration('2026_12_09_000002_move_site_preferences_to_settings');
+        self::assertSame([
+            'site_name_ar' => 'الاسم المحفوظ',
+            'site_name_en' => 'Archived live name',
+            'email' => null,
+        ], $this->settingValue('retired_site', '2'));
+        self::assertFalse(Schema::hasColumn('settings', 'site_name_en'));
+        self::assertSame('الاسم الحالي', $this->settingValue('site', 'site_name_ar'));
+        self::assertSame('Current dedicated name', $this->settingValue('site', 'site_name_en'));
+    }
+
+    private function createSettingValuesTable(bool $unique): void
+    {
+        Schema::create('app_setting_values', function (Blueprint $table) use ($unique): void {
+            $table->id();
+            $table->string('group');
+            $table->string('name');
+            $table->boolean('locked')->default(false);
+            $table->json('payload');
+            $table->timestamps();
+            if ($unique) {
+                $table->unique(['group', 'name']);
+            }
+        });
+    }
+
+    private function insertSettingValue(string $group, string $name, mixed $value): void
+    {
+        DB::table('app_setting_values')->insert([
+            'group' => $group,
+            'name' => $name,
+            'payload' => json_encode($value, JSON_THROW_ON_ERROR),
+        ]);
+    }
+
+    private function settingValue(string $group, string $name): mixed
+    {
+        return json_decode(
+            DB::table('app_setting_values')->where('group', $group)->where('name', $name)->value('payload'),
+            true,
+            flags: JSON_THROW_ON_ERROR,
+        );
+    }
+
     private function completeMigration(string $migration): void
     {
         $options = [
