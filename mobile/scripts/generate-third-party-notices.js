@@ -113,6 +113,17 @@ const sliderLicense = {
   sourceUrl: 'https://github.com/callstack/react-native-slider/blob/76629d1f4051d31fab8495f71912c08e5e8c7cdf/LICENSE.md',
 };
 UPSTREAM_LICENSE_SOURCES.set(sliderLicense.npmCoordinate, sliderLicense);
+const undiciTypesCoordinate = 'undici-types@5.26.5';
+UPSTREAM_LICENSE_SOURCES.set(undiciTypesCoordinate, {
+  gitHead: '9197790ae0d015b40b75fd0c5cdb7420704b5272',
+  integrity:
+    'sha512-JlCMO+ehdEIKqlFxk6IfVoAUVmgz7cU7zD/h9XZ0qzeosSHmUJVOzSQvvYSYWXkFXC+IfLKSIffhv0sVZup6pA==',
+  license: 'MIT',
+  path: 'scripts/licenses/upstream/nodejs-undici-9197790-LICENSE',
+  sha256: 'fe64958bfaef10b1c9628b4ee9f1c48170b0219bd4b2a7ef4a0c41aebd920c9e',
+  sourceUrl:
+    'https://github.com/nodejs/undici/blob/9197790ae0d015b40b75fd0c5cdb7420704b5272/LICENSE',
+});
 
 // Each coordinate below was inspected because its exact npm package root
 // contains no LICENSE/LICENCE/COPYING/NOTICE/COPYRIGHT file. A new or changed
@@ -126,6 +137,7 @@ for (const [coordinate, review] of Object.entries(formattedContentLicenses)) {
 const LEGAL_FILE_ABSENCE_ALLOWLIST = new Set([
   ...Object.keys(formattedContentLicenses),
   sliderLicense.npmCoordinate,
+  undiciTypesCoordinate,
   '@expo/cli@55.0.37',
   'expo@55.0.32',
   'expo-modules-autolinking@55.0.28',

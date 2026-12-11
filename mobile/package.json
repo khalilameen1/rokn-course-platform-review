@@ -174,19 +174,37 @@
     "metro": "0.83.8",
     "metro-config": "0.83.8",
     "metro-transform-worker": "0.83.8",
-    "minimatch@10": "11.0.9",
+    "minimatch@10": "11.0.10",
     "nanoid": "3.3.18",
     "source-map-js": "1.2.2",
     "shell-quote": "1.11.0",
     "uuid": "11.1.1",
-    "zod@3": "4.6.7"
+    "zod@3": "4.6.7",
+    "@react-native/codegen": {
+      "glob": "14.0.6"
+    },
+    "react-native": {
+      "glob": "14.0.6"
+    },
+    "minimatch@11": "11.0.10",
+    "babel-plugin-istanbul": {
+      "test-exclude": "8.0.0"
+    },
+    "@react-native/dev-middleware": {
+      "chromium-edge-launcher": "2.0.1"
+    },
+    "css-select": {
+      "css-what": "8.1.0"
+    }
   },
   "resolutions": {
     "nanoid": "3.3.18"
   },
   "expo": {
     "install": {
-      "exclude": ["@react-native-community/slider"]
+      "exclude": [
+        "@react-native-community/slider"
+      ]
     }
   },
   "engines": {
