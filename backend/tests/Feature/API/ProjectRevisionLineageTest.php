@@ -12,6 +12,7 @@ use App\Jobs\GenerateProjectFeedbackReply;
 use App\Jobs\ProcessInternalSignal;
 use App\Models\AiUsageEvent;
 use App\Models\Course;
+use App\Models\CourseAuthoringRevision;
 use App\Models\CourseEnrollment;
 use App\Models\CourseModule;
 use App\Models\CourseSection;
@@ -21,6 +22,7 @@ use App\Models\LessonWatchEvidence;
 use App\Models\Project;
 use App\Models\ProjectSubmission;
 use App\Models\User;
+use App\Services\AdminProductAnalyticsReadService;
 use App\Services\AdminProjectSubmissionReviewReadService;
 use App\Services\AiConsentService;
 use App\Services\CourseCompletionService;
@@ -88,6 +90,36 @@ final class ProjectRevisionLineageTest extends TestCase
         $this->getJson('/api/v1/project-submissions/'.$id)
             ->assertOk()->assertJsonPath('data.submission_status', 'evaluating');
         self::assertSame(1, ProjectSubmission::query()->count());
+    }
+
+    public function test_report_keeps_a_legacy_attempt_when_publication_archives_its_removed_project(): void
+    {
+        [$student, $course, $project] = $this->fixture();
+        $attempt = ProjectSubmission::query()->create([
+            'public_id' => (string) Str::uuid(),
+            'user_id' => $student->id,
+            'project_id' => $project->id,
+            'idempotency_key' => (string) Str::uuid(),
+            'review_status' => ProjectSubmission::STATUS_PASSED,
+            'submitted_at' => now()->subDay(),
+            'reviewed_at' => now(),
+        ]);
+        $reports = app(AdminProductAnalyticsReadService::class);
+        $totals = static fn (int $courseId): array => collect($reports->report($courseId, 'all')['analytics']['activity'])
+            ->whereIn('event', ['project_submitted', 'project_passed'])->pluck('total', 'event')->all();
+        $expected = ['project_submitted' => 1, 'project_passed' => 1];
+        self::assertSame($expected, $totals($course->id));
+
+        $this->publish($course, 'delete');
+        $archive = CourseAuthoringRevision::query()->where('canonical_course_id', $course->id)->sole();
+        self::assertSame(CourseAuthoringRevision::ARCHIVED, $archive->status);
+        self::assertSame((int) $archive->revision_course_id, (int) $project->section()->value('course_id'));
+        self::assertNull($attempt->fresh()->evaluation_snapshot);
+        $archive->update(['retain_until' => now()->subDay()]);
+
+        self::assertSame($expected, $totals($course->id));
+        self::assertSame($expected, $totals((int) $archive->revision_course_id));
+        Http::assertNothingSent();
     }
 
     #[DataProvider('projectStatusReads')]

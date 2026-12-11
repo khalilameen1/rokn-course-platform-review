@@ -30,6 +30,15 @@ final class CourseRevisionResolver
         return (int) Course::withTrashed()->findOrFail($this->originIdFor($courseId) ?? $courseId, ['id'])->id;
     }
 
+    public function reportingArchiveIdsFor(int $canonicalCourseId): Builder
+    {
+        return CourseAuthoringRevision::query()
+            ->where('canonical_course_id', $canonicalCourseId)
+            ->where('status', CourseAuthoringRevision::ARCHIVED)
+            ->select('revision_course_id')
+            ->toBase();
+    }
+
     /** Earned rewards retain their course identity after archival or soft deletion. */
     public function archivedOriginFor(Course $course): Course
     {

@@ -15,8 +15,11 @@ use Illuminate\Support\Facades\DB;
 
 final class ProductAnalyticsService
 {
-    public function __construct(private readonly PurchaseFunnelReportService $purchaseFunnel,
-        private readonly LessonCompletionReportService $lessonCompletion) {}
+    public function __construct(
+        private readonly PurchaseFunnelReportService $purchaseFunnel,
+        private readonly LessonCompletionReportService $lessonCompletion,
+        private readonly CourseRevisionResolver $revisions,
+    ) {}
 
     /** @return array<string, mixed> */
     public function overview(?int $courseId = null, ?ReportPeriod $period = null, bool $includeFinance = false): array
@@ -78,7 +81,9 @@ final class ProductAnalyticsService
             ->where(function (Builder $scope) use ($courseId): void {
                 $scope->where('evaluation_snapshot->course_id', $courseId)
                     ->orWhere(fn (Builder $legacy) => $legacy->whereNull('evaluation_snapshot->course_id')
-                        ->whereHas('project.section', fn (Builder $section) => $section->where('course_id', $courseId)));
+                        ->whereHas('project.section', fn (Builder $section) => $section
+                            ->where(fn (Builder $origin) => $origin->where('course_id', $courseId)
+                                ->orWhereIn('course_id', $this->revisions->reportingArchiveIdsFor($courseId)))));
             }));
         $certificates = Certificate::query()->withIssuanceEvidence()
             ->when($courseId !== null, fn (Builder $query) => $query->where('course_id', $courseId));
