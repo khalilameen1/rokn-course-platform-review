@@ -70,7 +70,9 @@ final class CourseResourceProjectSubmissionContractTest extends TestCase
         self::assertSame([], data_get($summary, 'feedback_thread.messages', []));
         self::assertStringNotContainsString('تقرير المشروع الكامل', (string) $response->getContent());
         self::assertMatchesRegularExpression('/from\s+"project_feedback_threads"/i', $queries);
-        self::assertDoesNotMatchRegularExpression('/from\s+"project_feedback_messages"/i', $queries);
+        self::assertSame('ready', $summary['report_status']);
+        self::assertStringContainsString('published_initial_report_exists', $queries);
+        self::assertDoesNotMatchRegularExpression('/^select\s+\*\s+from\s+"project_feedback_messages"/im', $queries);
     }
 
     public function test_the_map_and_submission_keep_a_published_report_without_new_generation_rights(): void
@@ -116,6 +118,45 @@ final class CourseResourceProjectSubmissionContractTest extends TestCase
             ->assertJsonPath('data.report_status', 'not_included')
             ->assertJsonPath('data.can_retry_report', false);
         Bus::assertNothingDispatched();
+        Http::assertNothingSent();
+    }
+
+    public function test_blank_completed_report_keeps_the_submission_waiting_until_the_report_is_readable(): void
+    {
+        Bus::fake();
+        Http::preventStrayRequests();
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
+        [$user, $course, , $submission] = $this->reportedSubmission();
+        $thread = $submission->feedbackThread;
+        $report = $thread->initialReport;
+        $body = $report->body;
+        $report->update(['body' => " \t\n "]);
+        $this->actingAs($user, 'api');
+        $submissionPath = "/api/v1/project-submissions/{$submission->public_id}";
+        $threadPath = "/api/v1/project-feedback-threads/{$thread->public_id}";
+        $outlinePath = "/api/v1/courses/{$course->id}/details";
+        $summary = 'data.modules.0.sections.0.content.latest_submission';
+
+        $this->getJson($submissionPath)->assertOk()
+            ->assertJsonPath('data.report_status', 'queued')
+            ->assertJsonPath('data.poll_after_seconds', 3);
+        $this->getJson($threadPath)->assertOk()
+            ->assertJsonPath('data.report_status', 'queued');
+        $this->getJson($outlinePath)->assertOk()
+            ->assertJsonPath($summary.'.report_status', 'queued')
+            ->assertJsonPath($summary.'.poll_after_seconds', 3);
+
+        $report->update(['body' => $body]);
+        $this->getJson($submissionPath)->assertOk()
+            ->assertJsonPath('data.report_status', 'ready')
+            ->assertJsonPath('data.poll_after_seconds', null)
+            ->assertJsonPath('data.feedback_thread.messages.0.text', $body);
+        $this->getJson($threadPath)->assertOk()
+            ->assertJsonPath('data.report_status', 'ready')
+            ->assertJsonPath('data.messages.0.text', $body);
+        $this->getJson($outlinePath)->assertOk()
+            ->assertJsonPath($summary.'.report_status', 'ready')
+            ->assertJsonPath($summary.'.feedback_thread.messages', []);
         Http::assertNothingSent();
     }
 

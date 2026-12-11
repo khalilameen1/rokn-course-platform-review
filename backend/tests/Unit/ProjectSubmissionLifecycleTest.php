@@ -36,17 +36,17 @@ final class ProjectSubmissionLifecycleTest extends TestCase
 
     public function test_an_included_report_has_a_complete_lifecycle_before_and_after_thread_creation(): void
     {
-        self::assertSame('queued', ProjectSubmissionLifecycle::reportStatus(true, null, 'queued', ProjectSubmission::STATUS_PASSED));
-        self::assertSame('queued', ProjectSubmissionLifecycle::reportStatus(true, 'processing', 'processing', ProjectSubmission::STATUS_PASSED));
-        self::assertSame('ready', ProjectSubmissionLifecycle::reportStatus(true, 'ready', 'ready', ProjectSubmission::STATUS_PASSED));
-        self::assertSame('failed', ProjectSubmissionLifecycle::reportStatus(true, null, 'unavailable', ProjectSubmission::STATUS_PASSED));
-        self::assertSame('queued', ProjectSubmissionLifecycle::reportStatus(true, 'failed', 'queued', ProjectSubmission::STATUS_PASSED));
-        self::assertSame('not_requested', ProjectSubmissionLifecycle::reportStatus(true, null, null, ProjectSubmission::STATUS_PENDING));
-        self::assertSame('not_requested', ProjectSubmissionLifecycle::reportStatus(true, null, null, ProjectSubmission::STATUS_NEEDS_RESUBMISSION));
+        self::assertSame('queued', ProjectSubmissionLifecycle::reportStatus(true, false, null, 'queued', ProjectSubmission::STATUS_PASSED));
+        self::assertSame('queued', ProjectSubmissionLifecycle::reportStatus(true, false, 'processing', 'processing', ProjectSubmission::STATUS_PASSED));
+        self::assertSame('ready', ProjectSubmissionLifecycle::reportStatus(true, true, 'ready', 'ready', ProjectSubmission::STATUS_PASSED));
+        self::assertSame('failed', ProjectSubmissionLifecycle::reportStatus(true, false, null, 'unavailable', ProjectSubmission::STATUS_PASSED));
+        self::assertSame('queued', ProjectSubmissionLifecycle::reportStatus(true, false, 'failed', 'queued', ProjectSubmission::STATUS_PASSED));
+        self::assertSame('not_requested', ProjectSubmissionLifecycle::reportStatus(true, false, null, null, ProjectSubmission::STATUS_PENDING));
+        self::assertSame('not_requested', ProjectSubmissionLifecycle::reportStatus(true, false, null, null, ProjectSubmission::STATUS_NEEDS_RESUBMISSION));
     }
 
     public function test_pass_only_never_presents_a_phantom_report(): void
     {
-        self::assertSame('not_included', ProjectSubmissionLifecycle::reportStatus(false, 'processing', 'queued', ProjectSubmission::STATUS_PASSED));
+        self::assertSame('not_included', ProjectSubmissionLifecycle::reportStatus(false, false, 'processing', 'queued', ProjectSubmission::STATUS_PASSED));
     }
 }

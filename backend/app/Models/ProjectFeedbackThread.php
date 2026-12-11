@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -41,9 +42,24 @@ final class ProjectFeedbackThread extends Model
     public function initialReport(): HasOne
     {
         return $this->hasOne(ProjectFeedbackMessage::class, 'thread_id')
-            ->where('role', 'assistant')
-            ->where('client_request_id', 'like', 'report:%')
-            ->orderBy('id');
+            ->ofMany(['id' => 'min'], fn (Builder $messages) => $messages
+                ->where('role', 'assistant')
+                ->where('client_request_id', 'like', 'report:%'));
+    }
+
+    /** @return HasOne<ProjectFeedbackMessage, $this> */
+    public function publishedInitialReport(): HasOne
+    {
+        // Check the first report, even if later messages are already complete.
+        return $this->initialReport()
+            ->where('status', ProjectFeedbackMessage::COMPLETED)
+            ->whereRaw("TRIM(REPLACE(REPLACE(REPLACE(REPLACE(body, CHAR(9), ''), CHAR(10), ''), CHAR(11), ''), CHAR(13), '')) <> ''");
+    }
+
+    /** @param Builder<self> $query */
+    public function scopePublishedReport(Builder $query): void
+    {
+        $query->where('status', 'ready')->whereHas('publishedInitialReport');
     }
 
     public function hasPublishedReport(): bool
@@ -52,10 +68,8 @@ final class ProjectFeedbackThread extends Model
             return false;
         }
 
-        $report = $this->initialReport;
-
-        return $report?->status === ProjectFeedbackMessage::COMPLETED
-            && trim((string) $report->body) !== '';
+        return (bool) ($this->getAttribute('published_initial_report_exists')
+            ?? $this->publishedInitialReport()->exists());
     }
 
     public function getRouteKeyName(): string

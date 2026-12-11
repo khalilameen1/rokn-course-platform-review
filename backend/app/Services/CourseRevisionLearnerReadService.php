@@ -194,7 +194,7 @@ final readonly class CourseRevisionLearnerReadService
      * keeps navigation, reports, portfolio and certificate eligibility on one
      * state instead of a mutable shadow evaluation table.
      *
-     * @param  list<string>  $with
+     * @param  array<int|string,string|\Closure>  $with
      * @return Collection<int,ProjectSubmission>
      */
     public function projectSubmissions(
@@ -224,7 +224,7 @@ final readonly class CourseRevisionLearnerReadService
     /**
      * @param  iterable<int>  $userIds
      * @param  iterable<int>  $currentProjectIds
-     * @param  list<string>  $with
+     * @param  array<int|string,string|\Closure>  $with
      * @return Collection<string,ProjectSubmission> keyed by user ID and current project ID
      */
     private function projectSubmissionsForUsers(
@@ -252,7 +252,7 @@ final readonly class CourseRevisionLearnerReadService
             ->groupBy('user_id', 'project_id');
 
         return ProjectSubmission::query()
-            ->with(array_values(array_unique($with)))
+            ->with($with)
             ->whereIn('id', $latestIds)
             ->orderByDesc('id')
             ->get($columns)

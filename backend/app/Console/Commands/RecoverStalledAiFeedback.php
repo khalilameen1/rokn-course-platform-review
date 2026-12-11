@@ -37,19 +37,10 @@ final class RecoverStalledAiFeedback extends Command
                     'submission_metadata->ai_feedback->status',
                     ['queued', 'processing']
                 )->orWhere(function ($readyWithoutReport): void {
-                    // Older workers could commit the ready marker before the
-                    // initial report transaction. An existing typing/failed
-                    // thread is not proof that the paid answer was presented.
+                    // Older workers could commit the ready marker before the report was published.
                     $readyWithoutReport
                         ->where('submission_metadata->ai_feedback->status', 'ready')
-                        ->whereDoesntHave('feedbackThread', function ($thread): void {
-                            $thread->where('status', 'ready')
-                                ->whereHas('messages', function ($report): void {
-                                    $report->where('role', 'assistant')
-                                        ->where('client_request_id', 'like', 'report:%')
-                                        ->where('status', ProjectFeedbackMessage::COMPLETED);
-                                });
-                        });
+                        ->whereDoesntHave('feedbackThread', fn ($thread) => $thread->publishedReport());
                 })->orWhere(function ($missingMarker): void {
                     $missingMarker
                         ->whereNull('submission_metadata->ai_feedback->status')

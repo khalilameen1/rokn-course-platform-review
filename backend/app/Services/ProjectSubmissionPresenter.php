@@ -25,7 +25,10 @@ final readonly class ProjectSubmissionPresenter
         bool $includeThreadTranscript = true,
         ?bool $resolvedReplyEligibility = null
     ): array {
-        $submission->loadMissing(['aiInputAttachments', 'feedbackThread.enrollment']);
+        $submission->loadMissing([
+            'aiInputAttachments',
+            'feedbackThread' => fn ($threads) => $threads->withExists('publishedInitialReport')->with('enrollment'),
+        ]);
         $metadata = is_array($submission->submission_metadata)
             ? $submission->submission_metadata
             : [];

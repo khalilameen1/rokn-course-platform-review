@@ -127,7 +127,10 @@ class CourseResource extends BaseCourseResource
             ? $revisionReads->projectSubmissions(
                 (int) $learnerStateUser->id,
                 $projectIds,
-                ['aiInputAttachments', 'feedbackThread.enrollment']
+                [
+                    'aiInputAttachments',
+                    'feedbackThread' => fn ($threads) => $threads->withExists('publishedInitialReport')->with('enrollment'),
+                ]
             )
             : collect();
         $this->sectionAccessStates = app(CourseSectionAccessService::class)

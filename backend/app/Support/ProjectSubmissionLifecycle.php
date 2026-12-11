@@ -40,6 +40,7 @@ final class ProjectSubmissionLifecycle
 
     public static function reportStatus(
         bool $reportIncluded,
+        bool $reportPublished,
         ?string $threadStatus,
         ?string $generationStatus,
         string $submissionReviewStatus
@@ -51,7 +52,7 @@ final class ProjectSubmissionLifecycle
             return self::REPORT_NOT_REQUESTED;
         }
 
-        if ($threadStatus === 'ready') {
+        if ($reportPublished) {
             return self::REPORT_READY;
         }
         if ($generationStatus === 'unavailable') {

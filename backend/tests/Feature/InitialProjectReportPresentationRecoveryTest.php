@@ -51,13 +51,15 @@ final class InitialProjectReportPresentationRecoveryTest extends TestCase
             'ready thread missing initial report' => ['ready', null],
             'ready thread with streaming report' => ['ready', 'streaming'],
             'ready thread with failed report' => ['ready', 'failed'],
+            'ready thread with blank completed report' => ['ready', 'completed', " \t\n "],
         ];
     }
 
     #[DataProvider('incompletePresentations')]
     public function test_ready_marker_with_incomplete_presentation_recovers_the_paid_answer_without_provider_http(
         ?string $threadStatus,
-        ?string $messageStatus
+        ?string $messageStatus,
+        string $body = 'نص جزئي'
     ): void {
         [$submission, $enrollment, $terms] = $this->fixture();
         $threads = app(ProjectFeedbackThreadService::class);
@@ -67,7 +69,7 @@ final class InitialProjectReportPresentationRecoveryTest extends TestCase
             if ($messageStatus === null) {
                 $initial->delete();
             } else {
-                $initial->forceFill(['status' => $messageStatus, 'body' => 'نص جزئي'])->save();
+                $initial->forceFill(['status' => $messageStatus, 'body' => $body])->save();
             }
         }
 

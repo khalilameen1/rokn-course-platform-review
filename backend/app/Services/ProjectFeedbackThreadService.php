@@ -330,13 +330,15 @@ final class ProjectFeedbackThreadService
         $snapshot = $submission ? ProjectSubmissionEvaluationSnapshot::fromSubmission($submission) : null;
         $terms = data_get($snapshot, 'access.terms');
         $contract = $this->accessPlans->publicPayloadFromTerms(is_array($terms) ? $terms : []);
-        $enabled = (bool) $contract['project_report_enabled'] || $thread?->hasPublishedReport() === true;
+        $published = $thread?->hasPublishedReport() === true;
+        $enabled = (bool) $contract['project_report_enabled'] || $published;
         $feedbackLevel = (string) $contract['project_feedback_level'];
 
         return [
             'enabled' => $enabled,
             'status' => ProjectSubmissionLifecycle::reportStatus(
                 $enabled,
+                $published,
                 $thread?->status,
                 data_get($submission?->submission_metadata, 'ai_feedback.status'),
                 $submission?->reviewOutcome()['status'] ?? ''
