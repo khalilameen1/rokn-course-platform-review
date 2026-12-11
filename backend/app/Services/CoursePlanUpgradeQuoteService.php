@@ -32,28 +32,24 @@ final readonly class CoursePlanUpgradeQuoteService
      */
     public function quote(User $user, Course $course, ?string $requestedCode, ?string $requiredFeature): array
     {
-        $resolution = $this->access->resolveEntitlement((int) $user->id, (int) $course->id);
-        $enrollment = $resolution['enrollment'];
-        if (! $enrollment) {
-            throw new CourseCheckoutRejected(CourseCheckoutRejected::COURSE_ACCESS_REQUIRED);
-        }
-        $entitlement = $resolution['entitlement'];
+        return DB::transaction(function () use ($user, $course, $requestedCode, $requiredFeature): array {
+            // Use the learner-before-course order shared by enrollment and
+            // publication writers before reading the current entitlement.
+            $learner = User::query()->sharedLock()->findOrFail($user->id);
+            $paidCourse = Course::query()->sharedLock()->findOrFail($course->id);
+            $resolution = $this->access->resolveEntitlement((int) $learner->id, (int) $paidCourse->id);
+            $enrollment = $resolution['enrollment'];
+            if (! $enrollment) {
+                throw new CourseCheckoutRejected(CourseCheckoutRejected::COURSE_ACCESS_REQUIRED);
+            }
 
-        $quote = DB::transaction(function () use ($enrollment, $requestedCode, $requiredFeature, $entitlement, $user): array {
-            // Readers need a stable published course, not an exclusive one.
-            $paidCourse = Course::query()
-                ->sharedLock()
-                ->findOrFail($enrollment->course_id);
+            $entitlement = $resolution['entitlement'];
             $enrollment->setRelation('course', $paidCourse);
             $offers = $this->upgrades->availablePlans($paidCourse, $enrollment, $requiredFeature);
             $offerCodes = $offers->pluck('code')->values()->all();
-            if (! $requestedCode && $offers->isEmpty()) {
-                if ($requiredFeature === null && $entitlement['chat_available']) {
-                    return ['already_upgraded' => true, 'course' => $paidCourse, 'available_plan_codes' => []];
-                }
-
-                return ['already_upgraded' => false, 'payload' => [
-                    ...$this->quotePayload($user->fresh(), $paidCourse, 0),
+            if (! $requestedCode && $offers->isEmpty() && ($requiredFeature !== null || ! $entitlement['chat_available'])) {
+                return ['already_upgraded' => false, 'data' => [
+                    ...$this->quotePayload($learner, $paidCourse, 0),
                     'upgrade_available' => false, 'available_plan_codes' => [],
                 ]];
             }
@@ -62,11 +58,14 @@ final readonly class CoursePlanUpgradeQuoteService
                 : $offers->first();
 
             if ($entitlement['chat_available'] && ! $targetPlan) {
-                return [
+                return ['already_upgraded' => true, 'data' => [
                     'already_upgraded' => true,
-                    'course' => $paidCourse,
+                    'upgrade_available' => false,
                     'available_plan_codes' => $offerCodes,
-                ];
+                    'chat_available' => (bool) $entitlement['chat_available'],
+                    'certificate_available' => (bool) $entitlement['certificate_available'],
+                    'course_revision' => $paidCourse->checkoutRevision(),
+                ]];
             }
 
             $price = $targetPlan ? CourseCashQuote::priceInPiastres($targetPlan, $enrollment) : null;
@@ -76,26 +75,13 @@ final readonly class CoursePlanUpgradeQuoteService
 
             return [
                 'already_upgraded' => false,
-                'payload' => [
-                    ...$this->quotePayload($user->fresh(), $paidCourse, $price, $targetPlan),
+                'data' => [
+                    ...$this->quotePayload($learner, $paidCourse, $price, $targetPlan),
                     'upgrade_available' => true,
                     'available_plan_codes' => $offerCodes,
                 ],
             ];
         }, 3);
-
-        if ($quote['already_upgraded']) {
-            return ['already_upgraded' => true, 'data' => [
-                'already_upgraded' => true,
-                'upgrade_available' => false,
-                'available_plan_codes' => $quote['available_plan_codes'],
-                'chat_available' => (bool) $entitlement['chat_available'],
-                'certificate_available' => (bool) $entitlement['certificate_available'],
-                'course_revision' => $quote['course']->checkoutRevision(),
-            ]];
-        }
-
-        return ['already_upgraded' => false, 'data' => $quote['payload']];
     }
 
     /** @return array<string, mixed> */

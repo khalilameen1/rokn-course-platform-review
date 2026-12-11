@@ -60,10 +60,12 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\RecordsRowLocks;
 use Tests\TestCase;
 
 final class CourseCheckoutServiceTest extends TestCase
 {
+    use RecordsRowLocks;
     use RefreshDatabase;
 
     private int $sequence = 0;
@@ -1512,6 +1514,36 @@ final class CourseCheckoutServiceTest extends TestCase
             ->assertJsonPath('code', CourseCheckoutRejected::FULL_TRACK_UPGRADE_NOT_AVAILABLE);
 
         self::assertSame($before, [(int) $user->fresh()->wallet_coins, WalletTransaction::query()->count(), Order::query()->count()]);
+    }
+
+    public function test_upgrade_quote_checks_expiry_after_acquiring_the_course_lock(): void
+    {
+        [$user, $course, $service] = $this->fixture(2000, 0);
+        $quote = $service->create($user, $this->input($course));
+        self::assertSame('completed', $this->capture($user, $quote['id'])['status']);
+        $expiry = CarbonImmutable::now()->addSecond();
+        CourseEnrollment::query()->sole()->forceFill(['expires_at' => $expiry])->save();
+        $endpoint = '/api/v1/courses/'.$course->id.'/full-track-upgrade?target_plan_code=guided';
+        $this->actingAs($user, 'api')->getJson($endpoint)->assertOk()
+            ->assertJsonPath('data.target_plan_code', 'guided');
+        $orderCount = Order::query()->where('user_id', $user->id)->count();
+
+        $advanced = false;
+        DB::connection()->beforeExecuting(static function (string $sql) use ($expiry, &$advanced): void {
+            if ($advanced === false && str_contains($sql, 'from "courses"') && str_contains($sql, '/* lock:shared */')) {
+                $advanced = true;
+                CarbonImmutable::setTestNow($expiry->addSecond());
+            }
+        });
+        $response = null;
+        $locks = $this->recordLocks(function () use ($endpoint, &$response): void {
+            $response = $this->getJson($endpoint);
+        });
+
+        self::assertTrue($advanced);
+        self::assertSame(['users:shared', 'courses:shared'], array_slice($locks, 0, 2));
+        $response->assertForbidden()->assertJsonPath('code', CourseCheckoutRejected::COURSE_ACCESS_REQUIRED);
+        self::assertSame($orderCount, Order::query()->where('user_id', $user->id)->count());
     }
 
     public function test_an_existing_pending_intent_is_not_silently_replaced(): void
