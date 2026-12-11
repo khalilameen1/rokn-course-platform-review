@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Services\KashierGatewayEvidenceService;
+use App\Services\ProductSchemaReadiness;
 use Composer\InstalledVersions;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Events\QueryExecuted;
@@ -13,6 +15,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Tests\TestCase;
 
 final class ReleaseCreateMigrationRecoveryTest extends TestCase
@@ -216,14 +219,14 @@ final class ReleaseCreateMigrationRecoveryTest extends TestCase
         DB::listen(static function (QueryExecuted $query) use (&$interrupt): void {
             if ($interrupt && str_contains($query->sql, 'alter table "course_codes" add column "legacy_tenant_id"')) {
                 $interrupt = false;
-                throw new \RuntimeException('Fixture interruption after column creation.');
+                throw new RuntimeException('Fixture interruption after column creation.');
             }
         });
 
         try {
             $ddl->up();
             self::fail('The fixture must interrupt the migration after the first DDL statement.');
-        } catch (\RuntimeException $exception) {
+        } catch (RuntimeException $exception) {
             self::assertSame('Fixture interruption after column creation.', $exception->getMessage());
         }
         foreach ($tables as $tableName) {
@@ -528,6 +531,87 @@ final class ReleaseCreateMigrationRecoveryTest extends TestCase
         self::assertSame(10025, $order->total);
         self::assertSame(93.75, $order->storefront_sub_total);
         self::assertSame(73.25, $order->storefront_total);
+    }
+
+    public static function kashierEvidenceMigrations(): array
+    {
+        return [
+            'original index' => ['2026_12_06_000001_index_kashier_evidence_status'],
+            'provider status refresh' => ['2026_12_10_000002_refresh_kashier_evidence_status'],
+        ];
+    }
+
+    #[DataProvider('kashierEvidenceMigrations')]
+    public function test_kashier_history_backfill_keeps_its_projection_without_runtime_services(string $migration): void
+    {
+        Schema::create('orders', function (Blueprint $table): void {
+            $table->id();
+            $table->string('payment_method');
+            $table->string('financial_status');
+            $table->string('transaction_id')->nullable();
+            $table->json('payment_gateway_response')->nullable();
+        });
+
+        $cases = [
+            ['kashier', [
+                'status' => 'SUCCESS',
+                'response' => ['transactions' => [['operation' => '3DSECURE_VERIFY', 'status' => 'SUCCESS']]],
+            ], null],
+            ['kashier', [
+                'response' => ['transactions' => [
+                    ['operation' => '3DSECURE_VERIFY', 'status' => 'SUCCESS'],
+                    ['operation' => 'PAY', 'status' => 'DECLINED'],
+                ]],
+            ], 'DECLINED'],
+            ['kashier', [
+                'kashier_api_response' => ['response' => ['transactions' => [
+                    ['operation' => '3DSECURE_VERIFY', 'status' => 'SUCCESS'],
+                    ['operation' => 'CAPTURE', 'status' => 'SUCCESS', 'transactionId' => 'capture-03'],
+                ]]],
+            ], 'CAPTURED'],
+            ['kashier', [
+                'response' => [
+                    'paymentStatus' => 'PARTIALLY_REFUNDED',
+                    'transactions' => [['operation' => 'REFUND', 'status' => 'SUCCESS', 'eventId' => 'refund-04']],
+                ],
+            ], 'PARTIAL_REFUND'],
+            ['kashier', [
+                'response' => ['transactions' => [
+                    ['operation' => 'REFUND', 'status' => 'SUCCESS', 'eventId' => 'refund-05'],
+                    ['operation' => 'DISPUTE', 'status' => 'CHARGEBACK', 'eventId' => 'dispute-05'],
+                ]],
+            ], 'CHARGEBACK'],
+            ['apple', ['paymentStatus' => 'SUCCESS'], 'UNRELATED'],
+        ];
+        foreach ($cases as $index => [$method, $payload, $expected]) {
+            DB::table('orders')->insert([
+                'id' => $index + 1,
+                'payment_method' => $method,
+                'financial_status' => 'review_required',
+                'transaction_id' => null,
+                'payment_gateway_response' => json_encode($payload + [
+                    'rokn_payment_status' => $method === 'kashier' ? 'STALE' : $expected,
+                ], JSON_THROW_ON_ERROR),
+            ]);
+        }
+
+        $this->app->bind(KashierGatewayEvidenceService::class, static function (): never {
+            throw new RuntimeException('The runtime Kashier service is unavailable in this migration fixture.');
+        });
+        $this->completeMigration($migration);
+        $migrations = app(ProductSchemaReadiness::class)->releaseMigrationFiles();
+        (require $migrations[$migration])->up();
+
+        foreach (DB::table('orders')->orderBy('id')->get() as $index => $order) {
+            [$method, $payload, $expected] = $cases[$index];
+            if ($expected !== null) {
+                $payload['rokn_payment_status'] = $expected;
+            }
+            self::assertSame($payload, json_decode($order->payment_gateway_response, true, flags: JSON_THROW_ON_ERROR));
+            self::assertSame($method, $order->payment_method);
+            self::assertSame('review_required', $order->financial_status);
+            self::assertNull($order->transaction_id);
+        }
     }
 
     private function completeMigration(string $migration): void

@@ -18,6 +18,7 @@ use App\Services\AdminPaymentOperationsReadService;
 use App\Services\KashierGatewayEvidenceService;
 use App\Services\KashierOrderSettlementService;
 use App\Services\OrderLifecycleService;
+use App\Services\ProductSchemaReadiness;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route as RoutingRoute;
@@ -147,7 +148,7 @@ final class AdminPaymentOperationsContractTest extends TestCase
         DB::table('orders')->where('id', $order->id)->update([
             'payment_gateway_response' => json_encode($legacy, JSON_THROW_ON_ERROR),
         ]);
-        $backfill = require database_path('migrations/2026_12_10_000002_refresh_kashier_evidence_status.php');
+        $backfill = require app(ProductSchemaReadiness::class)->releaseMigrationFiles()['2026_12_10_000002_refresh_kashier_evidence_status'];
         $backfill->up();
         $backfill->up();
         self::assertSame($evidence, $order->fresh()->payment_gateway_response);

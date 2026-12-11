@@ -12,6 +12,7 @@ use App\Models\Package;
 use App\Models\User;
 use App\Services\AdminPaymentOperationsReadService;
 use App\Services\PaymentChannelReportService;
+use App\Services\ProductSchemaReadiness;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -180,7 +181,7 @@ final class AdminPaymentOperationsReadServiceTest extends TestCase
         DB::table('orders')->where('id', $order->id)->update([
             'payment_gateway_response' => json_encode($decline, JSON_THROW_ON_ERROR),
         ]);
-        (require database_path('migrations/2026_12_06_000001_index_kashier_evidence_status.php'))->up();
+        (require app(ProductSchemaReadiness::class)->releaseMigrationFiles()['2026_12_06_000001_index_kashier_evidence_status'])->up();
         self::assertSame('failed', $failed()?->payment_operation_state);
         self::assertNotContains($order->id, $read->index(['state' => 'cancelled'])['orders']->getCollection()->modelKeys());
     }
