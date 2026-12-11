@@ -18,6 +18,7 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import TestRenderer, {act} from 'react-test-renderer';
 import {execFileSync} from 'node:child_process';
 import path from 'node:path';
+import {CourseChatConversation} from '../src/components/VideoPlayer/courseChat/CourseChatConversation';
 import {courseChatStyles as styles} from '../src/components/VideoPlayer/courseChat/styles';
 import {CopyButton} from '../src/components/ui/CopyButton';
 import {welcomeMessage} from '../src/components/VideoPlayer/courseChat/conversation';
@@ -468,6 +469,37 @@ describe('course conversation keyboard ownership', () => {
     });
     expect(blur).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('sizes the full-screen composer from the measured dialog and keeps its draft through resizing', async () => {
+    const nativeGet = Dimensions.get;
+    jest.spyOn(Dimensions, 'get').mockImplementation(kind => ({
+      ...nativeGet(kind),
+      width: 640,
+      height: 360,
+      fontScale: 1,
+    }));
+    await render();
+    const viewport = renderer.root
+      .findAllByType(View)
+      .find(node => node.props.onLayout && node.props.style === styles.modal);
+    const resize = (height: number) =>
+      act(async () =>
+        viewport?.props.onLayout({nativeEvent: {layout: {width: 640, height}}}),
+      );
+    const composerLimit = () =>
+      renderer.root.findByType(CourseChatConversation).props.inputMaxHeight;
+    await resize(360);
+    expect(composerLimit()).toBe(88);
+
+    await resize(224);
+    expect(composerLimit()).toBe(54);
+    expect(renderer.root.findByType(TextInput).props.value).toBe('سؤال مكتوب');
+
+    await resize(360);
+    expect(composerLimit()).toBe(88);
+    expect(renderer.root.findByType(TextInput).props.value).toBe('سؤال مكتوب');
+    expect(mockChatState.setInput).not.toHaveBeenCalled();
   });
 
   it.each([

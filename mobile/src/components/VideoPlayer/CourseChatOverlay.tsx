@@ -3,7 +3,6 @@ import {Image} from 'react-native';
 import React, {useEffect, useRef, useState} from 'react';
 import {
   Alert,
-  Dimensions,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -34,7 +33,7 @@ import {
   courseAssistantEntryMode,
   isGrantCourseAccess,
 } from './courseEntitlements';
-import {courseChatSheetLayout} from './courseChat/layout';
+import {courseChatViewportLayout} from './courseChat/layout';
 import {StatusView} from '../ui/PremiumUI';
 import {learnerCopy} from '../../constants/learnerCopy';
 
@@ -77,15 +76,10 @@ const CourseChatOverlay = ({
   const parentInsets = useSafeAreaInsets();
   const [insets, setInsets] = useState(parentInsets);
   const reducedMotion = useReducedMotion();
-  const {height: windowHeight, fontScale} = useWindowDimensions();
+  const {height: windowHeight} = useWindowDimensions();
   const [viewportHeight, setViewportHeight] = useState(windowHeight);
   const [choosingUpgrade, setChoosingUpgrade] = useState(false);
-  const sheetLayout = courseChatSheetLayout(
-    Dimensions.get('screen').height,
-    viewportHeight,
-    insets.top,
-    fontScale,
-  );
+  const viewportLayout = courseChatViewportLayout(viewportHeight, insets.top);
   const previousVisibleRef = useRef(false);
   const previousAssistantIncludedRef = useRef(true);
   const previousCourseIdRef = useRef(String(course.id));
@@ -269,7 +263,7 @@ const CourseChatOverlay = ({
                       paddingHorizontal: 6,
                       gap: 6,
                     },
-                    sheetLayout.compact && styles.compactHeader,
+                    viewportLayout.compact && styles.compactHeader,
                   ]}>
                   <ChatBackButton label="إغلاق" onPress={onClose} />
                   {course.image && (
@@ -318,7 +312,7 @@ const CourseChatOverlay = ({
                     attachments={attachments}
                     attachmentsEnabled={Boolean(course.chatAttachmentsEnabled)}
                     bottomInset={insets.bottom}
-                    inputMaxHeight={sheetLayout.inputMaxHeight}
+                    inputMaxHeight={viewportLayout.inputMaxHeight}
                     hasSendableInput={hasSendableInput}
                     input={input}
                     composerLocked={preparingSend}
