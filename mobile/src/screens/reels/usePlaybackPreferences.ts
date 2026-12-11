@@ -1,4 +1,8 @@
-import {isVideoQuality} from '../../config/playbackQuality';
+import {
+  isVideoQuality,
+  profileVideoQuality,
+  restoreDeviceVideoQuality,
+} from '../../config/playbackQuality';
 import {reelSpeeds} from '../../config/reelSpeeds';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {Alert} from 'react-native';
@@ -58,7 +62,7 @@ export const usePlaybackPreferences = (accountIdentity: string) => {
       const dataSaverPreference =
         savedQuality === 'data_saver' || savedQuality === 'توفير البيانات';
       const normalizedQuality = dataSaverPreference
-        ? '360p'
+        ? profileVideoQuality('data_saver')
         : savedQuality === 'تلقائي'
         ? 'auto'
         : savedQuality ?? 'auto';
@@ -153,11 +157,10 @@ export const usePlaybackPreferences = (accountIdentity: string) => {
       assertAccountSessionBoundary(boundary);
       if (!active) return;
       if (profile) {
-        const savedQuality =
-          local.savedQuality === 'data_saver' &&
-          profile.videoQualityPreference === '360p'
-            ? 'data_saver'
-            : profile.videoQualityPreference;
+        const savedQuality = restoreDeviceVideoQuality(
+          profile.videoQualityPreference,
+          local.savedQuality,
+        );
         const savedSpeed = profile.playbackSpeed;
         const accepted = {quality: false, speed: false};
         await withAccountPreferenceWrite(boundary, async () => {

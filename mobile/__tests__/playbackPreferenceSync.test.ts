@@ -2,6 +2,7 @@ const mockValues = new Map<string, unknown>();
 const mockSave = jest.fn();
 const mockRemove = jest.fn();
 const mockUpdate = jest.fn();
+const mockPutProfile = jest.fn();
 let mockBoundary = {scope: 'user-7', epoch: 0};
 
 jest.mock('../src/services/accountStorage', () => ({
@@ -18,11 +19,15 @@ jest.mock('../src/services/accountStorage', () => ({
   saveItem: (...args: unknown[]) => mockSave(...args),
   removeItem: (...args: unknown[]) => mockRemove(...args),
 }));
+jest.mock('../src/constants/api', () => ({
+  publicRequest: {put: (...args: unknown[]) => mockPutProfile(...args)},
+}));
 jest.mock('../src/services/roknApi', () => ({
   updatePlaybackPreferences: (...args: unknown[]) => mockUpdate(...args),
 }));
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {updatePlaybackPreferences} from '../src/services/api/accountProfile';
 import {resetDurableOutboxForTests} from '../src/services/durableOutbox';
 import {
   flushAccountWrites as flushPlaybackPreferenceWrites,
@@ -112,6 +117,29 @@ describe('durable playback preferences using the real account write queue', () =
       mockBoundary,
     );
     expect(await journal()).toBeUndefined();
+  });
+
+  it('retains the durable patch until the profile confirms every playback field', async () => {
+    const patch = {videoQualityPreference: 'data_saver', playbackSpeed: 1.5};
+    const saved = {id: 7, video_quality_preference: '360p'};
+    mockUpdate.mockImplementation(updatePlaybackPreferences);
+    mockPutProfile
+      .mockReset()
+      .mockResolvedValueOnce({data: {data: {...saved, playback_speed: 1}}})
+      .mockResolvedValueOnce({data: {data: {...saved, playback_speed: 1.5}}});
+
+    await write(patch);
+    expect(await readPendingPlaybackPreferences(mockBoundary)).toEqual(patch);
+    expect(mockPutProfile).toHaveBeenCalledTimes(1);
+
+    await flushPlaybackPreferenceWrites(mockBoundary);
+    expect(mockPutProfile).toHaveBeenNthCalledWith(2, 'user/profile', {
+      video_quality_preference: '360p',
+      playback_speed: 1.5,
+    });
+    expect(await journal()).toBeUndefined();
+    expect(mockValues.get(key('VIDEO_QUALITY'))).toBe('data_saver');
+    expect(mockValues.get(key('VIDEO_PLAYBACK_SPEED'))).toBe(1.5);
   });
 
   it('does not let a slow network block local changes or acknowledge a newer revision', async () => {

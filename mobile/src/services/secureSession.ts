@@ -88,7 +88,6 @@ export type SessionProfile = {
   review?: boolean;
   name?: string;
   job_title?: string;
-  portfolio_slug?: string;
   username?: string;
   avatar?: string;
   profile_image?: string;

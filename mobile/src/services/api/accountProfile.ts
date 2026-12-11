@@ -2,7 +2,7 @@ import {
   defaultReminderHour,
   reminderHours,
 } from '../../config/learningReminder';
-import {isVideoQuality} from '../../config/playbackQuality';
+import {isVideoQuality, profileVideoQuality} from '../../config/playbackQuality';
 import playbackSpeeds from '../../config/contracts/playback_speeds.json';
 import {publicRequest} from '../../constants/api';
 import {
@@ -27,7 +27,6 @@ export type Profile = {
   name: string;
   email: string;
   jobTitle: string;
-  portfolioSlug?: string;
   portfolioHeadline: string;
   portfolioUrl?: string;
   avatar?: string;
@@ -65,9 +64,6 @@ const profileFromPayload = (
         ? value.job_title ?? ''
         : fallback.jobTitle ?? '',
     ),
-    portfolioSlug: value.portfolio_slug
-      ? String(value.portfolio_slug)
-      : undefined,
     portfolioHeadline: String(
       Object.prototype.hasOwnProperty.call(value, 'portfolio_headline')
         ? value.portfolio_headline ?? ''
@@ -116,7 +112,6 @@ export const updateProfile = async (
     name,
     jobTitle,
     avatar,
-    portfolioSlug,
     portfolioHeadline,
     clientRequestId,
     expectedProfileRevision,
@@ -124,7 +119,6 @@ export const updateProfile = async (
     name: string;
     jobTitle?: string;
     avatar?: {uri: string; type?: string; fileName?: string; size?: number};
-    portfolioSlug?: string;
     portfolioHeadline?: string;
     clientRequestId: string;
     expectedProfileRevision: number;
@@ -137,7 +131,6 @@ export const updateProfile = async (
   form.append('expected_profile_revision', String(expectedProfileRevision));
   form.append('name', name);
   if (jobTitle !== undefined) form.append('job_title', jobTitle);
-  if (portfolioSlug) form.append('portfolio_slug', portfolioSlug);
   if (portfolioHeadline !== undefined) {
     form.append('portfolio_headline', portfolioHeadline);
   }
@@ -193,6 +186,27 @@ export const updateNotificationStatus = async (
   return saved;
 };
 
+const updateProfilePreferences = async (
+  body: Record<string, boolean | number | string>,
+  boundary: AccountSessionBoundary,
+): Promise<void> => {
+  if (!Object.keys(body).length) return;
+  assertAccountSessionBoundary(boundary);
+  const data = payload<unknown>(await publicRequest.put('user/profile', body));
+  assertAccountSessionBoundary(boundary);
+  // The durable write can retire only after the profile confirms every field.
+  if (
+    !isApiRecord(data) ||
+    Object.entries(body).some(([field, expected]) =>
+      typeof expected === 'boolean'
+        ? firstBoolean(data[field]) !== expected
+        : data[field] !== expected,
+    )
+  ) {
+    throw new Error('PROFILE_PREFERENCE_NOT_ACKNOWLEDGED');
+  }
+};
+
 export const updatePrivacyPreferences = async (
   input: {
     watchHistoryEnabled?: boolean;
@@ -219,22 +233,7 @@ export const updatePrivacyPreferences = async (
     body.learning_reminder_hour = input.learningReminderHour;
     body.learning_reminder_timezone = input.learningReminderTimezone;
   }
-  if (!Object.keys(body).length) return;
-  assertAccountSessionBoundary(boundary);
-  const data = payload<unknown>(await publicRequest.put('user/profile', body));
-  assertAccountSessionBoundary(boundary);
-  // HTTP success alone does not acknowledge a preference. In particular an
-  // older backend can ignore a new field and otherwise return a valid profile.
-  if (
-    !isApiRecord(data) ||
-    Object.entries(body).some(([field, expected]) =>
-      typeof expected === 'boolean'
-        ? firstBoolean(data[field]) !== expected
-        : data[field] !== expected,
-    )
-  ) {
-    throw new Error('PROFILE_PREFERENCE_NOT_ACKNOWLEDGED');
-  }
+  await updateProfilePreferences(body, boundary);
 };
 
 export const updatePlaybackPreferences = async (
@@ -247,16 +246,12 @@ export const updatePlaybackPreferences = async (
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   const body: Record<string, boolean | number | string> = {};
   if (input.videoQualityPreference) {
-    body.video_quality_preference =
-      input.videoQualityPreference === 'data_saver'
-        ? '360p'
-        : input.videoQualityPreference;
+    body.video_quality_preference = profileVideoQuality(
+      input.videoQualityPreference,
+    );
   }
   if (typeof input.playbackSpeed === 'number') {
     body.playback_speed = input.playbackSpeed;
   }
-  if (!Object.keys(body).length) return;
-  assertAccountSessionBoundary(boundary);
-  await publicRequest.put('user/profile', body);
-  assertAccountSessionBoundary(boundary);
+  await updateProfilePreferences(body, boundary);
 };

@@ -114,19 +114,29 @@ describe('profile identity write contract', () => {
   });
 
   it('returns the authoritative identity after an advanced revision', async () => {
-    mockPost.mockResolvedValue(response(3));
+    const saved = response(3).data.data;
+    mockPost.mockResolvedValue({
+      data: {
+        data: {
+          ...saved,
+          portfolio_slug: 'legacy-unlisted-slug',
+          portfolio_url: 'https://rokn.app/@legacy-unlisted-slug',
+        },
+      },
+    });
 
-    await expect(
-      updateProfile({
-        clientRequestId: '11111111-1111-4111-8111-111111111111',
-        expectedProfileRevision: 2,
-        jobTitle: '',
-        name: 'الاسم الجديد',
-      }),
-    ).resolves.toEqual(
+    const updated = await updateProfile({
+      clientRequestId: '11111111-1111-4111-8111-111111111111',
+      expectedProfileRevision: 2,
+      jobTitle: '',
+      name: 'الاسم الجديد',
+    });
+    expect(updated).not.toHaveProperty('portfolioSlug');
+    expect(updated).toEqual(
       expect.objectContaining({
         avatar: 'https://cdn.example.test/new.jpg',
         name: 'الاسم الجديد',
+        portfolioUrl: 'https://rokn.app/@legacy-unlisted-slug',
         profileRevision: 3,
       }),
     );

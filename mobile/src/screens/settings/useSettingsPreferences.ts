@@ -2,7 +2,7 @@ import {
   defaultReminderHour,
   reminderHours,
 } from '../../config/learningReminder';
-import {isStoredQuality} from '../../config/playbackQuality';
+import {isStoredQuality, restoreDeviceVideoQuality} from '../../config/playbackQuality';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useFocusEffect} from '@react-navigation/native';
 import {Alert} from 'react-native';
@@ -353,10 +353,10 @@ export const useSettingsPreferences = ({
             );
           }
           const profileQuality = normalizeStoredQuality(
-            savedPreferencesRef.current.quality === 'data_saver' &&
-              remoteProfile.videoQualityPreference === '360p'
-              ? 'data_saver'
-              : remoteProfile.videoQualityPreference,
+            restoreDeviceVideoQuality(
+              remoteProfile.videoQualityPreference,
+              savedPreferencesRef.current.quality,
+            ),
           );
           await withSettingsScopeWrite(boundary, async () => {
             const pendingReminder = await readPendingPrivacyPreferences(
