@@ -1,11 +1,11 @@
 {
   "schemaVersion": 2,
-  "generatedFrom": "Retained installed source records matched by exact Pod version, source and SPEC CHECKSUM. Local slider source bound to its installed npm package and lock integrity. Manifest digest is the expected normalized Podfile.lock digest.",
+  "generatedFrom": "Podfile.lock exact roots, CocoaPods SPEC CHECKSUMS, Pods/Manifest.lock, and installed source bytes",
   "podfileChecksum": "bc486f7163589e6fd01f35b3c3bd18386b55b0b9",
   "cocoapodsVersion": "1.16.2",
-  "manifestSha256": "848a44cf78918c2cc10738ad0e454e19ad21eaf336e029b6377a70d54f2a05d3",
-  "installedSourceCount": 125,
-  "dependencyCount": 127,
+  "manifestSha256": "cd9c3da85acf37fab1474f12a1266a2a1534b383999601280f818737ff2efa8b",
+  "installedSourceCount": 127,
+  "dependencyCount": 129,
   "dependencies": [
     {
       "name": "BVLinearGradient",
@@ -5173,6 +5173,48 @@
       }
     },
     {
+      "name": "react-native-keyboard-controller",
+      "version": "1.20.7",
+      "coordinate": "react-native-keyboard-controller@1.20.7",
+      "specChecksum": "7104a3b25e178a97bd7071e13b0e6ba3e08592b2",
+      "firstPartyGenerated": false,
+      "sourceKind": "external",
+      "externalSource": {
+        "path": "../node_modules/react-native-keyboard-controller"
+      },
+      "sourceReference": {
+        "path": "../node_modules/react-native-keyboard-controller"
+      },
+      "specSha256": "4caf89c89c8a97e153feae0aba4a903a33b44474da095ff428fe51a4db2744e7",
+      "selectedLicenses": [
+        "MIT"
+      ],
+      "licenseMetadata": {
+        "type": null,
+        "file": null
+      },
+      "owningNpmPackage": {
+        "coordinate": "react-native-keyboard-controller@1.20.7",
+        "license": "MIT"
+      },
+      "upstreamLegalDocument": null,
+      "exactLicenseSelection": null,
+      "legalDocumentSha256s": [
+        "53a5febacd8d261babd140312796e68df45114d84f48f69f7084999b318c85d5",
+        "8f08c824b2bb54eda2b6ee6053d2eeed46877b3b7b2ef3f60fc2b9fa580f54b2"
+      ],
+      "reviewedAbsence": null,
+      "installedLegalDocumentSha256s": [
+        "53a5febacd8d261babd140312796e68df45114d84f48f69f7084999b318c85d5"
+      ],
+      "installedSource": {
+        "kind": "npm-lock-sri",
+        "npmCoordinate": "react-native-keyboard-controller@1.20.7",
+        "npmIntegrity": "sha512-G8S5jz1FufPrcL1vPtReATx+jJhT/j+sTqxMIb30b1z7cYEfMlkIzOCyaHgf6IMB2KA9uBmnA5M6ve2A9Ou4kw==",
+        "sourceLocation": "npm:react-native-keyboard-controller@1.20.7"
+      }
+    },
+    {
       "name": "react-native-netinfo",
       "version": "11.5.2",
       "coordinate": "react-native-netinfo@11.5.2",
@@ -5212,6 +5254,54 @@
         "npmCoordinate": "@react-native-community/netinfo@11.5.2",
         "npmIntegrity": "sha512-/g0m65BtX9HU+bPiCH2517bOHpEIUsGrWFXDzi1a5nNKn5KujQgm04WhL7/OSXWKHyrT8VVtUoJA0XKRxueBpQ==",
         "sourceLocation": "npm:@react-native-community/netinfo@11.5.2"
+      }
+    },
+    {
+      "name": "react-native-render-html",
+      "version": "6.3.4",
+      "coordinate": "react-native-render-html@6.3.4",
+      "specChecksum": "984dfe2294163d04bf5fe25d7c9f122e60e05ebe",
+      "firstPartyGenerated": false,
+      "sourceKind": "external",
+      "externalSource": {
+        "path": "../node_modules/react-native-render-html"
+      },
+      "sourceReference": {
+        "path": "../node_modules/react-native-render-html"
+      },
+      "specSha256": "99ffca0f2a051630e8f54d36d5a48b5f16554714d430ccb9d29721c086d4eefd",
+      "selectedLicenses": [
+        "BSD-2-Clause"
+      ],
+      "licenseMetadata": {
+        "type": null,
+        "file": null
+      },
+      "owningNpmPackage": {
+        "coordinate": "react-native-render-html@6.3.4",
+        "license": "BSD-2-Clause"
+      },
+      "upstreamLegalDocument": {
+        "gitHead": "1a429f4ef7d9677884cb914d5ee93183a7c4367d",
+        "integrity": "sha512-H2jSMzZjidE+Wo3qCWPUMU1nm98Vs2SGCvQCz/i6xf0P3Y9uVtG/b0sDbG/cYFir2mSYBYCIlS1Dv0WC1LjYig==",
+        "license": "BSD-2-Clause",
+        "path": "scripts/licenses/upstream/meliorence-react-native-render-html-4dfc860-LICENSE",
+        "sha256": "4dfc8608608246db041f26d4d51a28f218b5c3d517acfd5b622f0a7e22be73a8",
+        "sourceUrl": "https://github.com/meliorence/react-native-render-html/blob/1a429f4ef7d9677884cb914d5ee93183a7c4367d/LICENSE",
+        "npmCoordinate": "react-native-render-html@6.3.4"
+      },
+      "exactLicenseSelection": null,
+      "legalDocumentSha256s": [
+        "0e57eeaccc07eadeb2c7f720ab2601ef37e02fbc6a86cd6667caf7bf5c614de6",
+        "4dfc8608608246db041f26d4d51a28f218b5c3d517acfd5b622f0a7e22be73a8"
+      ],
+      "reviewedAbsence": null,
+      "installedLegalDocumentSha256s": [],
+      "installedSource": {
+        "kind": "npm-lock-sri",
+        "npmCoordinate": "react-native-render-html@6.3.4",
+        "npmIntegrity": "sha512-H2jSMzZjidE+Wo3qCWPUMU1nm98Vs2SGCvQCz/i6xf0P3Y9uVtG/b0sDbG/cYFir2mSYBYCIlS1Dv0WC1LjYig==",
+        "sourceLocation": "npm:react-native-render-html@6.3.4"
       }
     },
     {
@@ -5603,6 +5693,30 @@
       "sources": [
         {
           "source": "installed-pod:SocketRocket@0.7.1",
+          "path": "LICENSE"
+        }
+      ]
+    },
+    {
+      "sha256": "4dfc8608608246db041f26d4d51a28f218b5c3d517acfd5b622f0a7e22be73a8",
+      "text": "Copyright (c) 2021, Maxime Bertonnier, Jules Sam. Randolph\nAll rights reserved.\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are met:\n\n* Redistributions of source code must retain the above copyright notice, this\n  list of conditions and the following disclaimer.\n\n* Redistributions in binary form must reproduce the above copyright notice,\n  this list of conditions and the following disclaimer in the documentation\n  and/or other materials provided with the distribution.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\"\nAND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE\nIMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE\nDISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE\nFOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL\nDAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR\nSERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER\nCAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,\nOR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE\nOF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
+      "sources": [
+        {
+          "source": "upstream:https://github.com/meliorence/react-native-render-html/blob/1a429f4ef7d9677884cb914d5ee93183a7c4367d/LICENSE",
+          "path": "scripts/licenses/upstream/meliorence-react-native-render-html-4dfc860-LICENSE"
+        }
+      ]
+    },
+    {
+      "sha256": "53a5febacd8d261babd140312796e68df45114d84f48f69f7084999b318c85d5",
+      "text": "MIT License\n\nCopyright (c) 2021 Kiryl Ziusko\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+      "sources": [
+        {
+          "source": "installed-pod:react-native-keyboard-controller@1.20.7",
+          "path": "LICENSE"
+        },
+        {
+          "source": "npm:react-native-keyboard-controller@1.20.7",
           "path": "LICENSE"
         }
       ]

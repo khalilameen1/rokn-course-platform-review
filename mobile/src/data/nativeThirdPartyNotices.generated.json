@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "androidDependencyCount": 266,
   "androidProjectComponentCount": 25,
-  "podDependencyCount": 127,
+  "podDependencyCount": 129,
   "android": [
     {
       "coordinate": "androidx.activity:activity-ktx:1.9.3",
@@ -3316,9 +3316,25 @@
       "firstPartyGenerated": false
     },
     {
+      "coordinate": "react-native-keyboard-controller@1.20.7",
+      "licenses": [
+        "MIT"
+      ],
+      "legalDocumentCount": 2,
+      "firstPartyGenerated": false
+    },
+    {
       "coordinate": "react-native-netinfo@11.5.2",
       "licenses": [
         "MIT"
+      ],
+      "legalDocumentCount": 2,
+      "firstPartyGenerated": false
+    },
+    {
+      "coordinate": "react-native-render-html@6.3.4",
+      "licenses": [
+        "BSD-2-Clause"
       ],
       "legalDocumentCount": 2,
       "firstPartyGenerated": false
@@ -3409,5 +3425,5 @@
       ]
     }
   ],
-  "inventoryHash": "d2018ea88af028db1672c4d742bbe746f1b1f388ea160037927a51dbd39d19c0"
+  "inventoryHash": "adc894f2e4bdcdb07d9a92ad6440779ec5fbbeae0c5fc19704b02aa296c2021e"
 }
