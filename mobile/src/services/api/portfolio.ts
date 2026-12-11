@@ -385,15 +385,35 @@ export const deletePortfolioMedia = async (
   portfolioId: string,
   mediaId: string,
   ownerBoundary?: AccountSessionBoundary,
-): Promise<void> => {
+): Promise<PortfolioItem | null> => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   assertAccountSessionBoundary(boundary);
+  let receipt: unknown;
   try {
-    await publicRequest.delete(`portfolio/${portfolioId}/media/${mediaId}`);
-    assertAccountSessionBoundary(boundary);
+    receipt = payload(
+      await publicRequest.delete(`portfolio/${portfolioId}/media/${mediaId}`),
+    );
   } catch (error) {
     assertAccountSessionBoundary(boundary);
     if (!alreadyDeleted(error)) throw error;
+  }
+  assertAccountSessionBoundary(boundary);
+  if (
+    isApiRecord(receipt) &&
+    Object.prototype.hasOwnProperty.call(receipt, 'item')
+  ) {
+    return receipt.item === null
+      ? null
+      : mapPortfolioMutation(receipt.item, portfolioId);
+  }
+
+  // Older servers acknowledge the deletion without sending the current project.
+  try {
+    return await getPortfolioItem(portfolioId, boundary);
+  } catch (error) {
+    assertAccountSessionBoundary(boundary);
+    if (!alreadyDeleted(error)) throw error;
+    return null;
   }
 };
 

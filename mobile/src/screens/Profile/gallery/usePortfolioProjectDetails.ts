@@ -119,7 +119,6 @@ export const usePortfolioProjectDetails = ({
     previewMedia,
     reconcileProject,
     refreshOpenProject,
-    removeMediaLocally,
     selected,
     selectedRef,
     selectPreviewMedia,
@@ -639,26 +638,43 @@ export const usePortfolioProjectDetails = ({
               if (deleteStarted || mutationFlightRef.current !== flight) return;
               deleteStarted = true;
               const generation = detailGenerationRef.current;
-              void captureBoundary()
-                .then(boundary =>
-                  deletePortfolioMedia(current.id, media.id, boundary),
-                )
-                .then(() => {
+              void (async () => {
+                try {
+                  const boundary = await captureBoundary();
+                  const item = await deletePortfolioMedia(
+                    current.id,
+                    media.id,
+                    boundary,
+                  );
+                  assertAccountSessionBoundary(boundary);
                   if (!mountedRef.current) return;
-                  removeMediaLocally(current.id, media.id, generation);
-                })
-                .catch(error => {
+                  if (item) {
+                    commitRemoteProject(item, generation);
+                    return;
+                  }
+                  setLibraryProjects(projects =>
+                    projects.filter(project => project.id !== current.id),
+                  );
+                  if (
+                    detailGenerationRef.current === generation &&
+                    selectedRef.current?.id === current.id
+                  ) {
+                    closeProject();
+                  }
+                } catch (error) {
                   if (
                     !isPortfolioAccountChangedError(error) &&
                     mountedRef.current
                   ) {
                     Alert.alert(
-                      'تعذّر حذف الملف',
+                      'تعذّر تأكيد حالة المشروع',
                       learnerErrorMessage(error, learnerCopy.retry),
                     );
                   }
-                })
-                .finally(() => finishMutation(flight));
+                } finally {
+                  finishMutation(flight);
+                }
+              })();
             },
           },
         ],
@@ -668,12 +684,14 @@ export const usePortfolioProjectDetails = ({
     [
       beginMutation,
       captureBoundary,
+      closeProject,
+      commitRemoteProject,
       detailGenerationRef,
       finishMutation,
       mountedRef,
-      removeMediaLocally,
       saving,
       selectedRef,
+      setLibraryProjects,
     ],
   );
 

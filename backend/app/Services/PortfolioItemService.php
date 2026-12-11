@@ -496,6 +496,14 @@ final readonly class PortfolioItemService
         return $item ? $this->resource($item) : null;
     }
 
+    /** @return array{already_deleted: bool, item: ?PortfolioItemResource} */
+    public function removeMedia(User $user, int $itemId, int $mediaId): array
+    {
+        $deleted = $this->mediaMutations->deleteMedia($user, $itemId, $mediaId);
+
+        return ['already_deleted' => ! $deleted, 'item' => $this->show($user, $itemId)];
+    }
+
     /**
      * Owner edits. is_public=false hides the project from the public link
      * at once, without deleting it or waiting for review.

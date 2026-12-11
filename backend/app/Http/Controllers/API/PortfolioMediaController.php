@@ -13,8 +13,8 @@ use App\Http\Resources\PortfolioMediaResource;
 use App\Models\PortfolioMedia;
 use App\Models\User;
 use App\Services\ApiResponseService;
+use App\Services\PortfolioItemService;
 use App\Services\PortfolioMediaAuthoringService;
-use App\Services\PortfolioMediaMutationService;
 use App\Support\UnicodeText;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
@@ -26,7 +26,7 @@ final class PortfolioMediaController extends Controller
 {
     public function __construct(
         private PortfolioMediaAuthoringService $mediaAuthoring,
-        private PortfolioMediaMutationService $mediaMutations,
+        private PortfolioItemService $items,
         private ApiResponseService $responses
     ) {}
 
@@ -144,9 +144,11 @@ final class PortfolioMediaController extends Controller
     {
         /** @var User $user */
         $user = auth('api')->user();
-        $deleted = $this->mediaMutations->deleteMedia($user, (int) $id, (int) $mediaId);
 
-        return $this->responses->success(['already_deleted' => ! $deleted], 'تم حذف الملف');
+        return $this->responses->success(
+            $this->items->removeMedia($user, (int) $id, (int) $mediaId),
+            'تم حذف الملف'
+        );
     }
 
     private function mediaResponse(PortfolioMedia $media, bool $replayed): JsonResponse

@@ -491,6 +491,37 @@ final class PortfolioPublicationTest extends TestCase
         self::assertSame([$approved->id => false, $later->id => false], $live());
     }
 
+    public function test_media_deletion_returns_the_current_project_when_only_an_unpublished_file_remains(): void
+    {
+        $owner = $this->owner();
+        $item = $this->work($owner, 'Published work with a later draft file');
+        $publishedMedia = $item->mediaFiles()->sole();
+        $item->forceFill(['cover_media_id' => $publishedMedia->id])->save();
+        $this->approve($owner);
+        $draft = $item->mediaFiles()->create([
+            'file_path' => 'portfolio/new-draft.jpg',
+            'file_type' => 'image',
+            'content_sha256' => str_repeat('b', 64),
+        ]);
+        $publicUrl = RoknPublicUrl::portfolioProject($owner->portfolio_slug, $item->public_id);
+        $this->get($publicUrl)->assertOk();
+
+        $path = "/api/v1/portfolio/{$item->id}/media/{$publishedMedia->id}";
+        $this->actingAs($owner, 'api')->deleteJson($path)->assertOk()
+            ->assertJsonPath('data.already_deleted', false)
+            ->assertJsonPath('data.item.id', $item->id)
+            ->assertJsonPath('data.item.is_live', false)
+            ->assertJsonPath('data.item.cover_media_id', null)
+            ->assertJsonPath('data.item.uploaded_media_count', 1)
+            ->assertJsonPath('data.item.media.0.id', $draft->id);
+
+        $this->get($publicUrl)->assertNotFound();
+        $this->deleteJson($path)->assertOk()
+            ->assertJsonPath('data.already_deleted', true)
+            ->assertJsonPath('data.item.is_live', false)
+            ->assertJsonPath('data.item.media.0.id', $draft->id);
+    }
+
     public function test_new_certificate_qr_points_at_a_live_portfolio_while_a_newer_draft_waits(): void
     {
         $owner = $this->owner();

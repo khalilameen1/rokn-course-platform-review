@@ -13,7 +13,6 @@ import {
 import {remainingServerMilliseconds} from '../../../utils/serverClock';
 import {
   appendPortfolioMediaToProject,
-  removePortfolioMediaFromProject,
   toPortfolioProject,
   type Project,
 } from './portfolioModel';
@@ -233,33 +232,6 @@ export const usePortfolioProjectSelection = ({
     mediaRefreshAttemptsRef.current.clear();
   }, [cancelDetailLoad]);
 
-  const removeMediaLocally = useCallback(
-    (projectId: string, mediaId: string, detailGeneration: number) => {
-      setLibraryProjects(projects =>
-        projects.map(project =>
-          project.id === projectId
-            ? removePortfolioMediaFromProject(project, mediaId)
-            : project,
-        ),
-      );
-      if (
-        detailGenerationRef.current !== detailGeneration ||
-        selectedRef.current?.id !== projectId
-      ) {
-        return;
-      }
-      const next = removePortfolioMediaFromProject(
-        selectedRef.current,
-        mediaId,
-      );
-      setSelected(next);
-      if (previewMediaRef.current?.id === mediaId) {
-        setPreviewMedia(next.media.find(candidate => candidate.uri) || null);
-      }
-    },
-    [setLibraryProjects],
-  );
-
   const selectPreviewMedia = useCallback((media: PortfolioMedia) => {
     if (!media.uri) return;
     previewMediaRef.current = media;
@@ -311,7 +283,6 @@ export const usePortfolioProjectSelection = ({
     previewMedia,
     reconcileProject,
     refreshOpenProject,
-    removeMediaLocally,
     selected,
     selectedRef,
     selectPreviewMedia,

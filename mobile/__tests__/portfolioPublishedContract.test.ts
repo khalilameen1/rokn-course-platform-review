@@ -1,11 +1,13 @@
 const mockGet = jest.fn();
 const mockPut = jest.fn();
 const mockPost = jest.fn();
+const mockDelete = jest.fn();
 jest.mock('../src/constants/api', () => ({
   publicRequest: {
     get: (...args: unknown[]) => mockGet(...args),
     put: (...args: unknown[]) => mockPut(...args),
     post: (...args: unknown[]) => mockPost(...args),
+    delete: (...args: unknown[]) => mockDelete(...args),
   },
 }));
 jest.mock('../src/services/accountStorage', () => ({
@@ -22,6 +24,7 @@ import {
   normalizePortfolioChips,
 } from '../src/services/api/portfolioContract';
 import {
+  deletePortfolioMedia,
   getEligibleProjectPage,
   getPortfolioPage,
   portfolioItemPatchBody,
@@ -30,9 +33,7 @@ import {
 } from '../src/services/api/portfolio';
 import {
   appendPortfolioMediaToProject,
-  fallbackPortfolioCover,
   portfolioProjectShareUrl,
-  removePortfolioMediaFromProject,
   toPortfolioProject,
 } from '../src/screens/Profile/gallery/portfolioModel';
 import {portfolioSharingNotice} from '../src/screens/Profile/portfolioState';
@@ -67,7 +68,7 @@ const itemDto = (fields: Record<string, unknown> = {}) => ({
 describe('published portfolio contract', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('preserves the selected cover on append and picks the next image on removal', () => {
+  it('preserves the selected cover on append', () => {
     const item = mapPortfolioItem(
       itemDto({
         cover_media_id: 2,
@@ -95,12 +96,47 @@ describe('published portfolio contract', () => {
       status: 'ready',
     });
     expect(added.cover).toEqual({uri: 'https://cdn/small.webp'});
-    const removed = removePortfolioMediaFromProject(added, '2');
-    expect(removed.coverMediaId).toBeUndefined();
-    expect(removed.cover).toEqual({uri: 'https://cdn/first.webp'});
-    expect(removePortfolioMediaFromProject(removed, '1').cover).toEqual(
-      fallbackPortfolioCover,
-    );
+  });
+
+  it('takes the cover and visibility after deletion from the project in the receipt', async () => {
+    const [remaining] = itemDto().media;
+    mockDelete.mockResolvedValueOnce({
+      data: {
+        data: {
+          already_deleted: false,
+          item: itemDto({
+            cover_media_id: null,
+            is_live: false,
+            media: [remaining],
+            uploaded_media_count: 1,
+          }),
+        },
+      },
+    });
+
+    const returned = await deletePortfolioMedia('9', '2');
+
+    expect(mockDelete).toHaveBeenCalledWith('portfolio/9/media/2');
+    expect(returned).toMatchObject({coverUri: remaining.image_url, live: false});
+    expect(returned?.coverMediaId).toBeUndefined();
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+
+  it('reads the same project after an older deletion acknowledgment', async () => {
+    const [remaining] = itemDto().media;
+    mockDelete.mockResolvedValueOnce({data: {data: {already_deleted: true}}});
+    mockGet.mockResolvedValueOnce({
+      data: {
+        data: itemDto({is_live: false, media: [remaining], uploaded_media_count: 1}),
+      },
+    });
+
+    await expect(deletePortfolioMedia('9', '2')).resolves.toMatchObject({
+      id: '9',
+      live: false,
+      uploadedMediaCount: 1,
+    });
+    expect(mockGet).toHaveBeenCalledWith('portfolio/9');
   });
 
   it('uses the thumbnail on the grid and keeps the artwork in the project', () => {

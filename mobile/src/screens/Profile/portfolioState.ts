@@ -4,7 +4,6 @@ import {MAX_PORTFOLIO_MEDIA_COUNT} from '../../services/portfolioMediaPolicy';
 type PortfolioMediaState = {
   media: Array<{id: string; status?: 'ready' | 'processing' | 'failed'}>;
   uploadedMediaCount?: number;
-  expectedMediaCount?: number;
   // Older offline snapshots have no owner publication state.
   publicationState?: PortfolioItem['publicationState'];
   shareReady: boolean;
@@ -50,23 +49,6 @@ export const portfolioPublicationDisposition = (
   return item.media.some(media => media.status === 'processing')
     ? 'retry'
     : 'incomplete';
-};
-
-export const portfolioLifecycleAfterMediaRemoval = (
-  item: PortfolioMediaState,
-  remainingVisibleMediaCount: number,
-): Pick<PortfolioMediaState, 'uploadedMediaCount' | 'shareReady' | 'publicationState'> => {
-  const uploadedMediaCount = Math.max(
-    0,
-    remainingVisibleMediaCount,
-    portfolioMediaCount(item) - 1,
-  );
-
-  return {
-    uploadedMediaCount,
-    publicationState: uploadedMediaCount > 0 ? item.publicationState : 'draft',
-    shareReady: uploadedMediaCount > 0 && item.shareReady,
-  };
 };
 
 export const portfolioSharingNotice = (profile: PortfolioProfile | null) =>

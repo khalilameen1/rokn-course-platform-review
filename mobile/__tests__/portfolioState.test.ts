@@ -1,12 +1,11 @@
 import {
   isShareablePortfolioItem,
-  portfolioLifecycleAfterMediaRemoval,
   portfolioMediaSlots,
   portfolioAction,
   portfolioPublicationDisposition,
 } from '../src/screens/Profile/portfolioState';
 
-describe('portfolio local lifecycle mirror', () => {
+describe('portfolio actions', () => {
   it('retries publication only while uploaded media is genuinely processing', () => {
     expect(
       portfolioPublicationDisposition({
@@ -92,48 +91,5 @@ describe('portfolio local lifecycle mirror', () => {
         uploadedMediaCount: 12,
       }),
     ).toBe(0);
-  });
-
-  it('stops sharing after the last expected file is removed', () => {
-    expect(
-      portfolioLifecycleAfterMediaRemoval(
-        {
-          media: [{id: 'last'}],
-          uploadedMediaCount: 1,
-          expectedMediaCount: 1,
-          publicationState: 'published',
-          shareReady: true,
-        },
-        0,
-      ),
-    ).toEqual({uploadedMediaCount: 0, publicationState: 'draft', shareReady: false});
-
-    expect(
-      portfolioLifecycleAfterMediaRemoval(
-        {
-          media: [{id: 'legacy-last'}],
-          uploadedMediaCount: 1,
-          expectedMediaCount: 0,
-          publicationState: 'published',
-          shareReady: true,
-        },
-        0,
-      ),
-    ).toEqual({uploadedMediaCount: 0, publicationState: 'draft', shareReady: false});
-  });
-
-  it('keeps a completed item ready while other server media remain', () => {
-    expect(
-      portfolioLifecycleAfterMediaRemoval(
-        {
-          media: [{id: 'cover'}],
-          uploadedMediaCount: 5,
-          expectedMediaCount: 5,
-          publicationState: 'published',
-          shareReady: true,
-        },
-        0,
-      ),
-    ).toEqual({uploadedMediaCount: 4, publicationState: 'published', shareReady: true});
   });
 });

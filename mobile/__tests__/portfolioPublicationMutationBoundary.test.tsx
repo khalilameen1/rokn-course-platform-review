@@ -145,7 +145,9 @@ describe('portfolio publication versus newer mutations', () => {
     mountedRef.current = true;
     jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     mockGetItem.mockResolvedValue(item());
-    mockDeleteMedia.mockResolvedValue(undefined);
+    mockDeleteMedia.mockResolvedValue(
+      item({media: [], uploadedMediaCount: 0, publicationState: 'draft'}),
+    );
     await settle(() => {
       renderer = TestRenderer.create(<Harness />);
     });
@@ -292,6 +294,32 @@ describe('portfolio publication versus newer mutations', () => {
     });
     expect(projects[0].title).toBe('العنوان المحفوظ');
     expect(owner.selected?.title).toBe('العنوان المحفوظ');
+  });
+
+  it('uses the deletion receipt when the remaining file is still private', async () => {
+    mockGetItem.mockResolvedValueOnce(
+      published({
+        media: [readyMedia, newMedia],
+        uploadedMediaCount: 2,
+        coverMediaId: readyMedia.id,
+      }),
+    );
+    await settle(() => owner.openProject(projects[0]));
+    expect(owner.selected?.shareReady).toBe(true);
+    mockDeleteMedia.mockResolvedValueOnce(
+      published({media: [newMedia], uploadedMediaCount: 1, live: false}),
+    );
+
+    await settle(() => owner.removeSelectedMedia(readyMedia));
+    const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2];
+    await settle(() =>
+      buttons?.find(button => button.text === 'حذف')?.onPress?.(),
+    );
+
+    expect(owner.selected?.media.map(media => media.id)).toEqual([newMedia.id]);
+    expect(owner.selected?.coverMediaId).toBeUndefined();
+    expect(owner.selected?.shareReady).toBe(false);
+    expect(projects[0].shareReady).toBe(false);
   });
 
   it('saving edits never publishes a draft in the background', async () => {

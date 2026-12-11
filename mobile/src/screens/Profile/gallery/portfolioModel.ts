@@ -3,7 +3,6 @@ import {DEFAULT_MEDIA_COVER} from '../../../assets/mediaArtwork';
 import type {PortfolioItem, PortfolioMedia} from '../../../services/roknApi';
 import {portfolioCoverUri} from '../../../services/api/portfolioContract';
 import {trustedPortfolioShareUrl} from '../../../services/publicLinks';
-import {portfolioLifecycleAfterMediaRemoval} from '../portfolioState';
 
 export type Project = {
   id: string;
@@ -97,24 +96,6 @@ export const appendPortfolioMediaToProject = (
   const coverUri = portfolioCoverUri(next.media, project.coverMediaId);
   if (coverUri) next.cover = {uri: coverUri};
   return next;
-};
-
-export const removePortfolioMediaFromProject = (
-  project: Project,
-  mediaId: string,
-): Project => {
-  const media = project.media.filter(candidate => candidate.id !== mediaId);
-  // Deleting the chosen cover clears it on the server too.
-  const coverMediaId =
-    project.coverMediaId === mediaId ? undefined : project.coverMediaId;
-  const coverUri = portfolioCoverUri(media, coverMediaId);
-  return {
-    ...project,
-    media,
-    coverMediaId,
-    ...portfolioLifecycleAfterMediaRemoval(project, media.length),
-    cover: coverUri ? {uri: coverUri} : fallbackPortfolioCover,
-  };
 };
 
 /** Server order: featured first, then the owner's order, newest first. */
