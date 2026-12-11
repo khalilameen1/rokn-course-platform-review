@@ -189,7 +189,7 @@ final class ProductionCapabilityTest extends TestCase
             'snapshot_at' => $snapshotAt->toIso8601String(),
             'provider' => 'test',
         ]);
-        $evidence->write($this->restoreEvidencePath, $common + [
+        $evidence->writeRestoreDrill($this->restoreEvidencePath, $common + [
             'verified_at' => now()->toIso8601String(),
             'snapshot_at' => $snapshotAt->toIso8601String(),
             'checkpoint_at' => $snapshotAt->copy()->subSeconds(30)->toIso8601String(),
@@ -222,6 +222,35 @@ final class ProductionCapabilityTest extends TestCase
         self::assertTrue(app(ProductionCapabilityService::class)->report()['capabilities']['bunny']['ready']);
         $check = new \ReflectionMethod($preflight, 'configurationFailures');
         self::assertSame([], array_values(array_filter($check->invoke($preflight), fn (string $failure): bool => str_starts_with($failure, 'Bunny '))));
+    }
+
+    public function test_restore_requires_current_financial_audit_evidence(): void
+    {
+        $evidence = app(RecoveryEvidenceService::class);
+        $restore = $evidence->readSigned($this->restoreEvidencePath);
+        self::assertIsArray($restore);
+        unset($restore['financial_audit_version']);
+        $evidence->write($this->restoreEvidencePath, $restore);
+
+        self::assertSame($restore, $evidence->readSigned($this->restoreEvidencePath));
+        $legacy = $evidence->readiness();
+        self::assertTrue($legacy['checks']['restore_evidence_signed']);
+        self::assertTrue($legacy['checks']['restore_drill_recent']);
+        self::assertFalse($legacy['checks']['financial_consistent']);
+        self::assertFalse($legacy['ready']);
+
+        $evidence->writeRestoreDrill($this->restoreEvidencePath, $restore);
+        $verified = $evidence->readiness();
+        self::assertTrue($verified['checks']['financial_consistent']);
+        self::assertTrue($verified['ready']);
+
+        $evidence->writeRestoreDrill($this->restoreEvidencePath, array_replace($restore, [
+            'financial_issues' => 2,
+        ]));
+        $failed = $evidence->readiness();
+        self::assertTrue($failed['checks']['restore_evidence_signed']);
+        self::assertFalse($failed['checks']['financial_consistent']);
+        self::assertFalse($failed['ready']);
     }
 
     public function test_recovery_readiness_uses_the_checkpoint_from_the_restored_backup(): void

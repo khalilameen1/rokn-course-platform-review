@@ -192,7 +192,7 @@ final class VerifyRestoreDrill extends Command
                 'sampled_objects' => $sampledObjects,
                 'missing_objects' => $missingObjects,
             ];
-            $evidence->write($evidencePath, $payload);
+            $evidence->writeRestoreDrill($evidencePath, $payload);
 
             if ($pendingMigrations + $financialIssues + $orphanRecords + $missingObjects > 0) {
                 throw new RuntimeException(sprintf(

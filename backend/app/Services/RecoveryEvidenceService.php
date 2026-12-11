@@ -12,6 +12,8 @@ use Throwable;
 
 final class RecoveryEvidenceService
 {
+    private const RESTORE_FINANCIAL_AUDIT_VERSION = 1;
+
     public function __construct(private readonly RecoveryCheckpointService $checkpoints) {}
 
     /** @return array<string,mixed> */
@@ -46,7 +48,8 @@ final class RecoveryEvidenceService
             'rpo_verified' => $this->checkpointLagWithinTarget($checkpointLag),
             'rto_verified' => $this->restoreDurationWithinTarget($restoreDuration),
             'schema_current' => isset($restore['pending_migrations']) && (int) $restore['pending_migrations'] === 0,
-            'financial_consistent' => isset($restore['financial_issues']) && (int) $restore['financial_issues'] === 0,
+            'financial_consistent' => ($restore['financial_audit_version'] ?? null) === self::RESTORE_FINANCIAL_AUDIT_VERSION
+                && ($restore['financial_issues'] ?? null) === 0,
             'sampled_objects_present' => isset($restore['missing_objects']) && (int) $restore['missing_objects'] === 0,
             'no_orphan_records' => isset($restore['orphan_records']) && (int) $restore['orphan_records'] === 0,
         ];
@@ -147,6 +150,13 @@ final class RecoveryEvidenceService
         }
 
         return hash_hmac('sha256', json_encode($this->canonical($payload), JSON_THROW_ON_ERROR), $key);
+    }
+
+    /** @param array<string,mixed> $payload */
+    public function writeRestoreDrill(string $path, array $payload): void
+    {
+        $payload['financial_audit_version'] = self::RESTORE_FINANCIAL_AUDIT_VERSION;
+        $this->write($path, $payload);
     }
 
     /** @param array<string,mixed> $payload */
