@@ -9,12 +9,16 @@ use App\Http\Middleware\RequireAdminMfa;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\PlaybackSession;
+use App\Models\StaffMember;
+use App\Services\PlaybackMetricsService;
+use App\Services\PlaybackOperationsService;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 final class FilamentPlaybackOperationsTest extends TestCase
@@ -59,6 +63,39 @@ final class FilamentPlaybackOperationsTest extends TestCase
     {
         $this->actingAs(User::query()->forceCreate(['role' => 'moderator', 'active' => true]), 'web');
         $this->get(PlaybackOperations::getUrl())->assertForbidden();
+    }
+
+    public function test_unused_preloads_are_closed_but_excluded_from_the_monitor_and_rollups(): void
+    {
+        $watched = $this->playbackSession(true);
+        $watched->forceFill(['last_error_code' => 'BUFFER_TIMEOUT'])->save();
+        $preload = $this->playbackSession(true);
+        $preload->forceFill(['last_heartbeat_at' => null, 'last_position_seconds' => 0])->save();
+        $freshPreload = $this->playbackSession(false);
+        $freshPreload->forceFill(['started_at' => now(), 'last_heartbeat_at' => null, 'last_position_seconds' => 0])->save();
+
+        $snapshot = app(PlaybackOperationsService::class)->snapshot();
+        self::assertSame(0, $snapshot['summary']['active']);
+        self::assertSame(1, $snapshot['summary']['stale']);
+        self::assertSame(1, $snapshot['summary']['sessions']);
+        Livewire::test(PlaybackOperations::class)->assertSee('توقف التحميل المؤقت')
+            ->assertCanNotSeeTableRecords([$preload->id, $freshPreload->id]);
+
+        $metrics = app(PlaybackMetricsService::class);
+        self::assertSame(2, $metrics->finalizeStaleSessions());
+        self::assertSame(2, $metrics->rollupEndedSessions());
+        self::assertSame(1, $metrics->summary()['overall']['sessions']);
+        self::assertSame(0, $metrics->summary()['active_sessions']);
+    }
+
+    public function test_migrated_staff_can_read_playback_metrics_only_with_operations_permission(): void
+    {
+        foreach (['operations.read' => 200, 'content.read' => 403] as $permission => $status) {
+            $reader = User::query()->forceCreate(['role' => 'moderator', 'active' => true]);
+            $member = StaffMember::query()->create(['user_id' => $reader->id]);
+            $member->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+            $this->actingAs($reader, 'api')->getJson('/api/v1/internal/playback/metrics')->assertStatus($status);
+        }
     }
 
     private function playbackSession(bool $stale): PlaybackSession

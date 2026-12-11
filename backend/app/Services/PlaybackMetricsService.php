@@ -58,7 +58,8 @@ final class PlaybackMetricsService
                 return 0;
             }
 
-            $groups = $sessions->groupBy(fn (PlaybackSession $session): string => json_encode(
+            // Issuing a manifest can preload an adjacent reel. Only a client event records a heartbeat.
+            $groups = $sessions->whereNotNull('last_heartbeat_at')->groupBy(fn (PlaybackSession $session): string => json_encode(
                 $this->dimensions($session),
                 JSON_THROW_ON_ERROR
             ));
@@ -220,12 +221,8 @@ final class PlaybackMetricsService
         return PlaybackSession::query()
             ->when($lessonId !== null, fn ($query) => $query->where('lesson_id', $lessonId))
             ->whereNull('ended_at')
-            ->where(function ($query) use ($cutoff): void {
-                $query->where('last_heartbeat_at', '>', $cutoff)
-                    ->orWhere(function ($query) use ($cutoff): void {
-                        $query->whereNull('last_heartbeat_at')->where('started_at', '>', $cutoff);
-                    });
-            })->count();
+            ->where('last_heartbeat_at', '>', $cutoff)
+            ->count();
     }
 
     private function breakdown($base, string $column, bool $excludeNone = false): array

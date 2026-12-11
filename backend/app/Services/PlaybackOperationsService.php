@@ -39,7 +39,7 @@ final class PlaybackOperationsService
 
             $summary = [
                 // This uses the same cut-off as playback:maintain so every
-                // open session is classified as either active or stale.
+                // session that actually reported is classified as either active or stale.
                 'active' => $this->openSessionsSince($staleCutoff)->count(),
                 'stale' => $this->openSessionsBefore($staleCutoff)->count(),
                 'completed' => DB::table('playback_sessions')
@@ -56,7 +56,7 @@ final class PlaybackOperationsService
                     ->where('started_at', '>=', $periodStart)
                     ->where('recovery_count', '>', 0)
                     ->count(),
-                'sessions' => DB::table('playback_sessions')
+                'sessions' => DB::table('playback_sessions')->whereNotNull('last_heartbeat_at')
                     ->where('started_at', '>=', $periodStart)
                     ->count(),
             ];
@@ -119,9 +119,9 @@ final class PlaybackOperationsService
             return false;
         }
 
-        $lastSeen = $session->last_heartbeat_at ?: $session->started_at;
+        $lastSeen = $session->last_heartbeat_at;
         if (! $lastSeen) {
-            return true;
+            return false;
         }
 
         $seenAt = $lastSeen instanceof Carbon ? $lastSeen : Carbon::parse($lastSeen);
@@ -145,28 +145,12 @@ final class PlaybackOperationsService
 
     private function openSessionsSince(Carbon $cutoff): Builder
     {
-        return DB::table('playback_sessions')
-            ->whereNull('ended_at')
-            ->where(function (Builder $query) use ($cutoff): void {
-                $query->where('last_heartbeat_at', '>', $cutoff)
-                    ->orWhere(function (Builder $fresh) use ($cutoff): void {
-                        $fresh->whereNull('last_heartbeat_at')
-                            ->where('started_at', '>', $cutoff);
-                    });
-            });
+        return DB::table('playback_sessions')->whereNull('ended_at')->where('last_heartbeat_at', '>', $cutoff);
     }
 
     private function openSessionsBefore(Carbon $cutoff): Builder
     {
-        return DB::table('playback_sessions')
-            ->whereNull('ended_at')
-            ->where(function (Builder $query) use ($cutoff): void {
-                $query->where('last_heartbeat_at', '<=', $cutoff)
-                    ->orWhere(function (Builder $neverReported) use ($cutoff): void {
-                        $neverReported->whereNull('last_heartbeat_at')
-                            ->where('started_at', '<=', $cutoff);
-                    });
-            });
+        return DB::table('playback_sessions')->whereNull('ended_at')->where('last_heartbeat_at', '<=', $cutoff);
     }
 
     /** @return Collection<int, array<string, mixed>> */
@@ -189,6 +173,7 @@ final class PlaybackOperationsService
     private function qualityMix(Carbon $periodStart): Collection
     {
         return DB::table('playback_sessions')
+            ->whereNotNull('last_heartbeat_at')
             ->select('effective_quality', DB::raw('COUNT(*) as sessions'))
             ->where('started_at', '>=', $periodStart)
             ->groupBy('effective_quality')
@@ -222,7 +207,7 @@ final class PlaybackOperationsService
     /** @return Collection<int, array<string, mixed>> */
     private function recentSessions(int $limit): Collection
     {
-        $rows = DB::table('playback_sessions')
+        $rows = DB::table('playback_sessions')->whereNotNull('last_heartbeat_at')
             ->select([
                 'id', 'lesson_id', 'event_type', 'end_reason',
                 'last_position_seconds', 'duration_seconds', 'source_protocol',
