@@ -184,6 +184,11 @@
   "resolutions": {
     "nanoid": "3.3.18"
   },
+  "expo": {
+    "install": {
+      "exclude": ["@react-native-community/slider"]
+    }
+  },
   "engines": {
     "node": ">=24.19.0 <25"
   }
