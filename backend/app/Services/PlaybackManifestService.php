@@ -159,9 +159,7 @@ final class PlaybackManifestService
                 ->where('lesson_id', $lesson->id)
                 ->sharedLock()
                 ->first();
-            $lessonGuid = strtolower(trim((string) $currentLesson->bunny_video_id));
-            $stateGuid = strtolower(trim((string) $lockedState?->provider_media_id));
-            if (! $currentLesson->usesBunnyVideo() || ! $lockedState || ! hash_equals($lessonGuid, $stateGuid)) {
+            if (! $lockedState || ! $lockedState->matchesLessonSource($currentLesson)) {
                 throw new RuntimeException('The lesson video is unavailable.');
             }
             if ($lockedState->isQuarantined()) {

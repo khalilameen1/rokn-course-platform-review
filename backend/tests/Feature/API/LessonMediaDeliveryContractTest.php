@@ -66,6 +66,10 @@ final class LessonMediaDeliveryContractTest extends ApiTestCase
         $response->assertStatus(409)->assertJsonPath('code', 'video_unavailable');
         self::assertSame($before, (array) DB::table('lesson_media_states')->where('lesson_id', 10)->first());
         self::assertNotContains('lesson_media_states:update', $locks);
+
+        DB::table('lessons')->where('id', 10)->update(['bunny_video_id' => '   ']);
+        $this->mediaState(['provider_media_id' => '']);
+        $this->manifest()->assertStatus(409)->assertJsonPath('code', 'video_unavailable');
         self::assertSame(0, DB::table('playback_sessions')->count());
     }
 
