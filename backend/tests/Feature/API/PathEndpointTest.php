@@ -158,12 +158,32 @@ class PathEndpointTest extends ApiTestCase
             'level_id' => $beginnerId,
         ]);
 
-        $response = $this->getJson('/api/v1/paths')->assertOk();
+        $preview = (array) DB::table('courses')->where('id', $this->courseId)->first();
+        unset($preview['id']);
+        $preview['name_ar'] = 'كورس قريبًا';
+        $preview['name_en'] = 'Coming soon course';
+        $preview['level_id'] = $expertId;
+        $preview['is_coming_soon'] = true;
+        $previewId = DB::table('courses')->insertGetId($preview);
+        CourseEnrollment::forceCreate([
+            'course_id' => $this->courseId,
+            'user_id' => $this->user->id,
+            'is_active' => true,
+            'enrolled_at' => now(),
+        ]);
 
-        self::assertSame(
-            [$beginnerId],
-            collect($response->json('data.0.levels'))->pluck('id')->all()
-        );
+        $upcoming = $this->actingAs($this->user, 'api')->getJson('/api/v1/user/paths')
+            ->assertOk()
+            ->assertJsonPath('data.0.current_level.id', $beginnerId)
+            ->assertJsonPath('data.0.next_level', null);
+        $reachableLevels = [$beginnerId, ...array_column($upcoming->json('data.0.levels'), 'id')];
+
+        $index = $this->getJson('/api/v1/paths')->assertOk()->assertJsonPath('data.0.courses_count', 2);
+        $detail = $this->getJson("/api/v1/paths/{$this->pathId}")->assertOk()->assertJsonPath('data.courses_count', 2);
+        self::assertContains($previewId, array_column($index->json('data.0.courses'), 'id'));
+        self::assertContains($previewId, array_column($detail->json('data.courses'), 'id'));
+        self::assertSame($reachableLevels, array_column($index->json('data.0.levels'), 'id'));
+        self::assertSame($reachableLevels, array_column($detail->json('data.levels'), 'id'));
     }
 
     public function test_can_view_path_details(): void

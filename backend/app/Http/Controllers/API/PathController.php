@@ -6,6 +6,7 @@ namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PathResource;
+use App\Models\Course;
 use App\Models\Path;
 use App\Models\User;
 use App\Services\ApiResponseService;
@@ -68,18 +69,12 @@ final class PathController extends Controller
 
     private function attachAvailableLevels(Path $path): void
     {
-        // A level belongs in a path contract only when a real public course
-        // in that path uses it. Global levels made unrelated paths advertise
-        // unreachable steps and turned deleted/unpublished courses into
-        // phantom progression targets.
+        // Coming-soon cards can be listed before their level is reachable.
         $path->setRelation(
             'availableLevels',
-            $path->courses
-                ->pluck('level')
-                ->filter()
-                ->unique('id')
-                ->sortBy([['order', 'asc'], ['id', 'asc']], SORT_NUMERIC)
-                ->values()
+            Path::orderedLevelsForCourses($path->courses->filter(
+                fn (Course $course): bool => $course->isPublishedForLearning()
+            ))
         );
     }
 }

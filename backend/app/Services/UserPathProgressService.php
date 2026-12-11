@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Course;
 use App\Models\CourseEnrollment;
 use App\Models\Level;
+use App\Models\Path;
 use App\Models\User;
 use App\Support\SectionProgressSummary;
 
@@ -59,12 +60,7 @@ final readonly class UserPathProgressService
             $levelsByPath = $publicCourses
                 ->get(['id', 'path_id', 'level_id'])
                 ->groupBy('path_id')
-                ->map(fn ($pathCourses) => $pathCourses
-                    ->pluck('level')
-                    ->filter()
-                    ->unique('id')
-                    ->sortBy([['order', 'asc'], ['id', 'asc']], SORT_NUMERIC)
-                    ->values());
+                ->map(Path::orderedLevelsForCourses(...));
         }
 
         $sectionsByCourse = $this->sectionSequence->learningByCourse(
