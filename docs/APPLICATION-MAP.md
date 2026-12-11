@@ -1679,7 +1679,7 @@ Chatwoot يأخذ اسم العرض من `User::name` مثل البروفايل 
 **خدمات مرتبطة بالرحلة**<br>
 [PlatformCommercialReportService](../backend/app/Services/PlatformCommercialReportService.php) · [CourseFinancialLedgerReportService](../backend/app/Services/CourseFinancialLedgerReportService.php) · [AdminPaymentOperationsReadService](../backend/app/Services/AdminPaymentOperationsReadService.php)
 
-[Order](../backend/app/Models/Order.php) يحسب انتهاء مهلة الدفع على مستوى الثانية في حالة الصف والفلتر والتصدير. مراجعة الدفعات اللي عندها تأكيد قيد المعالجة تفضل خاضعة لدليل المزوّد.
+[Order](../backend/app/Models/Order.php) يحسب انتهاء مهلة الدفع على مستوى الثانية في حالة الصف والفلتر والتصدير. مراجعة الدفعات اللي عندها تأكيد قيد المعالجة تفضل خاضعة لدليل المزوّد. فحص الجاهزية المالية يتابع أدلة التسوية وحركات الرصيد، وتُحفظ بيانات وسائل التحويل اليدوي القديمة للطلبات التاريخية.
 
 **البيانات**<br>
 [Order](../backend/app/Models/Order.php) → `orders` · [OrderFinancialEvent](../backend/app/Models/OrderFinancialEvent.php) → `order_financial_events` · [OperatingCostPool](../backend/app/Models/OperatingCostPool.php) → `operating_cost_pools`

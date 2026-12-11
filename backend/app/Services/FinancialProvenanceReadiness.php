@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\PaymentMethod;
 use App\Models\WalletTransaction;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -16,19 +15,6 @@ final class FinancialProvenanceReadiness
     public function failures(): array
     {
         $releaseFailures = [];
-        if (Schema::hasTable('payment_methods')) {
-            $unconfiguredActiveMethods = DB::table('payment_methods')
-                ->where('is_active', true)
-                ->where(function ($query): void {
-                    $query->whereNull('account_details')
-                        ->orWhereRaw("TRIM(account_details) = ''")
-                        ->orWhere('account_details', PaymentMethod::DEFAULT_ACCOUNT_DETAILS);
-                })
-                ->count();
-            if ($unconfiguredActiveMethods > 0) {
-                $releaseFailures[] = "{$unconfiguredActiveMethods} active payment method(s) have no usable account details.";
-            }
-        }
         foreach (['payment_reconciliation_checkpoints', 'payment_reconciliation_findings'] as $table) {
             if (! Schema::hasTable($table)) {
                 $releaseFailures[] = implode(' ', [

@@ -11,6 +11,7 @@ use App\Models\CourseAccessPlan;
 use App\Models\CourseEnrollment;
 use App\Models\FinancialEntitlementHold;
 use App\Models\Order;
+use App\Models\PaymentMethod;
 use App\Models\WalletCreditLot;
 use App\Models\WalletTransaction;
 use App\Services\CourseAccessPlanService;
@@ -875,6 +876,19 @@ final class FinancialProvenanceTest extends ApiTestCase
             $this->expectExceptionMessage('Issued payment checkout facts are immutable.');
             $order->update(['course_id' => null]);
         }
+    }
+
+    public function test_legacy_manual_payment_rows_do_not_block_financial_readiness(): void
+    {
+        $readiness = app(FinancialProvenanceReadiness::class);
+        $before = $readiness->failures();
+        PaymentMethod::query()->create([
+            'name' => 'انستاباي',
+            'account_details' => 'يرجى تحديث تفاصيل الحساب',
+            'is_active' => true,
+        ]);
+
+        self::assertSame($before, $readiness->failures());
     }
 
     public function test_backfill_reconstructs_fifo_and_preflight_blocks_unreconciled_history(): void
