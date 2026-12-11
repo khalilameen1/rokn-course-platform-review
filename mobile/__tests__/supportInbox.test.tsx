@@ -5,6 +5,9 @@ import {SupportInbox} from '../src/screens/feedback/SupportInbox';
 import {openSupportInbox} from '../src/services/supportInbox';
 
 jest.mock('../src/services/supportInbox', () => ({openSupportInbox: jest.fn()}));
+jest.mock('@react-navigation/native', () => ({
+  useNavigation: () => ({navigate: jest.fn()}),
+}));
 jest.mock('expo-web-browser', () => ({openBrowserAsync: jest.fn(async () => ({}))}));
 jest.mock('../src/components/containers/Containers', () => ({Container: 'Container'}));
 jest.mock('../src/components/ui/PremiumUI', () => ({StatusView: 'Status'}));

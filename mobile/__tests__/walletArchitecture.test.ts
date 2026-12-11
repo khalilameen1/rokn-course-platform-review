@@ -29,7 +29,7 @@ describe('wallet architecture', () => {
     expect(controller).not.toContain('openCoinCheckout');
     expect(controller).not.toContain('useRoute');
     expect(controller).not.toContain('useWalletCheckout');
-    expect(controller).toContain('useWalletData(identityKey)');
+    expect(controller).toContain('useWalletData(identityKey,');
     expect(view).not.toContain('WalletPackageRail');
     expect(view).not.toContain('CAN_START_COIN_CHECKOUT');
     // Rewards never read the store catalogue.

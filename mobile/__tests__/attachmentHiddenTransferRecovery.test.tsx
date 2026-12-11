@@ -141,7 +141,7 @@ jest.mock('../src/services/roknApi', () => ({
         publicId: 'credential-1',
         courseId: '10',
         courseName: 'الكورس',
-        status: 'ready',
+        status: 'active',
         certificateUrl: 'https://example.com/certificate.png',
         certificatePdfUrl: 'https://example.com/certificate.pdf',
       },

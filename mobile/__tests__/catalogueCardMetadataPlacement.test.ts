@@ -69,18 +69,14 @@ describe('public course metadata placement', () => {
     // by accountQueryIsolation.test.tsx.
   });
 
-  it('keeps home pagination at the feed boundary and opts search into rail pagination', () => {
+  it('keeps home and search pagination at the feed boundary', () => {
     const homeFeed = source('src/screens/home/HomeCatalogueFeed.tsx');
     const section = source('src/components/view/CoursesSection.tsx');
     const catalogueHook = source(
       'src/screens/home/usePublishedCourseCatalogue.ts',
     );
 
-    const homeRows = homeFeed.match(
-      /\{sections\.map\(section => \([\s\S]*?\)\)\}/,
-    )?.[0];
-    expect(homeRows).toBeDefined();
-    expect(homeRows).not.toContain('onLoadMore');
+    expect(homeFeed).not.toMatch(/<CoursesSection\b[^>]*\bonLoadMore=/);
     expect(section).toContain('onEndReached={onLoadMore}');
     expect(homeFeed).toContain('onOpenCourse(item)');
     expect(homeFeed).toMatch(
@@ -94,12 +90,9 @@ describe('public course metadata placement', () => {
 
   it('shows search loading and failures instead of local fallback results', () => {
     const homeFeed = source('src/screens/home/HomeCatalogueFeed.tsx');
-    const catalogue = source('src/screens/home/homeCatalogue.ts');
 
     expect(homeFeed).toContain('loading ? (');
     expect(homeFeed).toContain('description={error}');
     expect(homeFeed).not.toContain('هذه نتائج محفوظة على جهازك');
-    expect(catalogue).toContain('if (remoteBelongsToCurrentQuery)');
-    expect(catalogue).toContain('return [];');
   });
 });

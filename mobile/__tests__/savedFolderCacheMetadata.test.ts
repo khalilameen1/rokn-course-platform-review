@@ -487,8 +487,8 @@ describe('saved folder cache metadata round-trip', () => {
       deleteSavedFolderOption('8'),
     ]);
     const expected = [
-      normalizedFolder,
       {id: '9', name: 'جديد', imageUrl: undefined, lessonsCount: 0},
+      normalizedFolder,
     ];
     expect(JSON.parse((await AsyncStorage.getItem(cacheKey)) || '[]')).toEqual(
       expected,

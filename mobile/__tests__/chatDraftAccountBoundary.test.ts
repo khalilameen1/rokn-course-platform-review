@@ -386,15 +386,15 @@ describe('chat draft account ownership', () => {
       /uploadProjectFeedbackAttachment[\s\S]*?if \(!ownsPreparation\(\)\) return;[\s\S]*?sendProjectFeedbackMessage/,
     );
     expect(chat).toMatch(
-      /catch \(error: unknown\)[\s\S]*?ACCOUNT_CHANGED_DURING_REQUEST/,
+      /catch \(error: unknown\)[\s\S]*?isAccountChangedDuringRequest\(error\)/,
     );
     expect(conversation).toContain('loadCourseAssistantHistory(');
     expect(conversation).toContain('mergeCourseChatHistories(');
     expect(conversation).toContain(
       'activeConversationRef.current === conversationScope',
     );
-    expect(conversation).toContain(
-      '(await getCurrentAccountStorageScope()) === accountScope',
+    expect(conversation).toMatch(
+      /assertAccountSessionBoundary\(boundary\);[\s\S]*?await loadCourseAssistantHistory\([\s\S]*?assertAccountSessionBoundary\(boundary\);/,
     );
     expect(conversation).toContain('if (hasRecoverableTurn(reconciled))');
   });

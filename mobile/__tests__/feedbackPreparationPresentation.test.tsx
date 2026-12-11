@@ -2,10 +2,12 @@ import React from 'react';
 import {Text, TextInput} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import {FeedbackConversation} from '../src/screens/feedback/FeedbackConversation';
+import {layoutCoachChat} from './helpers/coachChatLayout';
 
 jest.mock('react-native-svg', () => ({
   __esModule: true,
   default: 'Svg',
+  Svg: 'Svg',
   Path: 'Path',
 }));
 
@@ -49,13 +51,15 @@ it.each([false, true])(
     act(() => {
       renderer = TestRenderer.create(<FeedbackConversation {...props} />);
     });
+    layoutCoachChat(renderer);
+    const send = () =>
+      renderer.root.findAll(
+        node =>
+          node.props.accessibilityLabel === 'إرسال الرد' &&
+          typeof node.props.onPress === 'function',
+      )[0];
     try {
-      const submit = renderer.root.findByProps({
-        accessibilityRole: 'button',
-        onPress: props.onSendReply,
-      });
-      expect(submit.props.disabled).toBe(true);
-      expect(submit.props.accessibilityState).toEqual({
+      expect(send().props.accessibilityState).toMatchObject({
         busy: true,
         disabled: true,
       });
@@ -85,9 +89,7 @@ it.each([false, true])(
       expect(input.props.editable).toBe(true);
       act(() => input.props.onChangeText('مسودة أثناء التحديث'));
       expect(props.onReplyChange).toHaveBeenCalledWith('مسودة أثناء التحديث');
-      expect(
-        renderer.root.findByProps({onPress: props.onSendReply}).props.disabled,
-      ).toBe(true);
+      expect(send().props.accessibilityState.disabled).toBe(true);
       act(() => {
         renderer.update(
           <FeedbackConversation
@@ -97,12 +99,9 @@ it.each([false, true])(
           />,
         );
       });
-      expect(
-        renderer.root.findByProps({
-          accessibilityRole: 'button',
-          onPress: props.onSendReply,
-        }).props.disabled,
-      ).toBe(false);
+      expect(send().props.accessibilityState.disabled).toBe(false);
+      act(() => send().props.onPress());
+      expect(props.onSendReply).toHaveBeenCalledTimes(1);
     } finally {
       act(() => renderer.unmount());
     }

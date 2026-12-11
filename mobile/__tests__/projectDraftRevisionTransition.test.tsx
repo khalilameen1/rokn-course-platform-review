@@ -48,6 +48,7 @@ import type {
   SelectedProjectFile,
 } from '../src/components/VideoPlayer/types';
 import {subscribeCourseRevisionChanges} from '../src/components/VideoPlayer/courseLearning/playbackRevision';
+import {PROJECT_SUBMISSION_MAX_BYTES} from '../src/config/projects';
 
 const file: SelectedProjectFile = {
   uri: 'file:///tmp/rokn-cache/rokn_learner_drafts/learner-a/project/attempt.pdf',
@@ -55,6 +56,7 @@ const file: SelectedProjectFile = {
   type: 'application/pdf',
   size: 100,
 };
+const validatedFile = {...file, maximumBytes: PROJECT_SUBMISSION_MAX_BYTES};
 const note = 'تفسير أصلي لما نفذته في المشروع';
 const project = (overrides: Partial<CourseProject> = {}): CourseProject => ({
   id: '41',
@@ -236,7 +238,7 @@ describe('project editor draft across published requirements', () => {
       expect(observer).not.toHaveBeenCalled();
       expect(mockRetainFiles).toHaveBeenCalledWith(
         'project-submission:42',
-        [file],
+        [validatedFile],
         'learner-a',
       );
       expect(
@@ -267,7 +269,7 @@ describe('project editor draft across published requirements', () => {
         await flush();
       });
       expect(journey.current().note).toBe(note);
-      expect(journey.current().selectedFiles).toEqual([file]);
+      expect(journey.current().selectedFiles).toEqual([validatedFile]);
       expect(journey.current().submitDisabled).toBe(true);
       expect(journey.current().draftCompatibilityMessage).not.toBe('');
       expect(journey.onSubmit).toHaveBeenCalledTimes(1);
@@ -589,7 +591,7 @@ describe('project editor draft across published requirements', () => {
         await journey.current().submit();
       });
       expect(journey.current().note).toBe(note);
-      expect(journey.current().selectedFiles).toEqual([file]);
+      expect(journey.current().selectedFiles).toEqual([validatedFile]);
       expect(journey.onSubmit).toHaveBeenCalledTimes(1);
       expect(observer).toHaveBeenCalledWith(
         expect.objectContaining({courseId: '7'}),

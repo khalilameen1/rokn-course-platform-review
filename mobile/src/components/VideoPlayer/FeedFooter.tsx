@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import {CloseChat} from '../../assets/SVG';
-import {Palette, textDirection} from '../../constants/designSystem';
+import {Palette, rtlRowStyle, textDirection} from '../../constants/designSystem';
 import {
   formatArabicNumber,
   formatAuthoredDisplayText,
@@ -196,7 +196,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 18,
   },
   sheetHeader: {
-    flexDirection: 'row-reverse',
+    ...rtlRowStyle,
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingTop: 10,

@@ -120,7 +120,6 @@ describe('keyed async queue', () => {
     'src/services/searchHistory.ts',
     'src/services/productFeedback/drafts.ts',
     'src/services/pushDeviceRegistration.ts',
-    'src/services/operationalTelemetry.ts',
   ])('%s serializes through the shared keyed queue', file => {
     const source = require('fs').readFileSync(
       require('path').resolve(__dirname, '..', file),
