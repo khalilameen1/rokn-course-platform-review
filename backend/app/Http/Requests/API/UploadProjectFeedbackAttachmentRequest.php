@@ -25,10 +25,7 @@ final class UploadProjectFeedbackAttachmentRequest extends FormRequest
                 'required',
                 'file',
                 'max:'.ProjectSubmissionFilePolicy::maximumFileKilobytes(),
-                'mimetypes:'.implode(',', [
-                    ...$attachments->allowedMimeTypes(),
-                    'application/zip', 'application/x-zip-compressed', 'application/octet-stream',
-                ]),
+                'mimetypes:'.implode(',', $attachments->requestMimeTypes()),
             ],
         ];
     }

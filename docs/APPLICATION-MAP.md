@@ -968,6 +968,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 [CourseChatTurnService](../backend/app/Services/CourseChatTurnService.php) يحافظ على بصمة السؤال ومعرّف الريل الأصلي مع إعادة الطلب من نسخة تحمل حالته بعد النشر
 سجل المحادثة والإرسال يرجعان لنفس تسلسل نسخ الريل ويظل السؤال الجديد مربوطًا بالمحتوى المنشور
+[أنواع مرفقات المدرب](../backend/app/Services/AiAttachmentContent.php) تحدد فحص مستندات Office لشات الدرس ومناقشة المشروع والتسليم. شرط النوع الحالي يسري عند إنشاء مرفق جديد، ويظل إيصال المرفق المحفوظ مرتبطًا ببصمة الملف المقبول.
 
 **تنفيذ في الخلفية**<br>
 [GenerateCourseChatReply.php](../backend/app/Jobs/GenerateCourseChatReply.php)

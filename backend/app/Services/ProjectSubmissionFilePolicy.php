@@ -47,10 +47,7 @@ final readonly class ProjectSubmissionFilePolicy
      */
     public function requestMimeTypes(): array
     {
-        return array_values(array_unique([
-            ...$this->allowedMimeTypes(),
-            'application/zip', 'application/x-zip-compressed', 'application/octet-stream',
-        ]));
+        return $this->attachments->requestMimeTypes($this->allowedMimeTypes());
     }
 
     public static function maximumFiles(Project $project): int

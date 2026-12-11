@@ -54,12 +54,7 @@ final class CourseChatController extends Controller
             'attachment' => [
                 'required', 'file',
                 'max:'.ProjectSubmissionFilePolicy::maximumFileKilobytes(),
-                'mimetypes:'.implode(',', [
-                    ...$this->attachments->allowedMimeTypes(),
-                    'application/zip',
-                    'application/x-zip-compressed',
-                    'application/octet-stream',
-                ]),
+                'mimetypes:'.implode(',', $this->attachments->requestMimeTypes()),
             ],
         ]);
         $result = $this->requests->uploadAttachment(

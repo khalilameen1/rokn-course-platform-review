@@ -30,10 +30,30 @@ final class AiAttachmentContent
 
     private const MAX_SLIDES = 100;
 
+    private const OOXML_CONTAINER_MIME_TYPES = [
+        'application/zip',
+        'application/x-zip-compressed',
+        'application/octet-stream',
+    ];
+
     /** @return list<string> */
     public function allowedMimeTypes(): array
     {
         return config('learner_contracts.coach_attachment_types');
+    }
+
+    /** @param list<string>|null $allowed @return list<string> */
+    public function requestMimeTypes(?array $allowed = null): array
+    {
+        return array_values(array_unique([
+            ...($allowed ?? $this->allowedMimeTypes()),
+            ...self::OOXML_CONTAINER_MIME_TYPES,
+        ]));
+    }
+
+    public function allowsMimeType(string $mime): bool
+    {
+        return in_array($mime, $this->allowedMimeTypes(), true);
     }
 
     /** Fileinfo reports valid OOXML packages as application/zip on some hosts. */
@@ -50,9 +70,7 @@ final class AiAttachmentContent
         if ($officeMime !== null) {
             if (! in_array($detected, [
                 $officeMime,
-                'application/zip',
-                'application/x-zip-compressed',
-                'application/octet-stream',
+                ...self::OOXML_CONTAINER_MIME_TYPES,
             ], true)) {
                 return null;
             }
@@ -60,9 +78,7 @@ final class AiAttachmentContent
             return $this->isGenuineOoxml($file, $extension) ? $officeMime : null;
         }
 
-        return in_array($detected, $this->allowedMimeTypes(), true)
-            ? $detected
-            : null;
+        return $this->allowsMimeType($detected) ? $detected : null;
     }
 
     public function canonicalExtension(string $mime): string

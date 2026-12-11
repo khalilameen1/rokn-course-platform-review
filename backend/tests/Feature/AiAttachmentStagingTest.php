@@ -8,10 +8,13 @@ use App\Exceptions\AttachmentUploadRejected;
 use App\Models\AiInputAttachment;
 use App\Models\Order;
 use App\Services\AiInputAttachmentService;
+use App\Services\ProjectSubmissionInputService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use PhpOffice\PhpWord\IOFactory;
+use PhpOffice\PhpWord\PhpWord;
 use Tests\Support\LearningPlatformTestCase;
 
 final class AiAttachmentStagingTest extends LearningPlatformTestCase
@@ -63,6 +66,45 @@ final class AiAttachmentStagingTest extends LearningPlatformTestCase
 
         self::assertSame(1, AiInputAttachment::query()->count());
         self::assertCount(1, Storage::disk('local')->allFiles('ai_inputs'));
+    }
+
+    public function test_disabling_word_uploads_preserves_an_accepted_attachment_receipt(): void
+    {
+        Storage::fake('local');
+        config(['projects.submission_disk' => 'local']);
+        $user = $this->user();
+        $course = $this->course();
+        $attachments = app(AiInputAttachmentService::class);
+        $input = app(ProjectSubmissionInputService::class);
+        $purpose = AiInputAttachment::PURPOSE_COURSE_CHAT;
+        $uploadId = (string) Str::uuid();
+        $path = tempnam(sys_get_temp_dir(), 'rokn-attachment-policy-');
+        self::assertIsString($path);
+        try {
+            $word = new PhpWord;
+            $word->addSection()->addText('ملاحظات عن تنفيذ المشروع');
+            IOFactory::createWriter($word, 'Word2007')->save($path);
+            $file = new UploadedFile($path, 'notes.docx', null, null, true);
+            $first = $attachments->store($user, $course, $file, $purpose, $uploadId);
+            self::assertSame(AiInputAttachment::READY, $first->status);
+            $fingerprint = $input->fingerprint(null, [$file]);
+
+            config(['learner_contracts.coach_attachment_types' => ['text/plain']]);
+
+            self::assertSame($fingerprint, $input->fingerprint(null, [$file]));
+            $replay = $attachments->store($user, $course, $file, $purpose, $uploadId);
+            self::assertSame($first->public_id, $replay->public_id);
+            try {
+                $attachments->store($user, $course, $file, $purpose, (string) Str::uuid());
+                self::fail('A new Word upload must follow the current attachment types.');
+            } catch (AttachmentUploadRejected $rejected) {
+                self::assertSame('unsupported', $rejected->reason);
+            }
+            self::assertSame(1, AiInputAttachment::query()->count());
+            self::assertCount(1, Storage::disk('local')->allFiles('ai_inputs'));
+        } finally {
+            unlink($path);
+        }
     }
 
     public function test_chat_reports_full_staging_separately_from_reusing_an_upload_id(): void

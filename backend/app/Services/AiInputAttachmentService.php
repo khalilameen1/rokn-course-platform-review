@@ -33,6 +33,12 @@ final class AiInputAttachmentService
         return $this->content->allowedMimeTypes();
     }
 
+    /** @param list<string>|null $allowed @return list<string> */
+    public function requestMimeTypes(?array $allowed = null): array
+    {
+        return $this->content->requestMimeTypes($allowed);
+    }
+
     /** Fileinfo reports valid OOXML packages as application/zip on some hosts. */
     public function canonicalMime(UploadedFile $file): ?string
     {
@@ -102,6 +108,12 @@ final class AiInputAttachmentService
 
                 return $existing;
             }
+            // The current contract applies to new reservations. A matching
+            // receipt keeps the original file identity across contract changes.
+            if (! $this->content->allowsMimeType($mime)) {
+                throw AttachmentUploadRejected::unsupported();
+            }
+
             $staged = AiInputAttachment::query()
                 ->where('user_id', $user->id)
                 ->whereNull('owner_id')
