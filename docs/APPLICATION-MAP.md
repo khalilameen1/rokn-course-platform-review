@@ -222,13 +222,14 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 [صفحات الكتالوج](../mobile/src/services/query/cataloguePagination.ts) تبدأ من صفحة النسخة الجديدة لما الخادم يعيد بداية القائمة أثناء التحديث أو جلب المزيد ويستخدم التخزين المحلي نفس القرار
 
 [رقم نسخة الكتالوج](../backend/app/Services/CourseCatalogueRevisionService.php) يربط قراءة الكروت والبحث والتصنيفات بنفس النسخة ويعرض البيانات الحالية من قاعدة البيانات لما مخزن النسخ يتعذر
+[مسار التصنيفات](../backend/app/Http/Controllers/API/ClassificationController.php) يستخدم فحص نسخة الكتالوج نفسه ويعيد القراءة مرة عند النشر أثناء الطلب عشان يرجع التصنيفات برقم النسخة اللي اتقرت منها.
 
 [حالة الوسائط](../backend/app/Models/LessonMediaState.php) تحدّث النسخة عند تغيّر التحقق من المصدر وتحتفظ بنفس النسخة لو اتغيّر وقت إعادة الفحص بس
 فهرس المسار وركني يرتّبوا المستويات المتاحة من نفس [إسقاط المسار](../backend/app/Models/Path.php) للكورسات المنشورة الظاهرة. بطاقة الكورس المعلن عنه قبل النشر تظهر في الفهرس، ومستوَاه يبقى متاحًا عند نشر كورس فيه.
 
 **استدعاءات مباشرة**
 
-- [CourseCatalogueQueryService::revision](../backend/app/Services/CourseCatalogueQueryService.php) ← `GET /api/v1/classifications`
+- [CourseCatalogueQueryService::readStablePage](../backend/app/Services/CourseCatalogueQueryService.php) ← `GET /api/v1/classifications`
 - [CourseReadService::readStablePublishedPayload](../backend/app/Services/CourseReadService.php) ← `GET /api/v1/courses/{courseId}/details`
 - [CourseSearchService::results](../backend/app/Services/CourseSearchService.php) ← `GET /api/v1/search/courses`
 

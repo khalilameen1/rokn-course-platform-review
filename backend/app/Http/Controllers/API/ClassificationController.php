@@ -16,13 +16,24 @@ final class ClassificationController extends Controller
         CourseCatalogueQueryService $catalogue,
         ApiResponseService $responses
     ): JsonResponse {
-        $revision = $catalogue->revision();
+        // This endpoint returns one unpaginated snapshot, so a single publication can be retried in place.
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $snapshot = $catalogue->readStablePage(1, null, $catalogue->publicClassifications(...));
+            if ($snapshot['changed'] === false) {
+                return $responses->success(
+                    ClassificationResource::collection($snapshot['data']),
+                    'تم تحميل التصنيفات',
+                    200,
+                    ['catalogue_revision' => $snapshot['revision']]
+                );
+            }
+        }
 
-        return $responses->success(
-            ClassificationResource::collection($catalogue->publicClassifications($revision)),
-            'تم تحميل التصنيفات',
-            200,
-            ['catalogue_revision' => $revision]
+        return $responses->error(
+            "تغيّرت قائمة الكورسات\nنحدّثها الآن",
+            409,
+            ['catalogue_revision' => $snapshot['revision']],
+            ['code' => 'catalogue_changed']
         );
     }
 }
