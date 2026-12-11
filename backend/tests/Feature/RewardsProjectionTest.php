@@ -10,9 +10,11 @@ use App\Models\User;
 use App\Models\UserCoinEarning;
 use App\Services\WalletQueryService;
 use App\Services\WalletService;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Query\Grammars\MySqlGrammar;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 final class RewardsProjectionTest extends TestCase
@@ -75,6 +77,67 @@ final class RewardsProjectionTest extends TestCase
             ->assertJsonPath('data.rewards.recent_transactions.0.amount', 20)
             ->assertJsonPath('data.rewards.recent_transactions.1.id', $debit->public_id)
             ->assertJsonPath('data.rewards.recent_transactions.1.amount', 20);
+    }
+
+    public function test_wallet_history_rows_stay_on_the_snapshot_that_counted_them(): void
+    {
+        if (DB::connection()->getDriverName() !== 'sqlite') {
+            self::markTestSkipped('This fixture coordinates two independent SQLite connections.');
+        }
+
+        $user = $this->student('concurrent-wallet-history@example.test');
+        $wallet = app(WalletService::class);
+        $firstReward = $wallet->credit($user->id, 40, 'welcome_bonus', 'snapshot-welcome');
+        $paidOnly = $wallet->credit($user->id, 100, 'package_purchase', 'snapshot-topup', bucket: 'paid');
+        $schema = DB::selectOne("select sql from sqlite_master where type = 'table' and name = 'wallet_transactions'")->sql;
+        $database = tempnam(sys_get_temp_dir(), 'rokn-wallet-history-');
+        self::assertIsString($database);
+        $connection = ['driver' => 'sqlite', 'database' => $database, 'prefix' => '', 'foreign_key_constraints' => false];
+        config(['database.connections.history_reader' => $connection, 'database.connections.history_writer' => $connection]);
+        try {
+            $reader = DB::connection('history_reader');
+            $writer = DB::connection('history_writer');
+            self::assertSame('wal', $reader->selectOne('PRAGMA journal_mode = WAL')->journal_mode);
+            $reader->statement($schema);
+            $reader->table('wallet_transactions')->insert([$firstReward->getRawOriginal(), $paidOnly->getRawOriginal()]);
+            $laterReward = array_replace($firstReward->getRawOriginal(), [
+                'id' => $paidOnly->id + 1,
+                'public_id' => (string) Str::uuid(),
+                'category' => 'daily_learning_reward',
+                'idempotency_key' => 'snapshot-later-reward',
+                'balance_after' => 180,
+                'paid_balance_after' => 100,
+                'reward_balance_after' => 80,
+            ]);
+            $inserted = false;
+            DB::listen(static function (QueryExecuted $query) use (&$inserted, $writer, $laterReward): void {
+                if ($inserted || $query->connectionName !== 'history_reader'
+                    || ! str_contains($query->sql, 'count(*) as aggregate')
+                    || ! str_contains($query->sql, 'wallet_transactions')) {
+                    return;
+                }
+                $inserted = $writer->table('wallet_transactions')->insert($laterReward);
+            });
+
+            $this->actingAs($user->setConnection('history_reader'), 'api');
+            $page = '/api/v1/wallet/transactions?bucket=reward&per_page=1';
+            $snapshot = $this->getJson($page)->assertOk();
+            self::assertTrue($inserted);
+            $snapshot->assertJsonPath('data.pagination.total', 1)
+                ->assertJsonPath('data.pagination.last_page', 1)
+                ->assertJsonPath('data.transactions.0.id', $firstReward->public_id);
+
+            $this->getJson($page)->assertOk()
+                ->assertJsonPath('data.pagination.total', 2)
+                ->assertJsonPath('data.pagination.last_page', 2)
+                ->assertJsonPath('data.transactions.0.id', $laterReward['public_id']);
+            $this->getJson($page.'&page=2')->assertOk()
+                ->assertJsonPath('data.transactions.0.id', $firstReward->public_id);
+        } finally {
+            DB::purge('history_reader');
+            DB::purge('history_writer');
+            unlink($database);
+        }
     }
 
     public function test_wallet_summary_exposes_balances_and_retires_the_fixed_course_cap(): void

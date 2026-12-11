@@ -95,7 +95,11 @@ final readonly class WalletQueryService
      */
     public function transactions(User $user, int $perPage, bool $rewardsOnly = false): array
     {
-        $transactions = $this->history($user, $rewardsOnly)->paginate($perPage);
+        // Paginate runs a count and then reads the rows. Both describe the
+        // same committed ledger snapshot, even while another connection credits it.
+        $transactions = $user->getConnection()->transaction(
+            fn () => $this->history($user, $rewardsOnly)->paginate($perPage)
+        );
 
         return [
             'transactions' => $transactions->getCollection()
