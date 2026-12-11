@@ -17,6 +17,7 @@ const {
   buildInventory: buildNpmInventory,
   sliderLicense,
 } = require('./generate-third-party-notices');
+const formattedContentLicenses = require('./licenses/upstream/formatted-content.json');
 
 const ROOT = path.resolve(__dirname, '..');
 const ANDROID_INIT_SCRIPT = path.join(
@@ -263,8 +264,18 @@ const ANDROID_UPSTREAM_LEGAL_DOCUMENTS = new Map([
     },
   ],
 ]);
+const renderHtmlCoordinate = 'react-native-render-html@6.3.4';
+const renderHtmlLicense = formattedContentLicenses[renderHtmlCoordinate];
 const POD_UPSTREAM_LEGAL_DOCUMENTS = new Map([
   ['react-native-slider@5.2.2', {...sliderLicense, path: sliderLicense.path.split('/')}],
+  [
+    renderHtmlCoordinate,
+    {
+      ...renderHtmlLicense,
+      npmCoordinate: renderHtmlCoordinate,
+      path: renderHtmlLicense.path.split('/'),
+    },
+  ],
   [
     'ExpoImage@55.0.11',
     expoUpstreamLicense(
