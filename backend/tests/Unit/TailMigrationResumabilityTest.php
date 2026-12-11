@@ -5,6 +5,14 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Services\ProductSchemaReadiness;
+use Illuminate\Support\Facades\DB;
+use PhpParser\Node;
+use PhpParser\Node\Expr;
+use PhpParser\Node\Stmt;
+use PhpParser\NodeFinder;
+use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitor\NameResolver;
+use PhpParser\ParserFactory;
 use PHPUnit\Framework\TestCase;
 
 final class TailMigrationResumabilityTest extends TestCase
@@ -41,8 +49,7 @@ final class TailMigrationResumabilityTest extends TestCase
                 }
             }
 
-            $ddlOperations = preg_match_all('/Schema::(?:table|create|rename|drop)\s*\(/', $up);
-            if ($ddlOperations > 1 && preg_match('/\$withinTransaction\s*=\s*false/', $code) !== 1) {
+            if ($this->missingDdlTransactionContract($code, $up)) {
                 $violations[] = basename($file).' contains multi-step DDL without an explicit non-transactional contract';
             }
 
@@ -52,6 +59,27 @@ final class TailMigrationResumabilityTest extends TestCase
         }
 
         self::assertSame([], $violations, implode(PHP_EOL, $violations));
+    }
+
+    public function test_multi_step_ddl_requires_both_sqlite_and_one_enclosing_transaction(): void
+    {
+        $migrationWith = static fn (string $body): string => '<?php
+            use Illuminate\Support\Facades\DB;
+            return new class {
+                public function up(): void { '.$body.' }
+            };
+        ';
+        $driverGuard = "if (DB::getDriverName() !== 'sqlite') { return; }";
+        $transaction = static fn (string $body): string => "DB::transaction(function (): void { {$body} });";
+        $first = "Schema::table('courses', fn (\$table) => \$table->integer('temporary_column'));";
+        $second = "Schema::table('courses', fn (\$table) => \$table->dropColumn('temporary_column'));";
+        $protected = $migrationWith($driverGuard.$transaction($first.$second));
+        $outside = $migrationWith($driverGuard.$transaction($first).$second);
+        $allDrivers = $migrationWith($transaction($first.$second));
+
+        self::assertFalse($this->missingDdlTransactionContract($protected, $this->upBody($protected)));
+        self::assertTrue($this->missingDdlTransactionContract($outside, $this->upBody($outside)));
+        self::assertTrue($this->missingDdlTransactionContract($allDrivers, $this->upBody($allDrivers)));
     }
 
     public function test_forward_tail_is_independent_from_mutable_application_code(): void
@@ -132,6 +160,50 @@ final class TailMigrationResumabilityTest extends TestCase
         }
 
         self::assertSame([], $violations, implode(PHP_EOL, $violations));
+    }
+
+    private function missingDdlTransactionContract(string $code, string $up): bool
+    {
+        return preg_match_all('/Schema::(?:table|create|rename|drop)\s*\(/', $up) > 1
+            && preg_match('/\$withinTransaction\s*=\s*false/', $code) !== 1
+            && ! $this->usesSqliteTransaction($code);
+    }
+
+    private function usesSqliteTransaction(string $code): bool
+    {
+        $parsed = (new ParserFactory)->createForHostVersion()->parse($code) ?? [];
+        $nodes = (new NodeTraverser(new NameResolver))->traverse($parsed);
+        $up = (new NodeFinder)->findFirst($nodes, static fn (Node $node): bool => $node instanceof Stmt\ClassMethod
+            && $node->name->toString() === 'up');
+        if (! $up instanceof Stmt\ClassMethod || count($up->stmts ?? []) !== 2) {
+            return false;
+        }
+
+        [$driverGuard, $body] = $up->stmts;
+        if (! $driverGuard instanceof Stmt\If_ || $driverGuard->else !== null || $driverGuard->elseifs !== []
+            || count($driverGuard->stmts) !== 1 || ! $driverGuard->stmts[0] instanceof Stmt\Return_
+            || $driverGuard->stmts[0]->expr !== null) {
+            return false;
+        }
+
+        $test = $driverGuard->cond;
+
+        return $test instanceof Expr\BinaryOp\NotIdentical
+            && $this->callsDatabase($test->left, 'getDriverName')
+            && $test->right instanceof Node\Scalar\String_
+            && $test->right->value === 'sqlite'
+            && $body instanceof Stmt\Expression
+            && $this->callsDatabase($body->expr, 'transaction')
+            && ($body->expr->args[0]->value ?? null) instanceof Expr\Closure;
+    }
+
+    private function callsDatabase(Expr $expression, string $method): bool
+    {
+        return $expression instanceof Expr\StaticCall
+            && $expression->class instanceof Node\Name
+            && $expression->class->toString() === DB::class
+            && $expression->name instanceof Node\Identifier
+            && $expression->name->toString() === $method;
     }
 
     private function migrationFiles(string $backend): array
