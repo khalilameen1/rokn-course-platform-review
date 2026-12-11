@@ -438,6 +438,8 @@
         "2026_12_09_000004_use_fortify_staff_enrolment.php": "b0c840dabfde88973cf836d41560e91e9a9767aaeb53edf3940da82f72d2c00a",
         "2026_12_09_000005_drop_unused_invoice_allocation_driver.php": "7a040361d4ddad67beb0c120f537e50a67008eecd0ef778dc238fae7fd868c66",
         "2026_12_10_000001_remove_legacy_user_social_identity.php": "25f52ff4b5b5273cc3f66bd730c3b2a773f6dcdba2962c3e852d219324b50e4e",
-        "recovery/2026_12_06_000002_add_course_cash_prices.php": "b5159acc130e40539da28a25ddec9fb331e0808d15fcb4b96d2e878cfdc52a01"
+        "recovery/2026_12_06_000002_add_course_cash_prices.php": "b5159acc130e40539da28a25ddec9fb331e0808d15fcb4b96d2e878cfdc52a01",
+        "recovery/2026_12_07_000004_create_chatwoot_contacts.php": "9bdda69e551a00dc330f8db7645b55d6d690c5c060504da685eca74b8b36334e",
+        "recovery/2026_12_08_000001_create_student_broker_accounts.php": "58c55ba31b3acd95f59f593d08c6a1db6dad0dbb89ac3d0e570d8e6c25414ce0"
     }
 }
