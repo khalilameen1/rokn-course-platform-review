@@ -1188,11 +1188,11 @@ final class CourseCheckoutServiceTest extends TestCase
         $this->actingAs($user, 'api')->postJson('/api/v1/store-purchases/verify', [
             'provider' => 'google', 'product_id' => $package->google_product_id, 'purchase_token' => 'profile-recovery-test-token',
         ])->assertOk()->assertJsonPath('data.credited', true);
-        // The RefreshDatabase outer transaction defers afterCommit callbacks;
-        // exercise the same persistent profile recovery used after a crash.
-        $this->artisan('courses:resume-checkouts')->assertExitCode(0);
-        self::assertSame('pending_payment', $service->show($user, $quote['id'])['status']);
-        $this->artisan('courses:resume-checkouts')->assertExitCode(0);
+        Http::fake(['*' => Http::response([], 503)]);
+        $resume = '/api/v1/course-checkouts/'.$quote['id'].'/resume';
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $this->postJson($resume)->assertOk()->assertJsonPath('data.status', 'pending_payment');
+        }
         self::assertSame(0, CourseEnrollment::query()->count());
     }
 
@@ -1646,8 +1646,9 @@ final class CourseCheckoutServiceTest extends TestCase
         $service->authorize($user, $quote['id']);
         $receipt = $this->fund($user, $package);
         $receipt->order->forceFill(['financial_status' => Order::FINANCIAL_REFUNDED, 'reversed_at' => now()])->save();
-        $this->artisan('courses:resume-checkouts')->assertExitCode(0);
-        self::assertSame('pending_payment', $service->show($user, $quote['id'])['status']);
+        Http::fake(['*' => Http::response([], 503)]);
+        $this->actingAs($user, 'api')->postJson('/api/v1/course-checkouts/'.$quote['id'].'/resume')
+            ->assertOk()->assertJsonPath('data.status', 'pending_payment');
         self::assertSame(0, CourseEnrollment::query()->count());
         [$other, $otherCourse] = $this->fixture(500, 200);
         $otherQuote = $service->create($other, $this->input($otherCourse));

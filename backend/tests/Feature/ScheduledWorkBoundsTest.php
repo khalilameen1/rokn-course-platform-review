@@ -12,6 +12,8 @@ use App\Models\ProjectFeedbackThread;
 use App\Models\ProjectSubmission;
 use App\Models\User;
 use App\Services\OperationalRuntimeService;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -146,33 +148,16 @@ final class ScheduledWorkBoundsTest extends TestCase
         Storage::disk('local')->assertExists($retainedPaths)->assertMissing($abandonedPaths);
     }
 
-    public function test_resume_reaches_new_checkouts_while_old_ones_stay_stuck(): void
+    public function test_checkout_recovery_uses_the_kashier_scheduler_without_a_legacy_resume_command(): void
     {
-        // Missing owners can never resume: the permanently stuck case.
-        $stuck = [$this->checkout(), $this->checkout(), $this->checkout()];
-        $completed = $this->checkout('completed');
+        $payments = collect(app(Schedule::class)->events())->filter(
+            fn (Event $event): bool => str_contains((string) $event->command, 'payments:reconcile-kashier --limit=100')
+        );
+        self::assertCount(1, $payments);
 
-        $this->artisan('courses:resume-checkouts', ['--limit' => 2])->assertExitCode(0);
-        self::assertSame([1, 1, 0], $this->attempts($stuck));
-
-        $fresh = $this->checkout();
-        $this->artisan('courses:resume-checkouts', ['--limit' => 2])->assertExitCode(0);
-
-        // The never-attempted rows are reached before the backed-off ones.
-        self::assertSame([1, 1, 1], $this->attempts($stuck));
-        self::assertSame([1], $this->attempts([$fresh]));
-        self::assertSame([0], $this->attempts([$completed]));
-        self::assertNull(DB::table('course_checkouts')->where('id', $completed)->value('next_resume_at'));
-
-        // Nothing is due until the first backoff (one minute) passes.
-        $this->artisan('courses:resume-checkouts', ['--limit' => 2])->assertExitCode(0);
-        self::assertSame([1, 1, 1, 1], $this->attempts([...$stuck, $fresh]));
-
-        $this->travel(2)->minutes();
-        $this->artisan('courses:resume-checkouts', ['--limit' => 10])->assertExitCode(0);
-        self::assertSame([2, 2, 2, 2], $this->attempts([...$stuck, $fresh]));
-        $next = DB::table('course_checkouts')->where('id', $fresh)->value('next_resume_at');
-        self::assertEqualsWithDelta(now()->addMinutes(2)->timestamp, strtotime((string) $next), 5);
+        $this->artisan('list', ['--raw' => true])
+            ->doesntExpectOutputToContain('courses:resume-checkouts')
+            ->assertSuccessful();
     }
 
     public function test_runtime_monitor_single_pass_aggregates_keep_their_values(): void
@@ -253,7 +238,6 @@ final class ScheduledWorkBoundsTest extends TestCase
 
     public function test_scheduled_scans_have_left_prefix_indexes(): void
     {
-        self::assertTrue(Schema::hasIndex('course_checkouts', ['status', 'next_resume_at', 'id']));
         self::assertTrue(Schema::hasIndex('orders', ['payment_method', 'created_at', 'id']));
         self::assertTrue(Schema::hasIndex(
             'student_notifications',
@@ -290,30 +274,5 @@ final class ScheduledWorkBoundsTest extends TestCase
         foreach (array_chunk($rows, 100) as $chunk) {
             DB::table('product_events')->insert($chunk);
         }
-    }
-
-    private function checkout(string $status = 'pending_payment'): int
-    {
-        return (int) DB::table('course_checkouts')->insertGetId([
-            'public_id' => (string) Str::uuid(),
-            'user_id' => 999999,
-            'course_id' => 1,
-            'status' => $status,
-            'channel' => 'direct',
-            'terms' => json_encode(['funding_mode' => 'course_payment'], JSON_THROW_ON_ERROR),
-            'terms_hash' => str_repeat('a', 64),
-            'expires_at' => now()->addHour(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-    }
-
-    /** @param list<int> $ids @return list<int> */
-    private function attempts(array $ids): array
-    {
-        return array_map(
-            fn (int $id): int => (int) DB::table('course_checkouts')->where('id', $id)->value('resume_attempts'),
-            $ids
-        );
     }
 }
