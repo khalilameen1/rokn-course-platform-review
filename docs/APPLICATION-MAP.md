@@ -889,7 +889,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 - [CourseRatingService::rate](../backend/app/Services/CourseRatingService.php) ← `POST /api/v1/courses/{courseId}/rate`
 
 `Course::loadedRatingSummary` يوحّد عدد التقييمات ومتوسطها في الكتالوج والبحث والداش ورد الحفظ من البيانات المجمّعة دون استعلامات أثناء العرض
-`CourseRatingEligibilityService` يحدد أهلية التقييم ويعيد `CourseRatingService` فحصها تحت القفل وقت الحفظ
+`CourseRatingEligibilityService` يحدد أهلية التقييم ويعيد `CourseRatingService` فحصها تحت القفل وقت الحفظ. الحفظ والحذف في التطبيق يتبعان [ملكية زيارة الصفحة](../mobile/src/hooks/usePreparationOwner.ts) من أول الضغط لحد تطبيق الرد أو استرجاع النتيجة.
 
 **البيانات**<br>
 [CoursePdf](../backend/app/Models/CoursePdf.php) → `course_pdfs` · [CourseRating](../backend/app/Models/CourseRating.php) → `course_ratings`

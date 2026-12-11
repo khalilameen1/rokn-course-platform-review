@@ -224,6 +224,7 @@ describe('rating acknowledgements and course refresh share one current version',
 
   it("does not carry a previous student's rating version into the next student's view", async () => {
     await mount(course({userRating: 5, ratingVersion: 9}));
+    const previousVisit = rating;
     mockSnapshot.mockResolvedValue(
       snapshot(course({userRating: null, ratingVersion: 0})),
     );
@@ -238,6 +239,12 @@ describe('rating acknowledgements and course refresh share one current version',
     });
     expect(rating.rating).toBeNull();
     expect(data.course.value?.ratingVersion).toBe(0);
+    await act(async () => {
+      await previousVisit.submit(4);
+      await previousVisit.remove();
+    });
+    expect(mockRate).not.toHaveBeenCalled();
+    expect(mockDelete).not.toHaveBeenCalled();
     mockRate.mockResolvedValueOnce({
       rating: 3,
       version: 1,

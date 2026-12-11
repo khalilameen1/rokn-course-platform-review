@@ -6,6 +6,7 @@ import {
   rateCourse,
   type CourseDetails,
 } from '../../../services/roknApi';
+import {usePreparationOwner} from '../../../hooks/usePreparationOwner';
 import {learnerErrorMessage} from '../../../utils/errorPayload';
 
 type CourseRatingInput = {
@@ -31,24 +32,15 @@ export const useCourseRating = ({
 }: CourseRatingInput) => {
   const [busy, setBusy] = useState(false);
   const rating = course?.userRating ?? null;
-  const inFlightRef = useRef(false);
-  const generationRef = useRef(0);
-  const scopeRef = useRef({courseId, identityKey});
+  const ownsRatingVisit = usePreparationOwner(`${identityKey}:${courseId}`, true);
+  const inFlightRef = useRef<(() => boolean) | null>(null);
 
   useEffect(() => {
-    scopeRef.current = {courseId, identityKey};
-    generationRef.current += 1;
-    inFlightRef.current = false;
-    setBusy(false);
-  }, [courseId, identityKey]);
-
-  const owns = useCallback(
-    (expectedCourseId: string, expectedIdentity: string, generation: number) =>
-      scopeRef.current.courseId === expectedCourseId &&
-      scopeRef.current.identityKey === expectedIdentity &&
-      generationRef.current === generation,
-    [],
-  );
+    if (!inFlightRef.current?.()) {
+      inFlightRef.current = null;
+      setBusy(false);
+    }
+  }, [ownsRatingVisit]);
 
   const updateCourse = useCallback(
     (result: {
@@ -77,27 +69,37 @@ export const useCourseRating = ({
   const changeRating = useCallback(
     async (value: number | null) => {
       const version = course?.ratingVersion;
-      if (inFlightRef.current || busy || version === undefined) return;
+      if (
+        !ownsRatingVisit() ||
+        inFlightRef.current?.() ||
+        version === undefined
+      ) {
+        return;
+      }
       if (value === null) {
         if (!rating || !version) return;
       } else if (serverSession !== true || !owned || !course?.ratingEligible) {
         return;
       }
 
-      const generation = generationRef.current;
-      const stillOwns = () => owns(courseId, identityKey, generation);
-      inFlightRef.current = true;
+      inFlightRef.current = ownsRatingVisit;
       setBusy(true);
       setNotice('');
       try {
         const result = value === null
           ? await deleteCourseRating(courseId, version)
           : await rateCourse(courseId, value, version);
-        if (stillOwns()) updateCourse({...result, rating: value});
+        if (ownsRatingVisit()) updateCourse(result);
       } catch (error) {
-        if (!stillOwns()) return;
+        if (
+          !ownsRatingVisit() ||
+          (error instanceof Error &&
+            error.message === 'ACCOUNT_CHANGED_DURING_REQUEST')
+        ) {
+          return;
+        }
         const fresh = await getCourseDetails(courseId).catch(() => null);
-        if (!stillOwns()) return;
+        if (!ownsRatingVisit()) return;
         if (
           fresh && fresh.ratingVersion !== undefined &&
           fresh.ratingVersion >= version &&
@@ -116,13 +118,23 @@ export const useCourseRating = ({
         setNotice(learnerErrorMessage(error, message));
         reload();
       } finally {
-        if (stillOwns()) {
-          inFlightRef.current = false;
-          setBusy(false);
+        if (inFlightRef.current === ownsRatingVisit) {
+          inFlightRef.current = null;
+          if (ownsRatingVisit()) setBusy(false);
         }
       }
     },
-    [busy, course, courseId, identityKey, owned, owns, rating, reload, serverSession, setNotice, updateCourse],
+    [
+      course,
+      courseId,
+      owned,
+      ownsRatingVisit,
+      rating,
+      reload,
+      serverSession,
+      setNotice,
+      updateCourse,
+    ],
   );
 
   const submit = useCallback((value: number) => changeRating(value), [changeRating]);
