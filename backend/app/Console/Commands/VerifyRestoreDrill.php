@@ -8,9 +8,11 @@ use App\Models\AiInputAttachment;
 use App\Models\Certificate;
 use App\Services\BunnyDeliveryService;
 use App\Services\BunnyService;
+use App\Services\FinancialProvenanceReadiness;
 use App\Services\RecoveryEvidenceService;
 use App\Services\StoredFileReferenceService;
 use Illuminate\Console\Command;
+use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Schema\Builder;
 use Illuminate\Support\Carbon;
@@ -36,8 +38,12 @@ final class VerifyRestoreDrill extends Command
 
     protected $description = 'Restore an exact verified backup into a disposable database and prove schema, key, ledger and media integrity';
 
-    public function handle(RecoveryEvidenceService $evidence, BunnyService $bunny, BunnyDeliveryService $delivery): int
-    {
+    public function handle(
+        RecoveryEvidenceService $evidence,
+        BunnyService $bunny,
+        BunnyDeliveryService $delivery,
+        FinancialProvenanceReadiness $ledger,
+    ): int {
         $startedAt = microtime(true);
         $dump = (string) $this->option('dump');
         $database = (string) $this->option('database');
@@ -151,7 +157,7 @@ final class VerifyRestoreDrill extends Command
                 ->map(fn (object $row): string => (string) array_values((array) $row)[0])
                 ->sort()->values();
             $pendingMigrations = $this->pendingMigrationCount($restored);
-            $financialIssues = $this->financialIssueCount($restored, $schema);
+            $financialIssues = $this->financialIssueCount($restored, $schema, $ledger);
             $orphanRecords = $this->orphanRecordCount($restored, $schema);
             [$sampledObjects, $missingObjects] = $this->sampleStoredObjects(
                 $restored,
@@ -294,31 +300,17 @@ final class VerifyRestoreDrill extends Command
         return count(array_filter($files, static fn (string $file): bool => ! isset($ran[pathinfo($file, PATHINFO_FILENAME)])));
     }
 
-    private function financialIssueCount(ConnectionInterface $connection, Builder $schema): int
+    private function financialIssueCount(
+        Connection $connection,
+        Builder $schema,
+        FinancialProvenanceReadiness $ledger,
+    ): int {
+        return array_sum($ledger->walletViolations($connection)) + $this->orderIssueCount($connection, $schema);
+    }
+
+    private function orderIssueCount(ConnectionInterface $connection, Builder $schema): int
     {
         $issues = 0;
-        if ($schema->hasTable('users') && $schema->hasColumns('users', ['wallet_coins', 'wallet_purchased_coins', 'wallet_reward_coins'])) {
-            $issues += $connection->table('users')
-                ->whereRaw('wallet_coins <> wallet_purchased_coins + wallet_reward_coins')
-                ->count();
-        }
-        if ($schema->hasTable('wallet_transactions') && $schema->hasTable('users')) {
-            $latest = $connection->table('wallet_transactions')
-                ->selectRaw('user_id, MAX(id) AS last_id')
-                ->groupBy('user_id');
-            $query = $connection->table('users as u')
-                ->joinSub($latest, 'latest', 'latest.user_id', '=', 'u.id')
-                ->join('wallet_transactions as wt', 'wt.id', '=', 'latest.last_id');
-            $query->where(function ($mismatch) use ($schema): void {
-                $mismatch->whereColumn('u.wallet_coins', '<>', 'wt.balance_after');
-                if ($schema->hasColumns('wallet_transactions', ['paid_balance_after', 'reward_balance_after'])
-                    && $schema->hasColumns('users', ['wallet_purchased_coins', 'wallet_reward_coins'])) {
-                    $mismatch->orWhereColumn('u.wallet_purchased_coins', '<>', 'wt.paid_balance_after')
-                        ->orWhereColumn('u.wallet_reward_coins', '<>', 'wt.reward_balance_after');
-                }
-            });
-            $issues += $query->count();
-        }
         if ($schema->hasTable('orders')) {
             $issues += $connection->table('orders')
                 ->whereNull('deleted_at')

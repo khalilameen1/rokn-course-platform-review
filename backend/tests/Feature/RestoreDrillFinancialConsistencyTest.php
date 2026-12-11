@@ -52,7 +52,7 @@ final class RestoreDrillFinancialConsistencyTest extends TestCase
                 ]);
             }
             $before = [DB::table('orders')->get()->toJson(), DB::table('bills')->get()->toJson()];
-            $method = new \ReflectionMethod(VerifyRestoreDrill::class, 'financialIssueCount');
+            $method = new \ReflectionMethod(VerifyRestoreDrill::class, 'orderIssueCount');
 
             self::assertSame($expectedIssues, $method->invoke(
                 app(VerifyRestoreDrill::class),

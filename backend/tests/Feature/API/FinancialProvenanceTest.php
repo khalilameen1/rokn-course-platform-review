@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\API;
 
+use App\Console\Commands\VerifyRestoreDrill;
 use App\Exceptions\FinancialProvenanceException;
 use App\Models\Certificate;
 use App\Models\Course;
@@ -23,6 +24,7 @@ use App\Services\KashierOrderSettlementService;
 use App\Services\OrderLifecycleService;
 use App\Services\WalletService;
 use Illuminate\Console\Command;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -969,6 +971,50 @@ final class FinancialProvenanceTest extends ApiTestCase
         self::assertSame(array_fill_keys(array_keys($expected), 0), $readiness->provenanceViolations($otherLearner));
         self::assertSame(Command::SUCCESS, Artisan::call('finance:backfill-provenance', ['--user' => $otherLearner]));
         self::assertSame(Command::FAILURE, Artisan::call('finance:backfill-provenance', ['--user' => $this->user->id]));
+    }
+
+    public function test_restore_audits_paid_wallet_provenance_on_its_own_connection(): void
+    {
+        $this->paidPackage(500);
+        config(['database.connections.audit_restore_fixture' => [
+            'driver' => 'sqlite',
+            'database' => ':memory:',
+            'prefix' => '',
+            'foreign_key_constraints' => false,
+        ]]);
+        $restored = DB::connection('audit_restore_fixture');
+        try {
+            foreach ([
+                'users', 'orders', 'wallet_transactions', 'wallet_credit_lots', 'wallet_debit_allocations',
+            ] as $table) {
+                $schema = DB::selectOne("select sql from sqlite_master where type = 'table' and name = ?", [$table]);
+                $restored->statement($schema->sql);
+                foreach (DB::table($table)->get() as $row) {
+                    $restored->table($table)->insert((array) $row);
+                }
+            }
+
+            $lot = $restored->table('wallet_credit_lots')->sole();
+            $restored->table('wallet_credit_lots')->delete();
+            $method = new \ReflectionMethod(VerifyRestoreDrill::class, 'financialIssueCount');
+            $drill = app(VerifyRestoreDrill::class);
+            $schema = $restored->getSchemaBuilder();
+            $ledger = app(FinancialProvenanceReadiness::class);
+            self::assertSame(0, array_sum($ledger->provenanceViolations()));
+            self::assertSame(2, $method->invoke($drill, $restored, $schema, $ledger));
+
+            $restored->table('wallet_credit_lots')->insert((array) $lot);
+            DB::table('wallet_credit_lots')->delete();
+            self::assertSame(2, array_sum($ledger->provenanceViolations()));
+            self::assertSame(0, $method->invoke($drill, $restored, $schema, $ledger));
+
+            $schema->drop('wallet_debit_allocations');
+            $this->expectException(QueryException::class);
+            $this->expectExceptionMessage('wallet_debit_allocations');
+            $method->invoke($drill, $restored, $schema, $ledger);
+        } finally {
+            DB::purge('audit_restore_fixture');
+        }
     }
 
     public function test_release_audit_also_checks_wallet_projection_and_missing_ledger(): void
