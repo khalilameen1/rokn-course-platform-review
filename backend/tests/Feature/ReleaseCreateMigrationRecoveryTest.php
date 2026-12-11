@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -194,6 +195,49 @@ final class ReleaseCreateMigrationRecoveryTest extends TestCase
         DB::table('feedback_reports')->where('id', 11)->delete();
         self::assertSame(0, DB::table('report_conversations')->count());
         self::assertSame(0, DB::table('report_reply_receipts')->count());
+    }
+
+    public function test_sqlite_grant_tenant_change_rolls_back_and_can_repeat_before_the_ledger_entry(): void
+    {
+        $tables = ['course_codes', 'course_code_usages', 'course_enrollments'];
+        foreach ($tables as $tableName) {
+            Schema::create($tableName, function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('tenant_id')->index();
+            });
+            DB::table($tableName)->insert(['id' => 1, 'tenant_id' => 17]);
+        }
+        $migration = '2026_12_08_000007_allow_grants_without_legacy_sqlite_tenant';
+        $ddl = require database_path("migrations/{$migration}.php");
+        $interrupt = true;
+        DB::listen(static function (QueryExecuted $query) use (&$interrupt): void {
+            if ($interrupt && str_contains($query->sql, 'alter table "course_codes" add column "legacy_tenant_id"')) {
+                $interrupt = false;
+                throw new \RuntimeException('Fixture interruption after column creation.');
+            }
+        });
+
+        try {
+            $ddl->up();
+            self::fail('The fixture must interrupt the migration after the first DDL statement.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Fixture interruption after column creation.', $exception->getMessage());
+        }
+        foreach ($tables as $tableName) {
+            self::assertFalse(Schema::hasColumn($tableName, 'legacy_tenant_id'));
+            self::assertSame(17, (int) DB::table($tableName)->where('id', 1)->value('tenant_id'));
+        }
+
+        $ddl->up();
+        foreach ($tables as $tableName) {
+            DB::table($tableName)->insert(['id' => 2, 'tenant_id' => null]);
+        }
+        $this->completeMigration($migration);
+        foreach ($tables as $tableName) {
+            self::assertSame([17, null], DB::table($tableName)->orderBy('id')->pluck('tenant_id')->all());
+            self::assertTrue(Schema::hasIndex($tableName, ['tenant_id']));
+            self::assertFalse(Schema::hasColumn($tableName, 'legacy_tenant_id'));
+        }
     }
 
     private function completeMigration(string $migration): void
