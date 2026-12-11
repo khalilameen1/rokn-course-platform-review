@@ -200,13 +200,15 @@ final readonly class CourseCheckoutService
         $terms = $checkout->terms;
         unset($terms['plan_contract'], $terms['enrollment_order_id'], $terms['selected_package'], $terms['recommended_packages']);
         $order = $checkout->course_order_id ? Order::find($checkout->course_order_id) : null;
+        $checkoutUrl = $order && $checkout->status === 'pending_payment'
+            ? app(CourseBrowserPaymentService::class)->urlFor($order, $checkout->public_id)
+            : null;
 
         return array_merge($terms, ['id' => $checkout->public_id, 'status' => $checkout->status,
             'payment' => $order ? [
                 'order_ref' => $order->order_ref,
-                ...($checkout->canResumePaymentWith($order)
-                    ? ['checkout_url' => app(CourseBrowserPaymentService::class)->urlFor($order, $checkout->public_id)] : []),
-                'can_resume' => $checkout->canResumePaymentWith($order),
+                ...($checkoutUrl !== null ? ['checkout_url' => $checkoutUrl] : []),
+                'can_resume' => $checkoutUrl !== null,
                 'expires_at' => $order->checkout_expires_at?->toIso8601String(),
             ] : null,
             'expires_at' => $checkout->expires_at->toIso8601String(), 'error_code' => $checkout->error_code,

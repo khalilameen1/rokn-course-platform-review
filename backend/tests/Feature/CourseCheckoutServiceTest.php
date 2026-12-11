@@ -1282,6 +1282,60 @@ final class CourseCheckoutServiceTest extends TestCase
         self::assertSame(1, CourseEnrollment::query()->count());
     }
 
+    public function test_checkout_read_does_not_offer_a_link_if_payment_settles_during_its_fresh_link_check(): void
+    {
+        [$user, $course, $service] = $this->fixture(0, 200);
+        Http::preventStrayRequests();
+        $quote = $service->create($user, $this->input($course));
+        $payment = $service->authorize($user, $quote['id'])['payment'];
+        $order = Order::query()->where('order_ref', $payment['order_ref'])->sole();
+        $settledDuringRead = false;
+        DB::connection()->beforeExecuting(static function (string $sql) use ($order, &$settledDuringRead): void {
+            $isLinkLookup = str_starts_with($sql, 'select') && str_contains($sql, '"course_checkouts"')
+                && str_contains($sql, '"course_order_id" = ?');
+            if ($settledDuringRead || $isLinkLookup === false) {
+                return;
+            }
+
+            $settledDuringRead = true;
+            app(KashierOrderSettlementService::class)->fulfillOrder($order, 'settlement-during-link-read', [
+                'merchantOrderId' => $order->order_ref, 'currency' => 'EGP', 'amount' => '32.00',
+            ]);
+        });
+
+        $url = '/api/v1/course-checkouts/'.$quote['id'];
+        $this->actingAs($user, 'api')->getJson($url)->assertOk()
+            ->assertJsonPath('data.payment.can_resume', false)
+            ->assertJsonMissingPath('data.payment.checkout_url');
+        self::assertTrue($settledDuringRead);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.status', 'completed')
+            ->assertJsonPath('data.purchase.order_id', $order->id);
+        self::assertSame(1, CourseEnrollment::query()->count());
+        self::assertSame(1, Order::query()->count());
+    }
+
+    public function test_browser_checkout_requires_the_deadline_stored_on_the_issued_order(): void
+    {
+        [$user, $course, $service] = $this->fixture(0, 200);
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
+        Http::preventStrayRequests();
+        $quote = $service->create($user, $this->input($course));
+        $payment = $service->authorize($user, $quote['id'])['payment'];
+        $order = Order::query()->where('order_ref', $payment['order_ref'])->sole();
+        self::assertNotNull($order->checkout_expires_at);
+        // A restored row without its recorded deadline cannot open a payment page.
+        DB::table('orders')->where('id', $order->id)->update(['checkout_expires_at' => null]);
+
+        $this->actingAs($user, 'api')->getJson('/api/v1/course-checkouts/'.$quote['id'])->assertOk()
+            ->assertJsonPath('data.status', 'pending_payment')
+            ->assertJsonPath('data.payment.order_ref', $order->order_ref)
+            ->assertJsonPath('data.payment.can_resume', false)
+            ->assertJsonMissingPath('data.payment.checkout_url');
+        $this->get($payment['checkout_url'])->assertGone();
+        self::assertSame(Order::STATUS_PENDING, $order->fresh()->status);
+        self::assertSame(0, CourseEnrollment::query()->count());
+    }
+
     public function test_browser_checkout_requires_a_course_and_rejects_wrong_owner(): void
     {
         [$user, $course, $service] = $this->fixture(0, 200);

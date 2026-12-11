@@ -17,8 +17,6 @@ final class CourseBrowserPaymentService
             ->where('public_id', $checkoutId)
             ->where('user_id', $order->user_id)
             ->where('course_order_id', $order->id)
-            ->where('channel', 'direct')
-            ->where('status', 'pending_payment')
             ->first();
         if (! $checkout || ! $checkout->canResumePaymentWith($order)) {
             return null;
@@ -33,11 +31,8 @@ final class CourseBrowserPaymentService
         if (! $checkout) {
             return null;
         }
-        // The order, not the abandoned quote timer, owns this payment window.
-        $expires = $order->checkout_expires_at
-            ?? $order->created_at->copy()->addMinutes(Order::KASHIER_CHECKOUT_TTL_MINUTES);
 
-        return URL::temporarySignedRoute('course-payment.show', $expires, [
+        return URL::temporarySignedRoute('course-payment.show', $order->checkout_expires_at, [
             'checkoutId' => $checkout->public_id,
             'order' => $order->id,
         ]);

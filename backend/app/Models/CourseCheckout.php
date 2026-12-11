@@ -36,6 +36,7 @@ final class CourseCheckout extends Model
             && $order->payment_method === Order::PAYMENT_METHOD_KASHIER
             && $order->status === Order::STATUS_PENDING
             && $order->financial_status === Order::FINANCIAL_PENDING
+            && $order->checkout_expires_at !== null
             && ! $order->isCheckoutExpired();
     }
 
