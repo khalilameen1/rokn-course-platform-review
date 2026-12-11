@@ -158,6 +158,21 @@ describe('learning dashboard partial read', () => {
     expect(disabled.daysUntilStreakReward).toBeUndefined();
   });
 
+  it('never uses the last broken streak as the active streak in Rukni', async () => {
+    mockGetLearningCourses.mockResolvedValue([]);
+    mockGet.mockImplementation(async (route: string) => ({
+      data: {
+        data:
+          route === 'streaks'
+            ? {last_streak_before_gap: 5, status: 'broken'}
+            : [],
+      },
+    }));
+
+    const dashboard = await getLearningDashboard();
+    expect(dashboard.currentStreakDays).toBe(0);
+  });
+
   it('rejects before delivering courses when the learning library fails', async () => {
     mockGetLearningCourses.mockRejectedValue(new Error('offline'));
     mockGet.mockResolvedValue({data: {data: {}}});

@@ -34,7 +34,6 @@ type StreakDto = {
   week?: {start?: string; days?: unknown};
   days_until_reward?: number | null;
   current_streak?: unknown;
-  last_streak_before_gap?: unknown;
 };
 
 type LearningPathLevelDto = {
@@ -311,12 +310,7 @@ export const getLearningDashboard = async ({
         : cachedDashboard?.daysUntilStreakReward,
     currentStreakDays:
       streakResult.status === 'fulfilled'
-        ? Math.max(
-            0,
-            Number(
-              streak.current_streak ?? streak.last_streak_before_gap ?? 0,
-            ) || 0,
-          )
+        ? Math.max(0, Number(streak.current_streak) || 0)
         : cachedDashboard?.currentStreakDays || 0,
     ...(partialFailure
       ? {partialError: 'تعذّر تحديث بعض بيانات تقدمك\nنعرض آخر نسخة متاحة'}
