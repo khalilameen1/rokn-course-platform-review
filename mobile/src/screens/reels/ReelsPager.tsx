@@ -53,7 +53,9 @@ export default function ReelsPager({
   const touch = useSharedValue<{x: number; y: number} | null>(null);
   const dragging = useSharedValue(false);
   const dragOrigin = useSharedValue(0);
+  const awaitingSettle = useSharedValue(false);
   const lastPage = data.length - 1;
+  const geometry = useRef({height, lastPage});
 
   useAnimatedReaction(
     () => offset.value,
@@ -63,20 +65,26 @@ export default function ReelsPager({
   const settle = useCallback(
     (index: number, animated: boolean) => {
       'worklet';
+      if (lastPage < 0) return;
       page.value = Math.max(0, Math.min(lastPage, index));
       const target = page.value * height;
       const destination = page.value;
       if (!animated || offset.value === target) {
         cancelAnimation(offset);
+        awaitingSettle.value = false;
         offset.value = target;
         scheduleOnRN(onSettle, destination);
         return;
       }
+      awaitingSettle.value = true;
       offset.value = withTiming(target, {duration: 220}, finished => {
-        if (finished) scheduleOnRN(onSettle, destination);
+        if (finished) {
+          awaitingSettle.value = false;
+          scheduleOnRN(onSettle, destination);
+        }
       });
     },
-    [height, lastPage, offset, onSettle, page],
+    [awaitingSettle, height, lastPage, offset, onSettle, page],
   );
 
   useImperativeHandle(
@@ -88,13 +96,35 @@ export default function ReelsPager({
   );
 
   useLayoutEffect(() => {
+    if (
+      geometry.current.height === height &&
+      geometry.current.lastPage === lastPage
+    )
+      return;
+    geometry.current = {height, lastPage};
     scheduleOnUI(() => {
       'worklet';
-      cancelAnimation(offset);
-      page.value = Math.min(page.value, lastPage);
+      const interruptedDrag = dragging.value;
+      dragging.value = false;
+      touch.value = null;
+
+      if (lastPage < 0) {
+        cancelAnimation(offset);
+        awaitingSettle.value = false;
+        page.value = 0;
+        offset.value = 0;
+        return;
+      }
+
+      // An accepted transition must still reach playback after its animation is canceled.
+      if (awaitingSettle.value || interruptedDrag || page.value > lastPage) {
+        settle(page.value, false);
+        return;
+      }
+
       offset.value = page.value * height;
     });
-  }, [height, lastPage, offset, page]);
+  }, [awaitingSettle, dragging, height, lastPage, offset, page, settle, touch]);
 
   const pan = useMemo(
     () =>
