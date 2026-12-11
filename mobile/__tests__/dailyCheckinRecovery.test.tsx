@@ -86,6 +86,26 @@ describe('app daily check-in recovery', () => {
     await act(async () => renderer.unmount());
   });
 
+  it('checks in at Cairo midnight while the player stays open, using the confirmed day even with a fast device clock', async () => {
+    jest.useFakeTimers();
+    const saturday = Date.UTC(2026, 8, 5, 20, 59, 55);
+    mockServerNowMs = saturday + 3600000;
+    mockClaimDailyReward.mockImplementationOnce(async () => {
+      mockServerNowMs = saturday;
+      return {activityDate: '2026-09-05'};
+    }).mockResolvedValueOnce({activityDate: '2026-09-06'});
+    let view!: TestRenderer.ReactTestRenderer;
+    try {
+      await act(async () => { view = TestRenderer.create(<Harness active />); await flush(); });
+      mockServerNowMs = saturday + 5000;
+      await act(async () => { jest.advanceTimersByTime(5000); await flush(); });
+      expect(mockClaimDailyReward).toHaveBeenCalledTimes(2);
+    } finally {
+      await act(async () => view?.unmount());
+      jest.useRealTimers();
+    }
+  });
+
   it.each(['foreground', 'background'] as const)(
     'handles a return across midnight while the previous claim is pending (%s)',
     async visibility => {

@@ -1,4 +1,7 @@
+import {z} from 'zod';
+import {serverNowMs} from '../utils/serverClock';
 import {isResourceUuid} from '../utils/resourceUuid';
+import {httpFailureOf} from '../constants/apiHttpError';
 import {
   PROJECT_SUBMISSION_MAX_BYTES,
   validateProjectFile,
@@ -34,15 +37,8 @@ import {
  * cooldown (`notBefore`); the course flow owns the submission state machine.
  */
 const REFERENCE_OWNER = 'project-submission-outbox';
-const requestStatus = (error: unknown): number | null => {
-  if (!error || typeof error !== 'object') return null;
-  const candidate = error as {
-    status?: unknown;
-    response?: {status?: unknown};
-  };
-  const status = Number(candidate.status ?? candidate.response?.status);
-  return Number.isFinite(status) && status > 0 ? status : null;
-};
+const requestStatus = (error: unknown): number | null =>
+  httpFailureOf(error).status || null;
 
 export const retryableProjectSubmissionFailure = (error: unknown) => {
   const status = requestStatus(error);
@@ -56,7 +52,7 @@ const rateLimitedUntil = (error: unknown): number | null => {
   return candidate?.message === 'PROJECT_SUBMISSION_RATE_LIMITED' &&
     Number.isFinite(seconds) &&
     seconds > 0
-    ? Date.now() + seconds * 1000
+    ? serverNowMs() + seconds * 1000
     : null;
 };
 
@@ -77,25 +73,22 @@ const classifyForegroundSubmissionFailure = (
 ): DurableOutboxOutcome => {
   const retryAt = rateLimitedUntil(error);
   if (retryAt) return {retryAt};
-  return retryableProjectSubmissionFailure(error) || errorCode(error) === 'ai_consent_required'
+  return retryableProjectSubmissionFailure(error) ||
+    errorCode(error) === 'ai_consent_required'
     ? 'keep'
     : 'drop';
 };
 
-const validPending = (value: unknown): value is PendingProjectSubmission => {
-  if (!value || typeof value !== 'object') return false;
-  const pending = value as Partial<PendingProjectSubmission>;
-  return (
-    /^\d+$/.test(String(pending.projectId || '')) &&
-    typeof pending.accountScope === 'string' &&
-    Boolean(pending.accountScope) &&
-    typeof pending.clientSubmissionId === 'string' &&
-    Boolean(pending.clientSubmissionId) &&
-    typeof pending.fingerprint === 'string' &&
-    Boolean(pending.fingerprint) &&
-    (!pending.publicId || isResourceUuid(pending.publicId))
-  );
-};
+const pendingIdentity = z.object({
+  projectId: z.unknown().refine(id => /^\d+$/.test(String(id || ''))),
+  accountScope: z.string().min(1),
+  clientSubmissionId: z.string().min(1),
+  fingerprint: z.string().min(1),
+  publicId: z.unknown().optional().refine(id => !id || isResourceUuid(id)),
+});
+
+const validPending = (value: unknown): value is PendingProjectSubmission =>
+  pendingIdentity.safeParse(value).success;
 
 export const projectSubmissionOutbox = createDurableOutbox<
   PendingProjectSubmission,
@@ -125,11 +118,13 @@ const submissionFingerprint = (
   files: SelectedProjectFile[],
   text: string,
 ) =>
-  sha256Hex(JSON.stringify([
-    projectId,
-    files.map(file => [file.uri, file.name, file.type, file.size || 0]),
-    text,
-  ]));
+  sha256Hex(
+    JSON.stringify([
+      projectId,
+      files.map(file => [file.uri, file.name, file.type, file.size || 0]),
+      text,
+    ]),
+  );
 
 // Old receipts keep their server idempotency key. Their original file URIs
 // are in the legacy digest, while the durable file copies may have new URIs.
@@ -158,15 +153,19 @@ export const pendingSubmissionMatchesInput = (
   const text = cleanUnicodeText(submissionText || '');
   if ((pending.submissionText || '') !== text) return false;
   if (pending.fingerprint.length === 64) {
-    return pending.fingerprint === submissionFingerprint(pending.projectId, files, text);
+    return (
+      pending.fingerprint ===
+      submissionFingerprint(pending.projectId, files, text)
+    );
   }
   const saved = pending.selectedFiles ?? [];
   return (
     saved.length === files.length &&
-    files.every((file, index) =>
-      file.name === saved[index].name &&
-      file.type === saved[index].type &&
-      (!file.size || file.size === saved[index].size)
+    files.every(
+      (file, index) =>
+        file.name === saved[index].name &&
+        file.type === saved[index].type &&
+        (!file.size || file.size === saved[index].size),
     ) &&
     pending.fingerprint === legacyFingerprint(pending.projectId, files, text)
   );
@@ -182,7 +181,7 @@ export const assertSubmissionRetryWindow = (
   item: Pick<DurableOutboxItem<PendingProjectSubmission>, 'notBefore'>,
 ) => {
   const seconds = Math.ceil(
-    (Date.parse(item.notBefore || '') - Date.now()) / 1000,
+    (Date.parse(item.notBefore || '') - serverNowMs()) / 1000,
   );
   if (seconds > 0) {
     throw Object.assign(new Error('PROJECT_SUBMISSION_RATE_LIMITED'), {
@@ -287,7 +286,11 @@ export const getOrCreatePendingProjectSubmission = async (
   if (
     existing &&
     (existing.payload.publicId ||
-      pendingSubmissionMatchesInput(existing.payload, selectedFiles, normalizedSubmissionText))
+      pendingSubmissionMatchesInput(
+        existing.payload,
+        selectedFiles,
+        normalizedSubmissionText,
+      ))
   ) {
     if (!existing.payload.publicId && !existing.payload.trainerRequested) {
       existing.payload.trainerRequested = true;

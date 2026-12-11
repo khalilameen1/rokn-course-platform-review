@@ -1,37 +1,17 @@
-import clamp from 'lodash/clamp';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Animated} from 'react-native';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 import {Gesture} from 'react-native-gesture-handler';
+import {clamp, useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
+import {scheduleOnRN} from 'react-native-worklets';
 
 export const MAX_VIDEO_ZOOM = 3;
 const ZOOM_SNAP_BACK = 1.05;
 
-type ZoomState = {
-  scale: number;
-  x: number;
-  y: number;
-  startScale: number;
-  startX: number;
-  startY: number;
-};
-
-/** Keeps the zoomed picture covering the frame: no empty edge while panning. */
-export const clampVideoPan = (
-  scale: number,
-  offset: number,
-  extent: number,
-) => {
+export const clampVideoPan = (scale: number, offset: number, extent: number) => {
+  'worklet';
   const limit = Math.max(0, (extent * (scale - 1)) / 2);
   return clamp(offset, -limit, limit);
 };
 
-/**
- * Pinch-to-zoom with two-finger pan on the lesson video, the convention of
- * TikTok's in-feed zoom and YouTube's pinch-to-zoom: it lets a learner read a
- * small software UI (Blender panels, menus) inside a portrait reel without
- * changing the content. One-finger gestures keep their meaning: tap pauses,
- * vertical swipes page the feed. Zoom resets when the reel stops being active.
- */
 export const useVideoZoom = ({
   active,
   height,
@@ -41,33 +21,20 @@ export const useVideoZoom = ({
   height: number;
   width: number;
 }) => {
-  const scale = useRef(new Animated.Value(1)).current;
-  const translateX = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(0)).current;
-  const state = useRef<ZoomState>({
-    scale: 1,
-    x: 0,
-    y: 0,
-    startScale: 1,
-    startX: 0,
-    startY: 0,
-  });
-  const size = useRef({width, height});
-  size.current = {width, height};
+  const scale = useSharedValue(1);
+  const x = useSharedValue(0);
+  const y = useSharedValue(0);
+  const anchor = useSharedValue({scale: 1, x: 0, y: 0});
+  const panStart = useSharedValue({x: 0, y: 0});
+  const pinching = useSharedValue(false);
   const [zoomed, setZoomed] = useState(false);
 
-  const apply = useCallback(() => {
-    const current = state.current;
-    scale.setValue(current.scale);
-    translateX.setValue(current.x);
-    translateY.setValue(current.y);
-  }, [scale, translateX, translateY]);
-
   const reset = useCallback(() => {
-    Object.assign(state.current, {scale: 1, x: 0, y: 0});
-    apply();
+    x.value = 0;
+    y.value = 0;
+    scale.value = 1;
     setZoomed(false);
-  }, [apply]);
+  }, [scale, x, y]);
 
   useEffect(() => {
     if (!active) reset();
@@ -75,71 +42,49 @@ export const useVideoZoom = ({
 
   const gesture = useMemo(() => {
     const pinch = Gesture.Pinch()
-      .runOnJS(true)
-      .onStart(() => {
-        const current = state.current;
-        current.startScale = current.scale;
-        current.startX = current.x;
-        current.startY = current.y;
+      .enabled(active)
+      .onStart(event => {
+        pinching.value = true;
+        anchor.value = {
+          scale: scale.value,
+          x: (event.focalX - width / 2 - x.value) / scale.value,
+          y: (event.focalY - height / 2 - y.value) / scale.value,
+        };
       })
       .onUpdate(event => {
-        const current = state.current;
-        const {width: frameWidth, height: frameHeight} = size.current;
-        const nextScale = clamp(
-          current.startScale * event.scale,
-          1,
-          MAX_VIDEO_ZOOM,
-        );
-        // Keep the pinch focal point under the fingers while scaling.
-        const ratio = nextScale / current.startScale;
-        const focalX = event.focalX - frameWidth / 2;
-        const focalY = event.focalY - frameHeight / 2;
-        current.scale = nextScale;
-        current.x = clampVideoPan(
-          nextScale,
-          focalX - (focalX - current.startX) * ratio,
-          frameWidth,
-        );
-        current.y = clampVideoPan(
-          nextScale,
-          focalY - (focalY - current.startY) * ratio,
-          frameHeight,
-        );
-        apply();
+        const next = clamp(anchor.value.scale * event.scale, 1, MAX_VIDEO_ZOOM);
+        scale.value = next;
+        x.value = clampVideoPan(next, event.focalX - width / 2 - anchor.value.x * next, width);
+        y.value = clampVideoPan(next, event.focalY - height / 2 - anchor.value.y * next, height);
       })
-      .onEnd(() => {
-        if (state.current.scale < ZOOM_SNAP_BACK) reset();
-        else setZoomed(true);
+      .onFinalize(() => {
+        if (!pinching.value) return;
+        pinching.value = false;
+        if (scale.value < ZOOM_SNAP_BACK) {
+          scale.value = 1;
+          x.value = 0;
+          y.value = 0;
+        }
+        scheduleOnRN(setZoomed, scale.value > 1);
       });
     const pan = Gesture.Pan()
+      .enabled(active)
       .minPointers(2)
-      .runOnJS(true)
+      .averageTouches(true)
       .onStart(() => {
-        state.current.startX = state.current.x;
-        state.current.startY = state.current.y;
+        panStart.value = {x: x.value, y: y.value};
       })
       .onUpdate(event => {
-        const current = state.current;
-        if (current.scale <= 1) return;
-        current.x = clampVideoPan(
-          current.scale,
-          current.startX + event.translationX,
-          size.current.width,
-        );
-        current.y = clampVideoPan(
-          current.scale,
-          current.startY + event.translationY,
-          size.current.height,
-        );
-        apply();
+        if (event.numberOfPointers < 2 || pinching.value || scale.value <= 1) return;
+        x.value = clampVideoPan(scale.value, panStart.value.x + event.translationX, width);
+        y.value = clampVideoPan(scale.value, panStart.value.y + event.translationY, height);
       });
     return Gesture.Simultaneous(pinch, pan);
-  }, [apply, reset]);
+  }, [active, anchor, height, panStart, pinching, scale, width, x, y]);
 
-  const style = useMemo(
-    () => ({transform: [{translateX}, {translateY}, {scale}]}),
-    [scale, translateX, translateY],
-  );
+  const style = useAnimatedStyle(() => ({
+    transform: [{translateX: x.value}, {translateY: y.value}, {scale: scale.value}],
+  }));
 
   return {gesture, reset, style, zoomed};
 };

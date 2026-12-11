@@ -160,8 +160,7 @@ android {
         versionName = expoConfig.version.toString()
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
         manifestPlaceholders = [
-            usesCleartextTraffic: "false",
-            checkoutActivityEnabled: roknDistributionChannel != "play" ? "true" : "false"
+            usesCleartextTraffic: "false"
         ]
         ndk {
             abiFilters(*targetArchitectures)
@@ -268,11 +267,12 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
-    // Compile the native partial Custom Tab bridge against the same browser
-    // runtime already brought in by expo-web-browser.
-    implementation("androidx.browser:browser:1.6.0")
     // Keep FCM on the verified classpaths shared by Expo and Firebase Messaging.
     implementation("com.google.firebase:firebase-messaging:25.0.1")
+    implementation("com.google.android.gms:play-services-base:18.9.0")
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 
     def isGifEnabled = (findProperty('expo.gif.enabled') ?: '') == 'true'
     def isWebpEnabled = (findProperty('expo.webp.enabled') ?: '') == 'true'

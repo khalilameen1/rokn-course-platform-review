@@ -1,3 +1,4 @@
+import {createKeyedAsyncQueue} from '../../../utils/keyedAsyncQueue';
 import {
   createSavedFolder,
   listSavedFolders,
@@ -15,7 +16,8 @@ import {
 import {hasSession} from '../../../services/roknApi';
 import {secureRandomUuid} from '../../../utils/secureRandom';
 import {settleWithin} from '../../../utils/settleWithin';
-import {createSingleFlight, ownerKey} from './savedCollectionConcurrency';
+import {createSingleFlight} from '../../../utils/singleFlight';
+import {ownerKey} from './savedCollectionConcurrency';
 import {
   invalidateFolderList,
   requireSavedFolderList,
@@ -25,31 +27,19 @@ import {isWatchLaterFolderName, WATCH_LATER_FOLDER_NAME} from './savedFolderName
 import {valueAsString} from './shared';
 
 const watchLaterFolderFlights = createSingleFlight<string | null>();
-const watchLaterHintOperations = new Map<string, Promise<void>>();
+const watchLaterHintOperations = createKeyedAsyncQueue();
 
 const withWatchLaterHint = <T>(
   boundary: AccountSessionBoundary,
   operation: (accountScope: string) => Promise<T>,
 ): Promise<T> => {
   const key = watchLaterHintKey(boundary.scope);
-  const result = (watchLaterHintOperations.get(key) ?? Promise.resolve()).then(
-    async () => {
-      assertAccountSessionBoundary(boundary);
-      const value = await operation(boundary.scope);
-      assertAccountSessionBoundary(boundary);
-      return value;
-    },
-  );
-  const tail = result.then(
-    () => undefined,
-    () => undefined,
-  );
-  watchLaterHintOperations.set(key, tail);
-  void tail.then(() => {
-    if (watchLaterHintOperations.get(key) === tail)
-      watchLaterHintOperations.delete(key);
+  return watchLaterHintOperations(key, async () => {
+    assertAccountSessionBoundary(boundary);
+    const value = await operation(boundary.scope);
+    assertAccountSessionBoundary(boundary);
+    return value;
   });
-  return result;
 };
 
 export const forgetWatchLaterHint = (

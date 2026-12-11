@@ -8,7 +8,7 @@ const writes = createKeyedAsyncQueue();
 type PlaybackField = 'quality' | 'speed';
 type PlaybackVersions = Record<PlaybackField, number>;
 const versions = new Map<string, PlaybackVersions>();
-type PrivacyField = 'watchHistory' | 'marketing' | 'reminder';
+type PrivacyField = 'watchHistory' | 'marketing' | 'reminder' | 'notifications';
 type PrivacyVersions = Record<PrivacyField, number>;
 const privacyVersions = new Map<string, PrivacyVersions>();
 
@@ -51,9 +51,14 @@ export const privacyPreferenceVersions = (
   boundary: AccountSessionBoundary,
 ): PrivacyVersions => {
   assertAccountSessionBoundary(boundary);
-  return {...(privacyVersions.get(boundary.scope) ?? {
-    watchHistory: 0, marketing: 0, reminder: 0,
-  })};
+  return {
+    ...(privacyVersions.get(boundary.scope) ?? {
+      watchHistory: 0,
+      marketing: 0,
+      reminder: 0,
+      notifications: 0,
+    }),
+  };
 };
 
 export const markPrivacyPreferenceMutation = (

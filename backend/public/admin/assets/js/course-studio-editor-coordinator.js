@@ -25,7 +25,7 @@
         };
         const confirmDiscard = (name = active) => {
             return name !== active || !isDirty(name)
-                || window.confirm('لديك تعديلات غير محفوظة\nهل تريد تجاهلها والمتابعة؟');
+                || core.confirmAction('لديك تعديلات غير محفوظة', 'ستفقد التغييرات إذا تابعت', 'تجاهل التعديلات');
         };
 
         window.addEventListener('beforeunload', event => {

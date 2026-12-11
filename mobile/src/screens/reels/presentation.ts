@@ -19,7 +19,8 @@ export const buildAccessibleFeed = (
     if (gate === 'locked_purchase' || gate === 'locked_project') {
       // A temporarily unavailable video stays visible in the index without
       // blocking later playable steps.
-      if (step.type === 'reel' && step.reel.lockReason === 'media_not_ready')
+      if (!module.isLocked && step.type === 'reel' &&
+          (step.reel.lockReason === 'media_not_ready' || step.reel.lockReason === 'lesson_unavailable'))
         continue;
       return items;
     }

@@ -71,12 +71,12 @@ final class AppVersionResource extends DomainResource
             Section::make('هوية الإصدار')->columns(2)->schema([
                 Select::make('distribution_channel')->label('قناة التوزيع')->options(self::channels())->required()->live()
                     ->disabledOn('edit')->dehydrated(),
-                TextInput::make('version_name')->label('اسم الإصدار')->required()->maxLength(AppReleasePolicyService::VERSION_NAME_LENGTH)
+                TextInput::make('version_name')->label('اسم الإصدار')->required()->maxLength(config('learner_contracts.app_release.version_name_length'))
                     ->regex(AppReleasePolicyService::VERSION_PATTERN)->disabledOn('edit')->dehydrated()->extraInputAttributes(['dir' => 'ltr']),
                 $identity('version_code'), $identity('build_number'),
             ])->columnSpanFull(),
             Section::make('التحديث')->columns(2)->schema([
-                TextInput::make('download_url')->label('رابط التحديث')->url()->maxLength(AppReleasePolicyService::DOWNLOAD_URL_LENGTH)->columnSpanFull()
+                TextInput::make('download_url')->label('رابط التحديث')->url()->maxLength(config('learner_contracts.app_release.download_url_length'))->columnSpanFull()
                     ->required(fn (Get $get): bool => AppReleasePolicyService::requiresDownloadUrl((bool) $get('is_active'), (bool) $get('is_force_update')))
                     ->extraInputAttributes(['dir' => 'ltr'])->rules(fn (Get $get): array => [
                         function (string $attribute, $value, $fail) use ($get): void {
@@ -87,12 +87,12 @@ final class AppVersionResource extends DomainResource
                     ]),
                 Toggle::make('is_active')->label('نشط')->default(false)->live(),
                 Toggle::make('is_force_update')->label('تحديث إجباري')->default(false)->live(),
-                Textarea::make('update_message_ar')->label('رسالة التحديث بالعربية')->maxLength(AppReleasePolicyService::UPDATE_MESSAGE_LENGTH)->rows(2),
-                Textarea::make('update_message_en')->label('رسالة التحديث بالإنجليزية')->maxLength(AppReleasePolicyService::UPDATE_MESSAGE_LENGTH)->rows(2)->extraInputAttributes(['dir' => 'ltr']),
+                Textarea::make('update_message_ar')->label('رسالة التحديث بالعربية')->maxLength(config('learner_contracts.app_release.update_message_length'))->rows(2),
+                Textarea::make('update_message_en')->label('رسالة التحديث بالإنجليزية')->maxLength(config('learner_contracts.app_release.update_message_length'))->rows(2)->extraInputAttributes(['dir' => 'ltr']),
             ])->columnSpanFull(),
             Section::make('ملاحظات الإصدار')->columns(2)->collapsible()->schema([
-                Textarea::make('release_notes_ar')->label('بالعربية')->maxLength(AppReleasePolicyService::RELEASE_NOTES_LENGTH)->rows(4),
-                Textarea::make('release_notes_en')->label('بالإنجليزية')->maxLength(AppReleasePolicyService::RELEASE_NOTES_LENGTH)->rows(4)->extraInputAttributes(['dir' => 'ltr']),
+                Textarea::make('release_notes_ar')->label('بالعربية')->maxLength(config('learner_contracts.app_release.release_notes_length'))->rows(4),
+                Textarea::make('release_notes_en')->label('بالإنجليزية')->maxLength(config('learner_contracts.app_release.release_notes_length'))->rows(4)->extraInputAttributes(['dir' => 'ltr']),
             ])->columnSpanFull(),
         ]);
     }
@@ -125,6 +125,7 @@ final class AppVersionResource extends DomainResource
             ->recordActions([
                 EditAction::make(),
                 Action::make('toggleActive')->label(fn (AppVersion $record): string => $record->is_active ? 'إيقاف' : 'تفعيل')
+                    ->visible(fn (AppVersion $record): bool => $record->is_active || $record->distribution_channel !== null)
                     ->authorize(fn (AppVersion $record): bool => self::getAuthorizationResponse('update', $record)->allowed())
                     ->requiresConfirmation()->mountUsing(fn (AppVersion $record, ListAppVersions $livewire) => $livewire->rememberVersion($record))
                     ->action(fn (AppVersion $record, ListAppVersions $livewire) => $livewire->changeRelease($record, 'toggleActive')),

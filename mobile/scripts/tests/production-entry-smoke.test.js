@@ -2,19 +2,24 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const {isCourseDuration} = require('../production-entry-contract');
+const {readFileSync} = require('node:fs');
+const {join} = require('node:path');
+const {parseAllDocuments} = require('yaml');
 const {
   isAndroidEmulator,
-  productionEntryKind,
   shouldResetAppData,
 } = require('../run-android-production-entry-smoke');
 
 test('accepts every Arabic course-duration shape rendered by the app', () => {
+  const file = join(__dirname, '../../e2e/production/guest-course.yaml');
+  const commands = parseAllDocuments(readFileSync(file, 'utf8'))[1].toJS();
+  const assertion = commands.find(step => step.assertVisible?.text?.includes('دقيقة'));
+  const duration = new RegExp(assertion.assertVisible.text);
   for (const value of ['دقيقة', 'دقيقتان', '٨ دقائق', '٦٢ دقيقة']) {
-    assert.equal(isCourseDuration(value), true, value);
+    assert.equal(duration.test(value), true, value);
   }
   for (const value of ['', 'دقائق', 'لا توجد مدة', '٦٢ طالبًا']) {
-    assert.equal(isCourseDuration(value), false, value);
+    assert.equal(duration.test(value), false, value);
   }
 });
 
@@ -30,25 +35,4 @@ test('never authorizes app-data deletion without an explicit disposable emulator
   );
   assert.equal(isAndroidEmulator('0'), false);
   assert.equal(isAndroidEmulator('1\n'), true);
-});
-
-test('accepts direct guest Home while retaining the old prompt as a fallback', () => {
-  assert.equal(
-    productionEntryKind([
-      {text: '', 'content-desc': 'الرئيسية', clickable: 'true'},
-    ]),
-    'home',
-  );
-  assert.equal(
-    productionEntryKind([
-      {
-        text: '',
-        'content-desc': 'المتابعة كزائر',
-        clickable: 'true',
-        enabled: 'true',
-      },
-    ]),
-    'guest-prompt',
-  );
-  assert.equal(productionEntryKind([{text: 'شاشة غير متوقعة'}]), null);
 });

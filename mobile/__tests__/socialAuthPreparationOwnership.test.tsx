@@ -397,6 +397,27 @@ describe('login preparation owns its presentation only until native open', () =>
     );
   });
 
+  it('keeps the Google button usable after cancellation and returns the retry to the same course', async () => {
+    mockSignIn.mockImplementationOnce(async (_provider, _methods, options: SocialAuthOptions) => {
+      options.onProviderStarted?.();
+      throw new Error('LOGIN_CANCELLED');
+    }).mockImplementationOnce(async (_provider, _methods, options: SocialAuthOptions) => {
+      options.onProviderStarted?.();
+      mockSession = {api_token: 'course-session'};
+      return mockSession;
+    });
+    await mount();
+    await start();
+    expect(alert).not.toHaveBeenCalled();
+    expect(mockDispatch).not.toHaveBeenCalled();
+    expect(view().orderedProviderIds).toContain('google');
+    await start();
+    expect(mockDispatch).toHaveBeenCalledWith({type: 'login', payload: mockSession});
+    expect((await claimPendingLoginReturnTo())?.returnTo).toMatchObject({
+      name: 'CourseDetails', params: {courseId: '3'},
+    });
+  });
+
   it('an old provider cancellation acknowledges only its own return receipt', async () => {
     const completion = deferred<{api_token: string}>();
     mockSignIn.mockImplementation(

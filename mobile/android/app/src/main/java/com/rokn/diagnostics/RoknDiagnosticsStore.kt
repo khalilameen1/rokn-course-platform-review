@@ -6,7 +6,7 @@ import android.content.Context
 import android.os.Build
 import androidx.core.content.edit
 import org.json.JSONObject
-import java.security.MessageDigest
+import okio.ByteString.Companion.encodeUtf8
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -128,10 +128,7 @@ object RoknDiagnosticsStore {
   }
 
   private fun sha256(value: String): String =
-    MessageDigest
-      .getInstance("SHA-256")
-      .digest(value.toByteArray(Charsets.UTF_8))
-      .joinToString("") { byte -> "%02x".format(byte) }
+    value.encodeUtf8().sha256().hex()
 
   private fun isoTimestamp(value: Long): String =
     SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {

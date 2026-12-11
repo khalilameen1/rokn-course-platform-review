@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\RequireAdminMfa;
 use App\Models\AiUsageEvent;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
@@ -12,6 +13,7 @@ use App\Models\User;
 use App\Services\AdminCourseReportService;
 use App\Services\CourseAccessPlanService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 final class AdminCourseAiReviewReportTest extends TestCase
@@ -32,6 +34,7 @@ final class AdminCourseAiReviewReportTest extends TestCase
             'name_ar' => 'كورس',
             'price' => 400,
             'currency' => 'EGP',
+            'is_coming_soon' => true,
         ]);
         $plan = CourseAccessPlan::query()->create([
             'course_id' => $course->id,
@@ -82,5 +85,22 @@ final class AdminCourseAiReviewReportTest extends TestCase
         self::assertSame(0.075, $stats['review_cost_usd']);
         self::assertSame(0, $stats['estimated_cost_requests']);
         self::assertSame(0, $stats['total_unanswered_requests']);
+
+        $unpriced = AiUsageEvent::query()->where('feature', AiUsageEvent::FEATURE_PROJECT_REVIEW)->sole()->replicate();
+        $unpriced->forceFill([
+            'request_id' => (string) Str::uuid(),
+            'cost_usd' => 15,
+            'metadata' => ['cost_usage_source' => 'reservation_fallback', 'entitlement_delivered' => false],
+        ])->save();
+        $updated = app(AdminCourseReportService::class)->accessPlanStats($course->fresh())->get(CourseAccessPlan::BASIC);
+        self::assertSame(0.075, $updated['review_cost_usd']);
+        self::assertSame(1, $updated['estimated_cost_requests']);
+        self::assertSame(1, $updated['total_unanswered_requests']);
+
+        $this->withoutMiddleware(RequireAdminMfa::class);
+        $admin = User::query()->forceCreate(['role' => 'admin', 'active' => true]);
+        $html = $this->actingAs($admin, 'web')->get(route('admin.courses.show', $course))->assertOk()->getContent();
+        self::assertTrue(str_contains($html, '$0.075000 · مؤكد جزئيًا'), 'The editor must label the confirmed part when some provider costs are pending.');
+        self::assertTrue(str_contains($html, 'طلبات بانتظار تكلفة المزود'));
     }
 }

@@ -80,11 +80,6 @@ export const resumesCoursePlayback = (kind: NotificationKind) =>
   kind === 'learning_reminder' ||
   kind === 'streak_reminder';
 
-export const isCourseNotification = (kind: NotificationKind) =>
-  resumesCoursePlayback(kind) ||
-  kind === 'course_recommendation' ||
-  kind === 'new_course';
-
 export const safeNotificationImageUrl = (value: unknown) => {
   const image = String(value || '').trim();
   return /^https:\/\//i.test(image) ? image : undefined;

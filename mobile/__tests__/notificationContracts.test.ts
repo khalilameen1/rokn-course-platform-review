@@ -3,7 +3,7 @@ jest.mock('../src/constants/api', () => ({
 }));
 
 import {publicRequest} from '../src/constants/api';
-import {getNextEngagementMessage} from '../src/services/api/engagement';
+import {getEngagementMessage, getCoursePurchaseExitOffer} from '../src/services/api/engagement';
 import {getNotificationsPage} from '../src/services/api/notifications';
 import {cleanUnicodeText} from '../src/utils/unicodeText';
 
@@ -22,6 +22,32 @@ const notification = {
 
 describe('mobile notification contracts', () => {
   beforeEach(() => jest.clearAllMocks());
+
+  it('accepts a destinationless informational notice alongside an actionable row', async () => {
+    mockGet.mockResolvedValueOnce({
+      data: {
+        data: [
+          {
+            ...notification,
+            id: 10,
+            notification_type: 'service_notice',
+            link: null,
+            action_label_ar: '',
+          },
+          notification,
+        ],
+        pagination: {current_page: 1, last_page: 1, has_more_pages: false},
+      },
+    });
+    const {notifications} = await getNotificationsPage();
+    expect(notifications).toHaveLength(2);
+    expect(notifications[0]).toMatchObject({
+      id: '10',
+      link: undefined,
+      actionLabel: '',
+    });
+    expect(notifications[1].link).toBe(notification.link);
+  });
 
   it.each([
     'دورة Grease Pencil',
@@ -74,7 +100,7 @@ describe('mobile notification contracts', () => {
     };
     mockGet.mockResolvedValueOnce({data: {data: campaign}});
 
-    const result = await getNextEngagementMessage();
+    const result = await getEngagementMessage('coin_offer');
 
     expect(result).not.toBeNull();
     expect(cleanUnicodeText(result?.title)).toBe(campaign.title_ar);
@@ -86,7 +112,7 @@ describe('mobile notification contracts', () => {
     mockGet.mockResolvedValueOnce({
       data: {data: {...campaign, action_label_ar: ''}},
     });
-    await expect(getNextEngagementMessage()).resolves.toBeNull();
+    await expect(getEngagementMessage('coin_offer')).resolves.toBeNull();
   });
 
   it('keeps the dashboard title body and action as one delivery snapshot', async () => {
@@ -150,7 +176,7 @@ describe('mobile notification contracts', () => {
       link: '/wallet',
     };
     mockGet.mockResolvedValueOnce({data: {data: base}});
-    await expect(getNextEngagementMessage()).resolves.toBeNull();
+    await expect(getCoursePurchaseExitOffer('8', 'plus')).resolves.toBeNull();
 
     mockGet.mockResolvedValueOnce({
       data: {
@@ -158,12 +184,13 @@ describe('mobile notification contracts', () => {
           ...base,
           task_id: '17',
           campaign_key: 'coin-offer:17',
+          purchase_exit: {course_id: '8', access_plan_code: 'plus', additional_discount_coins: 20},
         },
       },
     });
-    await expect(getNextEngagementMessage()).resolves.toMatchObject({
+    await expect(getCoursePurchaseExitOffer('8', 'plus')).resolves.toMatchObject({
       taskId: '17',
-      campaignKey: 'coin-offer:17',
+      additionalDiscountCoins: 20,
     });
   });
   const homeRow = {

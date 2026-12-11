@@ -6,6 +6,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 final class WebhookEndpoint extends Model
 {
@@ -23,6 +24,13 @@ final class WebhookEndpoint extends Model
     public function deliveries(): HasMany
     {
         return $this->hasMany(WebhookDelivery::class);
+    }
+
+    /** @return Collection<int, self> */
+    public static function subscribers(string $topic): Collection
+    {
+        return self::query()->where('is_active', true)->orderBy('id')->get()
+            ->filter(fn (self $endpoint): bool => $endpoint->accepts($topic));
     }
 
     public function accepts(string $topic): bool

@@ -27,6 +27,7 @@ export const mapProjectFeedbackThread = (
     canReply: valueAsBoolean(thread.can_reply),
     status: valueAsString(thread.status, 'ready'),
     remainingMessages: Math.max(0, Number(thread.remaining_messages) || 0),
+    replyCapacityPending: firstBoolean(thread.reply_capacity_pending),
     replyLimitReached: firstBoolean(thread.reply_limit_reached),
     attachmentsEnabled: valueAsBoolean(thread.attachments_enabled),
     attachmentMaxFiles: Math.min(

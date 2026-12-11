@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Auth\AdminPermissionMatrix;
 use App\Models\User;
 use App\Support\ModeratorEditorVersion;
 use Closure;
@@ -33,10 +34,15 @@ final class AdminModeratorAuthoringService
     }
 
     /** @param array<string,mixed> $validated */
-    public function update(int $id, array $validated, string $editorVersion): void
+    public function update(User $actor, int $id, #[\SensitiveParameter] array $validated, string $editorVersion): void
     {
-        DB::transaction(function () use ($id, $validated, $editorVersion): void {
+        DB::transaction(function () use ($actor, $id, $validated, $editorVersion): void {
             $moderator = User::query()->whereKey($id)->where('role', 'moderator')->lockForUpdate()->firstOrFail();
+            $permissions = app(AdminPermissionMatrix::class);
+            abort_unless($permissions->canManageContentStaff($actor, $moderator), 403);
+            if (! $permissions->allowsCapability($actor, AdminPermissionMatrix::ACCOUNT_CREDENTIALS)) {
+                unset($validated['manage_credentials'], $validated['phone']);
+            }
             if (! hash_equals(ModeratorEditorVersion::for($moderator), $editorVersion)) {
                 throw ValidationException::withMessages([
                     'editor_version' => ["تغيّرت بيانات مسؤول المحتوى منذ فتح الصفحة\nأعد تحميلها قبل الحفظ"],

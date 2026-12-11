@@ -1,7 +1,7 @@
 import {useSyncExternalStore} from 'react';
 import {AccessibilityInfo} from 'react-native';
 
-let reducedMotion = false;
+let reducedMotion: boolean | undefined;
 let observerGeneration = 0;
 let nativeSubscription: {remove: () => void} | null = null;
 const listeners = new Set<() => void>();
@@ -15,13 +15,17 @@ const publish = (next: boolean) => {
 const startNativeObserver = () => {
   if (nativeSubscription) return;
   const generation = ++observerGeneration;
+  let changed = false;
   nativeSubscription = AccessibilityInfo.addEventListener(
     'reduceMotionChanged',
-    publish,
+    value => {
+      changed = true;
+      publish(value);
+    },
   );
   void AccessibilityInfo.isReduceMotionEnabled()
     .then(value => {
-      if (generation === observerGeneration && nativeSubscription) {
+      if (!changed && generation === observerGeneration && nativeSubscription) {
         publish(value);
       }
     })
@@ -37,14 +41,15 @@ const subscribe = (listener: () => void) => {
       observerGeneration += 1;
       nativeSubscription.remove();
       nativeSubscription = null;
+      reducedMotion = undefined;
     }
   };
 };
 
 /** Mirrors the OS preference and updates without requiring an app restart. */
-export const useReducedMotion = () =>
+export const useReducedMotion = (fallback = false) =>
   useSyncExternalStore(
     subscribe,
-    () => reducedMotion,
-    () => false,
+    () => reducedMotion ?? fallback,
+    () => fallback,
   );

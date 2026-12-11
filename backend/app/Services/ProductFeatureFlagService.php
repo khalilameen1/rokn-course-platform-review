@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Support\InstallationId;
 use App\Models\ProductFeatureFlag;
 use App\Support\AdminEditorVersion;
 use App\Support\DatabaseCapabilities;
+use App\Support\InstallationId;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Laravel\Pennant\Drivers\ArrayDriver;
@@ -149,7 +149,7 @@ final class ProductFeatureFlagService
         );
     }
 
-    /** @return array<string, array{enabled: bool, rollout_percentage: int, owner: ?string, reason: ?string, expires_at: ?string, safe_default: bool, description: string, editor_version: string}> */
+    /** @return array<string, array{enabled: bool, rollout_percentage: int, owner: ?string, reason: ?string, expires_at: ?string, expired: bool, safe_default: bool, description: string, editor_version: string}> */
     public function operationalSnapshot(): array
     {
         $rows = $this->rows();
@@ -167,6 +167,7 @@ final class ProductFeatureFlagService
                     ? $row?->reason
                     : 'Feature control is unavailable; safe defaults are active.',
                 'expires_at' => $row?->expires_at?->toIso8601String(),
+                'expired' => $state['expired'],
                 'safe_default' => $definition['safe_default'],
                 'description' => $definition['description'],
                 'editor_version' => $this->editorVersion($key, $row),

@@ -33,6 +33,7 @@ jest.mock('../src/services/accountStorage', () => ({
   getCurrentAccountStorageScope: async () => 'guest-test',
   getCurrentGuestJourneyScope: async () => 'guest-test',
 }));
+jest.mock('../src/services/api/courseCheckout', () => ({resumeCourseCheckout: jest.fn()}));
 jest.mock('../src/navigation/checkoutReturn', () => ({
   claimPendingCheckoutReturn: async () => undefined,
 }));

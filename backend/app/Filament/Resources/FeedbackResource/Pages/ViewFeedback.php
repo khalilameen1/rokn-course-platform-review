@@ -10,6 +10,7 @@ use App\Models\FeedbackReport;
 use App\Models\User;
 use App\Rules\SupportAssignee;
 use App\Services\AdminSupportCaseReadService;
+use App\Services\ChatwootReports;
 use App\Services\PortfolioModerationService;
 use App\Services\SupportCaseCompensationService;
 use App\Services\SupportCaseService;
@@ -23,6 +24,8 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Exceptions\Halt;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -73,7 +76,9 @@ final class ViewFeedback extends ViewRecord
         $feedback = $this->details()['feedback'];
         $messages = $feedback->messages->map(fn ($message): array => [
             'kind' => ($message->visibility === 'internal' ? 'ملاحظة داخلية' : ($message->author_type === 'learner' ? 'الطالب' : 'فريق الدعم'))
-                .($message->author_type === 'staff' && filled($message->author?->name) ? ' — '.$message->author->name : ''),
+                .($message->author_type === 'staff' && filled($message->author?->name) ? ' — '.$message->author->name : '')
+                .($feedback->user_id && $message->author_type === SupportCaseMessage::AUTHOR_LEARNER && ! $message->chatwoot_message_id
+                    ? ' — لسه ما وصلش لمحادثة الدعم' : ''),
             'sent_at' => BusinessClock::format($message->created_at), 'body' => $message->body,
             'attachments' => $message->attachments->map(fn (FeedbackAttachment $attachment): array => $this->attachment($attachment))->all(),
         ])->all();
@@ -111,11 +116,33 @@ final class ViewFeedback extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('message')->label('الرد أو إضافة ملاحظة')->authorize(fn (): bool => FeedbackResource::allows('message'))
+            Action::make('reportConversation')->label('فتح محادثة البلاغ')
+                ->visible(fn (): bool => (bool) $this->getRecord()->user_id
+                    && (FeedbackResource::allows('report-conversation') || app(ChatwootReports::class)->hasThread($this->getRecord())))
+                ->authorize(fn (): bool => FeedbackResource::allows('show', 'GET'))
+                ->action(function (): void {
+                    try {
+                        $url = app(ChatwootReports::class)->staffUrl($this->getRecord(), FeedbackResource::allows('report-conversation'));
+                    } catch (ConnectionException|RequestException) {
+                        $this->showChatwootUnavailable();
+
+                        return;
+                    } catch (HttpExceptionInterface $exception) {
+                        if ($exception->getStatusCode() !== 503) {
+                            throw $exception;
+                        }
+                        $this->showChatwootUnavailable();
+
+                        return;
+                    }
+
+                    $this->redirect($url);
+                }),
+            Action::make('message')->visible(fn (): bool => ! $this->getRecord()->user_id)->label('حفظ رد أو ملاحظة')->authorize(fn (): bool => FeedbackResource::allows('message'))
                 ->schema([
-                    Select::make('visibility')->label('نوع الرسالة')->options(['customer' => 'رد يراه الطالب', 'internal' => 'ملاحظة داخلية للفريق'])->required()->default('customer'),
+                    Select::make('visibility')->label('نوع الرسالة')->options(['customer' => 'رد محفوظ في البلاغ', 'internal' => 'ملاحظة داخلية للفريق'])->required()->default('customer'),
                     Textarea::make('message')->label('الرسالة')->required()->minLength(SupportCaseMessage::STAFF_MESSAGE_MIN_LENGTH)->maxLength(SupportCaseMessage::STAFF_MESSAGE_MAX_LENGTH)->rows(5),
-                ])->modalSubmitActionLabel('حفظ الرسالة')
+                ])->modalDescription('الرسالة تُحفظ في البلاغ للفريق ولا تُرسل إلى صاحب البلاغ')->modalSubmitActionLabel('حفظ الرسالة')
                 ->action(function (Action $action, array $data): void {
                     $this->perform($action, 'message', fn () => app(SupportCaseService::class)->appendStaffMessage($this->getRecord(), auth('web')->user(),
                         trim($data['message']), $data['visibility'], $this->messageRequestId, $this->caseVersion));
@@ -126,7 +153,7 @@ final class ViewFeedback extends ViewRecord
                 ->schema([
                     Select::make('status')->label('الحالة')->options(FeedbackResource::STATUSES)->required(),
                     Select::make('priority')->label('الأولوية')->options(FeedbackResource::PRIORITIES)->required(),
-                    Select::make('assigned_to')->label('المسؤول')->placeholder('غير مسند')->searchable()
+                    Select::make('assigned_to')->label('مسؤول المتابعة الداخلية')->placeholder('غير مسند')->searchable()
                         ->options(fn (): array => app(AdminSupportCaseReadService::class)->assignees()->mapWithKeys(fn ($user): array => [$user->id => $user->getFilamentName()])->all())
                         ->rules(['integer', new SupportAssignee]),
                     Select::make('resolution_kind')->label('نتيجة المعالجة')->options(FeedbackResource::RESOLUTIONS),
@@ -156,6 +183,11 @@ final class ViewFeedback extends ViewRecord
                 ->action(fn (Action $action) => $this->perform($action, 'portfolio-sharing', fn () => app(PortfolioModerationService::class)->setSharingSuspended(
                     $this->getRecord(), (int) auth('web')->id(), $this->portfolioOwner()?->portfolio_sharing_suspended_at === null))),
         ];
+    }
+
+    private function showChatwootUnavailable(): void
+    {
+        Notification::make()->title('محادثة الدعم مش متاحة دلوقتي')->warning()->send();
     }
 
     private function perform(Action $action, string $route, Closure $operation, string $method = 'POST'): void

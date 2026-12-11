@@ -7,10 +7,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/**
- * The last admin-approved portfolio content. It stays live while a newer
- * draft waits for review and is replaced only by the next approval.
- */
+/** The content selected for the public link by its owner. */
 final class PortfolioPublication extends Model
 {
     protected $fillable = [

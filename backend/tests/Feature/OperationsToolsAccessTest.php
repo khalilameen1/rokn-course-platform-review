@@ -6,14 +6,17 @@ namespace Tests\Feature;
 
 use App\Auth\AdminSessionIdentity;
 use App\Http\Middleware\RequireAdminMfa;
+use App\Models\StaffMember;
 use App\Models\StaffRole;
 use App\Models\User;
 use App\Services\StaffRoleService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Horizon\Contracts\HorizonCommandQueue;
+use Laravel\Horizon\Contracts\JobRepository;
 use Laravel\Horizon\ProvisioningPlan;
 use Laravel\Horizon\Supervisor;
+use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 final class OperationsToolsAccessTest extends TestCase
@@ -48,6 +51,23 @@ final class OperationsToolsAccessTest extends TestCase
         self::assertEqualsCanonicalizing(config('operations.queue_heartbeat_required_queues'), $supervisor['queue']);
         self::assertGreaterThan(300, $supervisor['timeout']);
         self::assertLessThan(config('queue.connections.redis.retry_after'), $supervisor['timeout']);
+    }
+
+    public function test_horizon_allows_inspection_but_does_not_offer_a_server_side_replay_path(): void
+    {
+        $operator = User::query()->forceCreate(['role' => 'moderator', 'active' => true]);
+        $member = StaffMember::query()->create(['user_id' => $operator->id]);
+        $member->givePermissionTo(Permission::findOrCreate('operations.read', 'web'));
+        $member->givePermissionTo(Permission::findOrCreate('operations.manage', 'web'));
+        $this->withoutMiddleware(RequireAdminMfa::class)->actingAs($operator, 'web');
+        $jobs = $this->mock(JobRepository::class);
+        $jobs->shouldReceive('getFailed')->once()->andReturn(collect());
+        $jobs->shouldReceive('countFailed')->once()->andReturn(0);
+
+        $this->getJson(route('horizon.failed-jobs.index'))->assertOk()->assertJsonPath('jobs', []);
+        foreach (['horizon.retry-jobs.show', 'horizon.jobs-batches.retry'] as $route) {
+            $this->postJson(route($route, ['id' => 'recovery-fixture']))->assertForbidden();
+        }
     }
 
     public function test_installed_horizon_accepts_the_plan_and_keeps_all_queues_in_one_bounded_pool(): void

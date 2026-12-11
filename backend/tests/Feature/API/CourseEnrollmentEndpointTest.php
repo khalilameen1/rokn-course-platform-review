@@ -4,40 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature\API;
 
-use App\Http\Controllers\API\CoursePurchaseController;
 use App\Http\Middleware\RequireProductFeature;
-use Illuminate\Http\Request;
 
-/**
- * Feature tests covering Course Authorization and Enrollment API endpoints:
- * payment methods, authorizing access, access check, and student enrollment/order lists.
- */
 class CourseEnrollmentEndpointTest extends ApiTestCase
 {
-    public function test_course_authorization_route_uses_the_atomic_purchase_controller(): void
-    {
-        $route = app('router')->getRoutes()->match(
-            Request::create('/api/v1/courses/authorize', 'POST')
-        );
-
-        self::assertSame(
-            CoursePurchaseController::class.'@authorizeCourse',
-            $route->getActionName()
-        );
-    }
-
-    public function test_course_authorization_requires_the_reviewed_price(): void
-    {
-        $this->withoutMiddleware(RequireProductFeature::class)
-            ->actingAs($this->user, 'api')
-            ->postJson('/api/v1/courses/authorize', [
-                'course_id' => $this->courseId,
-                'access_plan_code' => 'basic',
-            ])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['expected_price']);
-    }
-
     public function test_retired_legacy_upgrade_purchase_endpoints_are_absent(): void
     {
         $this->actingAs($this->user, 'api')
@@ -58,20 +28,12 @@ class CourseEnrollmentEndpointTest extends ApiTestCase
             ->assertNotFound();
     }
 
-    public function test_can_authorize_course(): void
-    {
-        $response = $this->actingAs($this->user, 'api')->postJson('/api/v1/courses/authorize', [
-            'course_id' => $this->courseId,
-            'access_plan_code' => 'basic',
-        ]);
-        $this->assertNotEquals(404, $response->status());
-    }
-
     public function test_course_purchase_requires_an_explicit_access_plan(): void
     {
         $this->withoutMiddleware(RequireProductFeature::class)
             ->actingAs($this->user, 'api')
-            ->postJson('/api/v1/courses/authorize', [
+            ->postJson('/api/v1/course-checkouts', [
+                'channel' => 'direct',
                 'course_id' => $this->courseId,
             ])
             ->assertUnprocessable()

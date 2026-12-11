@@ -63,26 +63,6 @@ export const PixelPerfect = (pixel: number) => {
   const Perfect = createPerfectPixel();
   return Perfect(pixel);
 };
-export const ColorWithOpacity = (
-  hex: Colors | string,
-  opacity: number,
-): string => {
-  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-  let color;
-  if (result) {
-    color = {
-      r: parseInt(result[1], 16),
-      g: parseInt(result[2], 16),
-      b: parseInt(result[3], 16),
-    };
-  } else {
-    return hex;
-  }
-  return `rgba(${color.r},${color.g},${color.b},${opacity})`;
-};
-export function checkIndexIsEven(n: number) {
-  return n % 2 === 0;
-}
 
 export const sharedHorizontalVal = PixelPerfect(18);
 

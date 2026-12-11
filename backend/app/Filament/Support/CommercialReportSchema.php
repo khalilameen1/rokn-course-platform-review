@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Support;
 
+use App\Auth\AdminPermissionMatrix;
+use App\Filament\Pages\CommercialReport;
 use App\Services\CourseCostReportService;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
@@ -30,7 +32,7 @@ final class CommercialReportSchema
 
         return $schema->columns(1)->components([
             Section::make('ملخص الفترة')->columns(['default' => 2, 'md' => 3])->schema([
-                ...collect(self::MONEY)->map(fn (string $label, string $key): TextEntry => self::entry($key, $label, self::money($report[$key]))
+                ...collect(self::MONEY)->map(fn (string $label, string $key): TextEntry => self::entry($key, $label, $key === 'gross_egp' ? self::gross($report) : self::money($report[$key]))
                     ->helperText(ProductAnalyticsSchema::change($report['comparisons'][$key])))->values()->all(),
                 self::entry('unique_students', 'طلاب مختلفون', number_format($report['unique_students'])),
                 self::entry('active_enrollments', 'تسجيلات نشطة', number_format($report['active_enrollments'])),
@@ -71,7 +73,7 @@ final class CommercialReportSchema
                             'name' => $row['course_name'].($row['course_archived'] ? ' · مؤرشف' : ''), 'students' => number_format($row['students']),
                             'net' => self::money($row['net_egp']), 'cost' => self::money($row['service_cost_egp']), 'rate' => self::percent($row['cost_to_net_revenue_percentage']),
                             'change' => ProductAnalyticsSchema::change($row['comparisons']['cash_net_egp']),
-                            'url' => $row['course_archived'] ? route('admin.courses.index', ['state' => 'archived', 'search' => $row['course_name']]) : route('admin.courses.show', ['course' => $row['course_id'], 'tab' => 'commercial-report', 'period' => $report['period']->key]).'#commercial-report',
+                            'url' => self::courseReportUrl($row, $report['period']->key),
                         ]), ['name' => 'الكورس', 'students' => 'طلاب فريدون', 'net' => 'الصافي', 'cost' => 'التكلفة', 'rate' => 'التكلفة من الصافي', 'change' => 'مقارنة الفترة السابقة',
                             'url' => 'رابط التقرير'])
                             ->schema([
@@ -120,7 +122,7 @@ final class CommercialReportSchema
             'ai_failure_rate_percentage' => self::percent($row['ai_failure_rate_percentage']), 'push_provider_acceptance_rate_percentage' => self::percent($row['push_provider_acceptance_rate_percentage']),
             'cost_to_net_revenue_percentage' => self::percent($row['cost_to_net_revenue_percentage'])];
         foreach (self::MONEY as $key => $label) {
-            $result[$key] = self::money($row[$key]);
+            $result[$key] = $key === 'gross_egp' ? self::gross($row) : self::money($row[$key]);
         }
         foreach (self::USAGE as $key => $label) {
             $result[$key] = number_format($row[$key]);
@@ -142,13 +144,60 @@ final class CommercialReportSchema
 
         return [
             Section::make('الطالب والكورسات')->schema($fields(['name' => 'الطالب', 'email' => 'البريد', 'courses' => 'الكورسات'])),
-            Section::make('الدخل والتكلفة')->columns(['default' => 2])->schema($fields(self::MONEY + ['cost_to_net_revenue_percentage' => 'التكلفة من الصافي'])),
+            Section::make('الدخل')->description('فواتير الخدمات لا تتوزّع على الطلاب لذلك لا يُحسب هامش لكل طالب')->columns(2)
+                ->schema($fields(array_intersect_key(self::MONEY, array_flip(['gross_egp', 'net_egp'])))),
             Section::make('تفاصيل الإتاحة')->collapsible()->collapsed()->schema($fields(['plans' => 'الفئات الحالية', 'sources' => 'مصادر الإتاحة', 'payment_channels' => 'قنوات الشحن', 'allocation' => 'ربط الدفتر'])),
             Section::make('الاستهلاك')->collapsible()->collapsed()->columns(['default' => 2])->schema($fields(self::USAGE + [
                 'ai_cost_usd' => 'OpenRouter مؤكد USD', 'ai_failure_rate_percentage' => 'نسبة فشل AI', 'push_provider_acceptance_rate_percentage' => 'نسبة قبول مزود Push',
             ])),
             Section::make('تكلفة كل خدمة')->collapsible()->collapsed()->columns(['default' => 2])->schema($fields($serviceLabels)),
         ];
+    }
+
+    public static function courseSummary(Schema $schema, array $report): Schema
+    {
+        $counts = [
+            'active_students' => 'طلاب نشطون حاليًا', 'historical_students' => 'إجمالي من التحقوا بكل الأوقات',
+            'new_students' => 'طلاب جدد في الفترة', 'grant_students' => 'استفادوا من منحة',
+            'code_students' => 'استفادوا من كود إتاحة', 'paid_students' => 'استخدموا عملات مشتراة',
+            'paid_coins' => 'عملات مشتراة صُرفت', 'reward_coins' => 'عملات مكافآت صُرفت',
+        ];
+        $values = [];
+        foreach ($counts as $key => $label) {
+            $values[$key] = [$label, number_format($report[$key])];
+        }
+        $net = $report['cash_net_complete'] ? self::money($report['cash_net_egp'])
+            : ($report['cash_net_known_egp'] > 0 ? self::money($report['cash_net_known_egp']).' مؤكدة جزئيًا' : 'بانتظار التسوية');
+        $values += [
+            'cash_gross_egp' => ['إجمالي نقدي مؤكد منسوب للكورس', self::money($report['cash_gross_egp'])],
+            'cash_net_egp' => ['صافي بوابة الدفع الفعلي', $net],
+            'ai_cost_usd' => ['OpenRouter مؤكد من المزود', self::usd($report['ai_cost_usd'], $report['ai_cost_complete'])],
+            'service_cost_actual_egp' => ['الخدمات والتشغيل الفعلي', $report['service_cost_complete'] ? self::money($report['service_cost_actual_egp']) : 'بيانات ناقصة'],
+            'contribution_margin_egp' => ['هامش المساهمة', $report['contribution_margin_egp'] === null ? 'بانتظار الاكتمال' : self::money($report['contribution_margin_egp'])],
+            'playback_minutes' => ['دقائق مشاهدة مسجلة', number_format($report['playback_minutes']).' دقيقة'],
+            'cost_to_net_revenue_percentage' => ['التكلفة من صافي سعر الكورس', self::percent($report['cost_to_net_revenue_percentage'])],
+            'contribution_margin_percentage' => ['نسبة هامش المساهمة', self::percent($report['contribution_margin_percentage'])],
+        ];
+        $entries = [];
+        foreach ($values as $key => [$label, $value]) {
+            $entry = self::entry($key, $label, $value);
+            $notes = [];
+            if (in_array($key, ['new_students', 'paid_coins', 'reward_coins', 'cash_gross_egp', 'cash_net_egp', 'ai_cost_usd', 'playback_minutes'], true)) {
+                $notes[] = view('admin.reports.growth', [
+                    'change' => $report['comparisons'][$key], 'neutral' => $key === 'reward_coins',
+                    'lowerIsBetter' => $key === 'ai_cost_usd',
+                ]);
+            }
+            if ($key === 'cash_gross_egp' && $report['cash_estimated_gross_egp'] > 0) {
+                $notes[] = self::money($report['cash_estimated_gross_egp']).' بسعر الكتالوج بانتظار كشف المزود';
+            }
+            if ($key === 'ai_cost_usd' && ($report['ai_estimated_requests'] ?? 0) > 0) {
+                $notes[] = number_format($report['ai_estimated_requests']).' طلب ينتظر تكلفة المزود وغير محسوب في الإجمالي';
+            }
+            $entries[] = $entry->belowContent($notes);
+        }
+
+        return $schema->components([Section::make('ملخص الفترة')->columns(['sm' => 2, 'lg' => 4])->schema($entries)]);
     }
 
     private static function serviceUsage(array $row, array $report): string
@@ -164,6 +213,27 @@ final class CommercialReportSchema
     public static function money(mixed $value): string
     {
         return $value === null ? 'غير مكتمل' : number_format($value, 2).' ج.م';
+    }
+
+    private static function gross(array $row): string
+    {
+        if ($row['cash_gross_complete']) {
+            return self::money($row['gross_egp']);
+        }
+
+        return $row['gross_egp'] > 0 ? self::money($row['gross_egp']).' · مؤكد جزئيًا' : self::money(null);
+    }
+
+    private static function courseReportUrl(array $row, string $period): string
+    {
+        $permissions = app(AdminPermissionMatrix::class);
+        $user = auth('web')->user();
+        if (! $row['course_archived'] && $permissions->isAdministrator($user)
+            && $permissions->allows($user, 'admin.courses.show', 'GET')) {
+            return route('admin.courses.show', ['course' => $row['course_id'], 'tab' => 'commercial-report', 'period' => $period]).'#commercial-report';
+        }
+
+        return CommercialReport::getUrl(['filters' => ['course_id' => $row['course_id'], 'period' => $period]]);
     }
 
     public static function percent(mixed $value): string

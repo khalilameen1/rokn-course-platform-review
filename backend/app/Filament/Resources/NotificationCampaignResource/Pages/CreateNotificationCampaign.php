@@ -16,6 +16,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 
@@ -55,6 +56,7 @@ final class CreateNotificationCampaign extends CreateRecord
 
     protected function handleRecordCreation(array $data): Model
     {
+        app(ThrottleRequests::class)->handle(request(), fn () => response()->noContent(), 'admin-bulk');
         $data = $this->deliveryFields($data);
 
         try {
@@ -78,6 +80,7 @@ final class CreateNotificationCampaign extends CreateRecord
     public function sendTest(string $email): void
     {
         abort_unless(NotificationCampaignResource::canCreate() && NotificationCampaignResource::allows('test'), 403);
+        app(ThrottleRequests::class)->handle(request(), fn () => response()->noContent(), 10, 1);
         $this->testingDelivery = true;
         try {
             $data = $this->deliveryFields($this->form->getState());

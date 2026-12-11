@@ -5,6 +5,7 @@ import type {CourseChatUpgradeStatus} from './useCourseChatUpgrade';
 
 export const CourseChatGate = ({
   accessUnavailable,
+  coachPaused,
   grant,
   onClose,
   courseAccessRequired,
@@ -16,6 +17,7 @@ export const CourseChatGate = ({
   onRetryUpgrade,
 }: {
   accessUnavailable: boolean;
+  coachPaused?: boolean;
   grant?: boolean;
   onClose?: () => void;
   courseAccessRequired: boolean;
@@ -66,7 +68,7 @@ export const CourseChatGate = ({
   return (
     <CourseAccessNotice
       title={
-        accessUnavailable
+        coachPaused ? 'الشات متوقف حاليًا على حسابك' : accessUnavailable
           ? 'الشات غير متاح الآن'
           : courseChatUnavailable
           ? 'الشات غير متاح في هذا الكورس'

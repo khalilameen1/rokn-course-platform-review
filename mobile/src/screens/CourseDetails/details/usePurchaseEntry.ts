@@ -1,7 +1,6 @@
 import {LRUCache} from 'lru-cache';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {Dispatch, SetStateAction} from 'react';
-import {CAN_START_COIN_CHECKOUT} from '../../../constants/distribution';
 import {openGuestLogin} from '../../../navigation/journeyNavigation';
 import type {
   CourseDetailsRouteParams,
@@ -82,7 +81,6 @@ export function usePurchaseEntry({
     navigation.setParams({
       openPurchase: false,
       purchasePlanCode: undefined,
-      purchaseCouponCode: undefined,
     });
   }, [navigation]);
 
@@ -134,9 +132,6 @@ export function usePurchaseEntry({
         case 'price_unavailable':
           setNotice('سعر الكورس لم يُنشر بعد\nلم نبدأ أي عملية شراء');
           return;
-        case 'checkout_unavailable':
-          setNotice('الشراء غير متاح الآن');
-          return;
         case 'disabled':
           return;
         case 'choose_plan':
@@ -169,11 +164,6 @@ export function usePurchaseEntry({
       remoteSession === null ||
       primaryAction.kind === 'disabled'
     ) {
-      return;
-    }
-    if (!CAN_START_COIN_CHECKOUT) {
-      autoHandledRef.current = true;
-      consumeRouteIntent();
       return;
     }
     if (remoteSession === false) {

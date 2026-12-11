@@ -21,6 +21,8 @@
             </div>
         </main>
     </div></div>
+    @filamentScripts
+    @livewireScripts
     @yield('scripts')
 </body>
 </html>

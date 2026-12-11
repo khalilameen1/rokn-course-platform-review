@@ -9,7 +9,6 @@ use App\Models\StudentNotification;
 use App\Models\User;
 use App\Support\DurableJobDispatch;
 use App\Support\StudentNotificationIntent;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -86,29 +85,20 @@ class StudentNotificationService
                 return null;
             }
 
-            try {
-                return StudentNotification::query()->firstOrCreate($identity, [
-                    'notification_type' => $intent->notificationType,
-                    'notifiable_type' => $intent->notifiableType,
-                    'notifiable_id' => $intent->notifiableId,
-                    'title_ar' => $copy['title_ar'],
-                    'title_en' => $copy['title_en'],
-                    'message_ar' => $copy['message_ar'],
-                    'message_en' => $copy['message_en'],
-                    'link' => $snapshot['link'],
-                    'image_url' => $snapshot['image_url'],
-                    'action_label_ar' => $snapshot['action_label_ar'],
-                    'action_label_en' => $snapshot['action_label_en'],
-                    'is_read' => false,
-                ]);
-            } catch (QueryException $exception) {
-                $existing = StudentNotification::query()->where($identity)->first();
-                if (! $existing) {
-                    throw $exception;
-                }
-
-                return $existing;
-            }
+            return StudentNotification::query()->firstOrCreate($identity, [
+                'notification_type' => $intent->notificationType,
+                'notifiable_type' => $intent->notifiableType,
+                'notifiable_id' => $intent->notifiableId,
+                'title_ar' => $copy['title_ar'],
+                'title_en' => $copy['title_en'],
+                'message_ar' => $copy['message_ar'],
+                'message_en' => $copy['message_en'],
+                'link' => $snapshot['link'],
+                'image_url' => $snapshot['image_url'],
+                'action_label_ar' => $snapshot['action_label_ar'],
+                'action_label_en' => $snapshot['action_label_en'],
+                'is_read' => false,
+            ]);
         });
 
         if (! $notification) {
@@ -205,7 +195,7 @@ class StudentNotificationService
         });
     }
 
-    /** @return array{link:string,image_url:?string,action_label_ar:string,action_label_en:string} */
+    /** @return array{link:?string,image_url:?string,action_label_ar:string,action_label_en:string} */
     private function deliverySnapshot(
         string $type,
         ?string $notifiableType,

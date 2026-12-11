@@ -12,7 +12,7 @@ import {accountQueryKeys} from './queryKeys';
 export const accountProfileQueryOptions = (scope: string | null) =>
   queryOptions({
     queryKey: accountQueryKeys(scope).accountProfile(),
-    queryFn: async () => getProfile(await captureScopedBoundary(scope!)),
+    queryFn: async ({signal}) => getProfile(await captureScopedBoundary(scope!), signal),
     staleTime: 0,
     refetchOnWindowFocus: false,
   });

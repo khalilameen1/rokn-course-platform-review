@@ -9,7 +9,7 @@ type CertificateArtifactPreviewProps = {
   compact?: boolean;
   pending?: boolean;
   retryScheduled?: boolean;
-  onReload?: () => void;
+  onOpenVerification?: () => void;
   onImageStatus?: (loaded: boolean) => void;
 };
 
@@ -31,7 +31,7 @@ const CertificateArtifactImage = ({
   compact = false,
   pending = false,
   retryScheduled = false,
-  onReload,
+  onOpenVerification,
   onImageStatus,
 }: CertificateArtifactPreviewProps) => {
   const [artifactFailed, setArtifactFailed] = useState(!certificateUrl);
@@ -46,7 +46,7 @@ const CertificateArtifactImage = ({
         <Text accessibilityRole="alert" style={styles.previewErrorText}>
           تعذّر تحميل صورة الشهادة
         </Text>
-        {(certificateUrl || onReload) && (
+        {certificateUrl && (
           <Pressable
             accessibilityRole="button"
             style={({pressed}) => [
@@ -54,13 +54,18 @@ const CertificateArtifactImage = ({
               pressed && styles.primaryActionPressed,
             ]}
             onPress={() => {
-              if (certificateUrl) {
-                setArtifactLoaded(false);
-                setArtifactFailed(false);
-              }
-              onReload?.();
+              setArtifactLoaded(false);
+              setArtifactFailed(false);
             }}>
             <Text style={styles.primaryActionText}>إعادة تحميل الشهادة</Text>
+          </Pressable>
+        )}
+        {onOpenVerification && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={onOpenVerification}
+            style={styles.secondaryAction}>
+            <Text style={styles.secondaryActionText}>افتح رابط التحقق</Text>
           </Pressable>
         )}
       </View>

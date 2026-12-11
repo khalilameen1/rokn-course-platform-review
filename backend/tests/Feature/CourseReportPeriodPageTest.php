@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Filament\Support\CourseReportTables;
 use App\Http\Middleware\RequireAdminMfa;
+use App\Livewire\CourseStudioTabs;
 use App\Models\AiUsageEvent;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
 use App\Models\CourseAuthoringRevision;
 use App\Models\CourseEnrollment;
 use App\Models\Order;
+use App\Models\StaffMember;
 use App\Models\User;
 use App\Services\CourseAccessPlanService;
 use App\Services\CourseCommercialReportService;
@@ -20,6 +23,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 final class CourseReportPeriodPageTest extends TestCase
@@ -67,6 +71,34 @@ final class CourseReportPeriodPageTest extends TestCase
         $this->actingAs($this->user('admin'), 'web')->get(route('admin.courses.show', [$course, 'period' => '90d']))
             ->assertOk()->assertViewHas('commercialReport', null)
             ->assertSee(route('admin.courses.show', [$course, 'tab' => 'commercial-report', 'period' => '90d']).'#commercial-report');
+    }
+
+    public function test_course_report_and_export_separate_wallet_discounts_from_cash_and_grants(): void
+    {
+        $course = $this->course();
+        $enrollment = $this->enroll($course);
+        foreach ([
+            [Order::PAYMENT_METHOD_WALLET_COINS, 30, null],
+            [Order::PAYMENT_METHOD_WALLET, 5, null],
+            [Order::PAYMENT_METHOD_KASHIER, 11.25, 'captured'],
+            [Order::PAYMENT_METHOD_KASHIER, 19.75, 'test_purchase'],
+            [Order::PAYMENT_METHOD_COURSE_CODE, 500, null],
+        ] as [$method, $discount, $settlement]) {
+            Order::create(['order_ref' => (string) Str::uuid(), 'user_id' => $enrollment->user_id, 'course_id' => $course->id,
+                'payment_method' => $method, 'amount' => 500, 'discount_amount' => $discount, 'final_amount' => 500 - $discount,
+                'status' => Order::STATUS_APPROVED, 'financial_status' => Order::FINANCIAL_SETTLED,
+                'gateway_settlement_status' => $settlement, 'approved_at' => now()->subHour()]);
+        }
+
+        $this->actingAs($this->user('admin'), 'web');
+        $response = $this->get(route('admin.courses.show', [$course, 'tab' => 'commercial-report']))
+            ->assertOk()->assertSee('خصم 35 عملة')->assertSee('خصم 11.25 ج.م');
+        self::assertSame(35, $response->viewData('commercialReport')['discount_coins']);
+        self::assertSame(11.25, $response->viewData('commercialReport')['discount_egp']);
+        [$headers, $row] = $this->csvRows($this->get(route('admin.courses.commercial-report.export', $course))->assertOk()->streamedContent());
+        $data = array_combine($headers, $row);
+        self::assertSame('35', $data['خصم العملات']);
+        self::assertSame('11.25', $data['الخصم بالجنيه']);
     }
 
     public function test_canonical_and_working_draft_pages_report_canonical_learners_and_keep_canonical_export_target(): void
@@ -175,6 +207,19 @@ final class CourseReportPeriodPageTest extends TestCase
         $this->get(route('admin.courses.commercial-report.export', [$course, 'period' => '7d']))->assertForbidden();
     }
 
+    public function test_granular_finance_and_content_read_do_not_open_the_owner_only_course_export(): void
+    {
+        $course = $this->course();
+        $operator = $this->user('moderator');
+        StaffMember::query()->create(['user_id' => $operator->id])->givePermissionTo(
+            Permission::findOrCreate('finance.read', 'web'),
+            Permission::findOrCreate('content.read', 'web'),
+        );
+        $this->actingAs($operator, 'web');
+        $this->get(route('admin.courses.show', $course))->assertOk();
+        $this->get(route('admin.courses.commercial-report.export', $course))->assertForbidden();
+    }
+
     public static function costEvidence(): array
     {
         return [
@@ -245,10 +290,10 @@ final class CourseReportPeriodPageTest extends TestCase
             'estimated_gross_egp' => 0, 'net_complete' => $complete, 'net_known_egp' => $known,
             'pending_settlement_egp' => $complete ? 0 : 10, 'foreign_currency_amounts' => [],
         ]]);
-        $owner = new \App\Livewire\CourseStudioTabs;
+        $owner = new CourseStudioTabs;
         $owner->setId('settlement-report');
         $html = view('admin.courses.partials.show.commercial-report', [
-            'reportTables' => \App\Filament\Support\CourseReportTables::forCourse($owner, $report),
+            'reportTables' => CourseReportTables::forCourse($owner, $report),
             'reportCourse' => $course, 'reportPeriod' => $period, 'commercialReport' => $report,
         ])->render();
         self::assertSame($expected, $this->tableRowCells($html, 'Test settlement channel')[4]);

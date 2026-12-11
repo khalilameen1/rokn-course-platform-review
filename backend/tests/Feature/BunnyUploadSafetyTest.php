@@ -11,7 +11,9 @@ use App\Services\BunnyService;
 use App\Services\MediaReconciliationService;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Http\Client\Request as HttpRequest;
+use GuzzleHttp\Psr7\Response;
+use Psr\Http\Message\RequestInterface;
+use Tests\Support\FakesBunnyStorage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -20,6 +22,8 @@ use Tests\TestCase;
 
 final class BunnyUploadSafetyTest extends TestCase
 {
+    use FakesBunnyStorage;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -106,16 +110,20 @@ final class BunnyUploadSafetyTest extends TestCase
     {
         config()->set('bunny.storage_zone', 'test-zone');
         config()->set('bunny.storage_password', 'test-password');
+        config(['bunny.connect_timeout_seconds' => 9, 'bunny.upload_timeout_seconds' => 75]);
         $file = UploadedFile::fake()->createWithContent('lesson.txt', str_repeat('streamed lesson bytes ', 512));
         $streamedFrom = null;
         $sentBytes = null;
-        Http::fake(function (HttpRequest $request) use (&$streamedFrom, &$sentBytes) {
-            $body = $request->toPsrRequest()->getBody();
+        $this->fakeStorageResponses([function (RequestInterface $request, array $options) use (&$streamedFrom, &$sentBytes) {
+            self::assertSame('text/plain', $request->getHeaderLine('Content-Type'));
+            self::assertSame(9, $options['connect_timeout']);
+            self::assertSame(75, $options['timeout']);
+            $body = $request->getBody();
             $streamedFrom = $body->getMetadata('uri');
             $sentBytes = (string) $body;
 
-            return Http::response([], 201);
-        });
+            return new Response(201);
+        }]);
 
         self::assertIsString(app(BunnyService::class)->uploadFileToStorage($file, 'resources'));
 
@@ -163,7 +171,14 @@ final class BunnyUploadSafetyTest extends TestCase
     {
         config()->set('bunny.storage_zone', 'test-zone');
         config()->set('bunny.storage_password', 'test-password');
-        Http::fake(['storage.bunnycdn.com/*' => Http::response([], 201)]);
+        $urls = [];
+        $acceptImage = function (RequestInterface $request) use (&$urls) {
+            self::assertSame('image/png', $request->getHeaderLine('Content-Type'));
+            $urls[] = (string) $request->getUri();
+
+            return new Response(201);
+        };
+        $this->fakeStorageResponses([$acceptImage, $acceptImage]);
 
         $png = base64_decode(
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII=',
@@ -190,8 +205,18 @@ final class BunnyUploadSafetyTest extends TestCase
         self::assertStringNotContainsString('student', $first);
         self::assertStringNotContainsString('portrait', $first);
 
-        $urls = collect(Http::recorded())->map(fn (array $pair) => $pair[0]->url());
         self::assertCount(2, $urls);
-        self::assertSame(2, $urls->unique()->count());
+        self::assertCount(2, array_unique($urls));
+    }
+
+    public function test_storage_cleanup_accepts_absent_files_and_retries_provider_failures(): void
+    {
+        config(['bunny.storage_zone' => 'test-zone', 'bunny.storage_password' => 'test-password']);
+        $requests = $this->fakeStorageResponses([new Response(404), new Response(503), new Response(302, ['Location' => 'https://redirect.example.test']), new Response(204)]);
+        $storage = app(BunnyService::class);
+        foreach ([true, false, false, true] as $expected) {
+            self::assertSame($expected, $storage->deleteFileFromStorage('portfolio/work.png'));
+        }
+        self::assertCount(0, $requests);
     }
 }

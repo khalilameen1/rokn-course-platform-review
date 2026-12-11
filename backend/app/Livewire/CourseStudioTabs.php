@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire;
 
 use App\Auth\AdminPermissionMatrix;
+use App\Filament\Support\CommercialReportSchema;
 use App\Filament\Support\CourseReportTables;
 use App\Models\Course;
 use App\Services\AdminCoursePageService;
@@ -56,6 +57,7 @@ final class CourseStudioTabs extends Component implements HasSchemas
             $this->page, $this->reportLoaded, ReportPeriod::fromKey($this->period)
         );
         if ($data['commercialReport'] !== null) {
+            $data['reportSummary'] = CommercialReportSchema::courseSummary(Schema::make($this), $data['commercialReport']);
             $data['reportTables'] = CourseReportTables::forCourse($this, $data['commercialReport']);
         }
         $panel = fn (string $name): View => View::make('admin.courses.partials.show.'.$name)->viewData($data);

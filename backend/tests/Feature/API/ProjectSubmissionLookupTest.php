@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature\API;
 
 use App\Http\Middleware\AppFrontNameSpace;
-use App\Http\Middleware\WebsiteVisitorCount;
 use App\Models\AiUsageEvent;
 use App\Models\Project;
 use App\Models\ProjectSubmission;
@@ -25,7 +24,7 @@ final class ProjectSubmissionLookupTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
         Bus::fake();
         Http::preventStrayRequests();
     }

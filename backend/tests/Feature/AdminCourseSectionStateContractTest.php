@@ -32,25 +32,6 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
-/**
- * Server-side contracts of the course studio's section, module and Bunny upload
- * state. The browser half is exercised by scripts/tests:
- * - bunny-upload-modules.test.mjs: resume-record ownership and expiry, stable
- *   terminal codes (never message text), the single re-allocation.
- * - bunny-direct-upload-recovery.browser.mjs: Save continues a completed or
- *   paused upload into exactly one form submission, cancellation never submits
- *   later, a replaced file gets its own allocation, and the public
- *   RoknCourseVideoUpload API (isBusy, resetAfterCommit, setSectionContext).
- * - course-studio-reel-queue.browser.mjs: a 410 bunny_upload_operation_unavailable
- *   fails one reel without stopping the queue, and the studio stays locked meanwhile.
- * - course-studio-authoring / content-order / draft-transition / attachments
- *   .browser.mjs: every studio module mutates through the shared core (PATCH
- *   override, receipt reconciliation, inert studio while a mutation is pending,
- *   one editor coordinator across section and module editors, course details
- *   saved in place without navigation).
- * Course creation is pinned by Tests\Feature\ModeratorCourseWorkspaceContractTest::test_new_course_form_creates_only_the_studio_shell
- * and Tests\Feature\CourseCreationAndEditingTest.
- */
 final class AdminCourseSectionStateContractTest extends TestCase
 {
     use RefreshDatabase;
@@ -134,29 +115,10 @@ final class AdminCourseSectionStateContractTest extends TestCase
         $html = $this->get(route('admin.courses.show', $course))->assertOk()->getContent();
         $xpath = $this->xpath($html);
 
-        $form = '//form[@id="sectionForm"]';
-        $sources = $xpath->query("{$form}//*[@name='video_source_type']");
-        self::assertSame(1, $sources->length);
-        self::assertSame('hidden', $sources->item(0)->getAttribute('type'));
-        self::assertSame('bunny', $sources->item(0)->getAttribute('value'));
-        self::assertSame(
-            route('admin.courses.sections.video-uploads.store', $course),
-            $xpath->evaluate("string({$form}/@data-bunny-upload-init)")
-        );
-        self::assertSame(
-            route('admin.courses.sections.video-uploads.renew', $course),
-            $xpath->evaluate("string({$form}/@data-bunny-upload-renew)")
-        );
-        self::assertStringNotContainsStringIgnoringCase('youtube', $xpath->evaluate('string(//*[@id="studioInlineAuthoring"])'));
-        self::assertSame(0, $xpath->query('//*[@id="studioInlineAuthoring"]//*[contains(@name, "youtube") or contains(@id, "youtube")]')->length);
-
-        $scripts = $this->scriptPaths($xpath);
-        $position = fn (string $file): int|false => array_search(true, array_map(
-            static fn (string $src): bool => str_ends_with($src, '/'.$file), $scripts
-        ), true);
-        self::assertNotFalse($position('course-studio-section-editor.js'));
-        self::assertNotFalse($position('course-studio-bunny-upload-form.js'));
-        self::assertLessThan($position('course-studio-bunny-upload-form.js'), $position('course-studio-bunny-upload-records.js'));
+        $queue = '//*[@id="studioReelQueue"]';
+        self::assertSame(route('admin.courses.sections.video-uploads.store', $course), $xpath->evaluate("string({$queue}/@data-bunny-upload-init)"));
+        self::assertSame(route('admin.courses.sections.video-uploads.renew', $course), $xpath->evaluate("string({$queue}/@data-bunny-upload-renew)"));
+        self::assertSame(1, $xpath->query('//*[@data-native-course-outline]')->length);
     }
 
     public function test_inline_authoring_mutations_return_json_instead_of_redirects(): void
@@ -196,6 +158,27 @@ final class AdminCourseSectionStateContractTest extends TestCase
             ->assertJsonPath('section_ids', [$remaining->id])
             ->assertJsonPath('authoring_version', 7);
         self::assertSame(0, $course->modules()->count());
+    }
+
+    public function test_a_saved_project_can_be_recovered_without_resubmission_and_appears_once_in_the_outline(): void
+    {
+        $course = $this->draft();
+        $module = $course->modules()->create(['title_ar' => 'الوحدة', 'order' => 1]);
+        $intent = (string) Str::uuid();
+        $this->postJson(route('admin.courses.sections.store', $course), [
+            'authoring_request_id' => $intent, 'authoring_version' => 1,
+            'module_id' => $module->id, 'section_type' => 'project',
+            'title_ar' => 'مشروع الإعلان', 'project_requirements_ar' => 'صمم الإعلان',
+            'project_submission_types' => ['text'],
+        ])->assertOk();
+
+        // Recover using only the original intent as a client losing the POST response would.
+        $receipt = $this->getJson(route('admin.courses.sections.create-intents.show', [$course, $intent]))
+            ->assertOk()->assertJsonPath('state', 'completed')->assertJsonPath('section.title', 'مشروع الإعلان');
+        $id = $module->sections()->sole()->id;
+        $receipt->assertJsonPath('section.id', $id)->assertJsonPath('authoring_version', 2);
+        $outline = $this->xpath($this->get(route('admin.courses.show', $course))->assertOk()->getContent());
+        self::assertSame(1, $outline->query('//*[@data-section-type="project"]//strong[text()="مشروع الإعلان"]')->length);
     }
 
     public function test_an_unfinished_create_intent_is_reported_as_in_progress_to_json_and_html_callers(): void
@@ -397,12 +380,5 @@ final class AdminCourseSectionStateContractTest extends TestCase
         return new DOMXPath($document);
     }
 
-    /** @return list<string> */
-    private function scriptPaths(DOMXPath $xpath): array
-    {
-        return array_values(array_map(
-            static fn (\DOMElement $script): string => (string) parse_url($script->getAttribute('src'), PHP_URL_PATH),
-            iterator_to_array($xpath->query('//script[@src]'))
-        ));
-    }
+
 }

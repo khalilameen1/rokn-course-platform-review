@@ -14,6 +14,8 @@
             </x-filament::badge>
         </x-slot>
         <x-filament::button tag="a" :href="url('/operations/queues')">فتح Laravel Horizon</x-filament::button>
+        <p class="mt-2">إعادة تشغيل المهام من Horizon غير متاحة. استخدم استعادة المهام للإجراءات المسموح بها.</p>
+        <x-filament::button tag="a" color="gray" :href="\App\Filament\Pages\OperationalRecovery::getUrl()">استعادة المهام</x-filament::button>
         <x-filament::button tag="a" color="gray" :href="route('admin.product-operations.index')">حالة المنتج ومفاتيح الإيقاف</x-filament::button>
     </x-filament::section>
     <x-filament::section heading="محادثات رُكن" description="Langfuse من خلال OpenRouter Broadcast">

@@ -23,12 +23,7 @@ final class OpenRouterCostReconciliationService
         if ($apiKey === '' || (int) Cache::get(self::BACKOFF_KEY, 0) > now()->timestamp) {
             return 'skipped';
         }
-        $lock = Cache::lock('openrouter:cost-reconciliation:event:'.$eventId, 60);
-        if (! $lock->get()) {
-            return 'skipped';
-        }
-
-        try {
+        return Cache::lock('openrouter:cost-reconciliation:event:'.$eventId, 60)->get(function () use ($eventId, $apiKey): string {
             $event = AiUsageEvent::query()->find($eventId);
             $generationId = $event ? $this->eligibleGeneration($event) : null;
             if ($generationId === null || (int) data_get(
@@ -106,9 +101,7 @@ final class OpenRouterCostReconciliationService
                 // delivery state or completed_at (the original usage window).
                 return $cost === null ? 'pending' : 'confirmed';
             }, 3);
-        } finally {
-            $lock->release();
-        }
+        }) ?: 'skipped';
     }
 
     private function eligibleGeneration(AiUsageEvent $event): ?string

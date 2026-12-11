@@ -202,10 +202,12 @@ final class PortfolioController extends Controller
     }
 
     /** Publish an intentionally shortened upload after at least one file landed. */
-    public function finalize($id): JsonResponse
+    public function finalize(Request $request, $id): JsonResponse
     {
+        $request->validate(['publish' => 'sometimes|boolean']);
+        $publish = $request->boolean('publish');
         try {
-            $item = $this->items->finalize($this->user(), (int) $id);
+            $item = $this->items->finalize($this->user(), (int) $id, $publish);
         } catch (PortfolioOperationException $exception) {
             return $this->responses->error(match ($exception->reason) {
                 PortfolioOperationException::INCOMPLETE_ITEM => 'أضف ملفًا واحدًا على الأقل قبل النشر',
@@ -214,7 +216,7 @@ final class PortfolioController extends Controller
             }, 409);
         }
 
-        return $this->responses->success($item, 'تم حفظ المشروع للمراجعة');
+        return $this->responses->success($item, $publish ? 'تم نشر العمل' : 'تم حفظ العمل');
     }
 
     private function projectDetailRules(): array

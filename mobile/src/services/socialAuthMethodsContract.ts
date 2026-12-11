@@ -94,6 +94,7 @@ export const decodeLiveMethods = (value: unknown): SocialAuthMethods => {
   const welcomeBonus = Number(methods.welcome_bonus_coins);
   return {
     providers: configuredProviders,
+    ...(methods.google_android === true ? {googleAndroid: true} : {}),
     authorizationUrls: urls,
     authorizationApiUrl,
     welcomeBonus:
@@ -130,6 +131,7 @@ export const decodeStoredMethods = (value: unknown): SocialAuthMethods => {
   const welcomeBonus = Number(methods.welcomeBonus);
   return {
     providers,
+    ...(methods.googleAndroid === true ? {googleAndroid: true} : {}),
     authorizationUrls: urls,
     authorizationApiUrl,
     welcomeBonus:

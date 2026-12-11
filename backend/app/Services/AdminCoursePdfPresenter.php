@@ -10,15 +10,6 @@ use App\Models\CoursePdf;
 final class AdminCoursePdfPresenter
 {
     /** @return array<string, mixed> */
-    public function savedRow(Course $course, CoursePdf $pdf): array
-    {
-        $row = $this->one($course, $pdf);
-        $row['row_html'] = view('admin.courses.partials.show.attachment-row', ['pdf' => $row])->render();
-
-        return $row;
-    }
-
-    /** @return array<string, mixed> */
     public function one(Course $course, CoursePdf $pdf): array
     {
         if ((int) $pdf->course_id !== (int) $course->id) {
@@ -32,6 +23,7 @@ final class AdminCoursePdfPresenter
             'description' => $pdf->description,
             'description_en' => $pdf->description_en,
             'original_filename' => $pdf->original_filename,
+            'display_name' => $pdf->original_filename ?: $pdf->title,
             'source_type' => $pdf->source_type,
             'mime_type' => $pdf->mime_type,
             'file_extension' => $pdf->file_extension,

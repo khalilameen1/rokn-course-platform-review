@@ -140,6 +140,23 @@ class ClientEventEndpointTest extends TestCase
         $this->clearRateLimits('198.51.100.77');
     }
 
+    public function test_fast_device_clock_does_not_lose_diagnostics_but_stale_reports_stay_rejected(): void
+    {
+        $this->freezeSecond();
+        $payload = $this->validPayload((string) Str::uuid());
+        $this->postJson('/api/v1/client-events', array_replace($payload, [
+            'occurred_at' => now()->addHour()->toIso8601String(),
+        ]))->assertAccepted();
+        $this->assertDatabaseHas('client_events', [
+            'client_event_id' => $payload['client_event_id'],
+            'occurred_at' => now()->utc()->toDateTimeString(),
+        ]);
+        $this->postJson('/api/v1/client-events', array_replace($payload, [
+            'client_event_id' => (string) Str::uuid(),
+            'occurred_at' => now()->subDays(8)->toIso8601String(),
+        ]))->assertUnprocessable();
+    }
+
     /** @return array<string, int|string> */
     private function validPayload(string $eventId): array
     {

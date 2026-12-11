@@ -23,6 +23,30 @@ final class ProjectSubmissionOrchestrator
         private ProjectSubmissionFilePolicy $files
     ) {}
 
+    /** Match the original staged request even after retention has purged its files. */
+    public function replayStaged(User $user, Project $project, ?string $text, string $attempt, array $ids): ?ProjectSubmission
+    {
+        $receipt = ProjectSubmission::query()->where('user_id', $user->id)
+            ->where('project_id', $project->id)->where('idempotency_key', $attempt)->first();
+        if (! $receipt) {
+            return null;
+        }
+        $stored = data_get($receipt->submission_metadata, 'staged_request_hash');
+        if ($stored === null) {
+            return null;
+        }
+        if (! hash_equals($stored, self::stagedHash($text, $ids))) {
+            throw new \UnexpectedValueException('Project upload receipt does not match the request.');
+        }
+
+        return $receipt;
+    }
+
+    public static function stagedHash(?string $text, array $ids): string
+    {
+        return hash('sha256', json_encode([UnicodeText::clean((string) $text), array_values($ids)], JSON_THROW_ON_ERROR));
+    }
+
     /**
      * @param  list<UploadedFile>  $files
      * @param  array<string, mixed>  $metadata

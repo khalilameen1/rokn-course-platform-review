@@ -4,55 +4,23 @@ namespace App\Http\Controllers\Admin;
 
 use App\Filament\Resources\AppVersionResource;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Admin\AppVersionProfileRequest;
-use App\Http\Requests\Admin\EditorVersionRequest;
 use App\Models\AppVersion;
-use App\Services\AdminAuthoringCreateIntentService;
-use App\Services\AppReleaseAuthoringService;
 use Illuminate\Http\RedirectResponse;
 
 /** AppVersionResource owns the Filament screens reached through these dashboard routes. */
 class AppVersionController extends Controller
 {
-    public function __construct(
-        private readonly AppReleaseAuthoringService $authoring
-    ) {}
-
-    /** @return RedirectResponse */
-    public function index()
+    public function index(): RedirectResponse
     {
         return redirect(AppVersionResource::getUrl());
     }
 
-    /** @return RedirectResponse */
-    public function create()
+    public function create(): RedirectResponse
     {
         return redirect(AppVersionResource::getUrl('create'));
     }
 
-    /** @return RedirectResponse */
-    public function store(AppVersionProfileRequest $request, AdminAuthoringCreateIntentService $createIntents)
-    {
-        $data = $request->authoringData();
-
-        $this->authoring->create($data, function (AppVersion $version) use ($request, $createIntents): void {
-            $createIntents->completeRedirect(
-                $request,
-                route('admin.app-versions.index'),
-                302,
-                AppVersion::class,
-                $version->id
-            );
-        });
-
-        return redirect()->route('admin.app-versions.index')->with('success', 'تم إضافة الإصدار بنجاح');
-    }
-
-    /**
-     * @param  int  $id
-     * @return RedirectResponse
-     */
-    public function edit($id)
+    public function edit(int $id): RedirectResponse
     {
         $version = AppVersion::findOrFail($id);
         if ($version->distribution_channel === null) {
@@ -63,61 +31,5 @@ class AppVersionController extends Controller
         }
 
         return redirect(AppVersionResource::getUrl('edit', ['record' => $version->id]));
-    }
-
-    /**
-     * @param  int  $id
-     * @return RedirectResponse
-     */
-    public function update(AppVersionProfileRequest $request, $id)
-    {
-        $version = AppVersion::findOrFail($id);
-        $editorVersion = (string) $request->validated('editor_version');
-        $data = $request->authoringData();
-
-        $this->authoring->update((int) $version->id, $data, $editorVersion);
-
-        return redirect()->route('admin.app-versions.index')->with('success', 'تم تحديث الإصدار بنجاح');
-    }
-
-    /**
-     * @param  int  $id
-     * @return RedirectResponse
-     */
-    public function destroy(EditorVersionRequest $request, $id)
-    {
-        $version = AppVersion::findOrFail($id);
-        $editorVersion = (string) $request->validated('editor_version');
-        $blocked = ! $this->authoring->delete((int) $version->id, $editorVersion);
-        if ($blocked) {
-            return redirect()->back()->with(
-                'error',
-                'أوقف الإصدار أولًا حتى لا يختفي رابط التحميل أو التحديث أثناء الحذف'
-            );
-        }
-
-        return redirect()->route('admin.app-versions.index')->with('success', 'تم حذف الإصدار بنجاح');
-    }
-
-    /**
-     * Toggle the active status of the specified resource.
-     *
-     * @param  int  $id
-     * @return RedirectResponse
-     */
-    public function toggleActive(EditorVersionRequest $request, $id)
-    {
-        $version = AppVersion::findOrFail($id);
-        $editorVersion = (string) $request->validated('editor_version');
-
-        $blocked = ! $this->authoring->toggleActive((int) $version->id, $editorVersion);
-        if ($blocked) {
-            return redirect()->back()->with(
-                'error',
-                'أكمل قناة التوزيع والرقم الداخلي ورابط التحديث الرسمي قبل تفعيل الإصدار.',
-            );
-        }
-
-        return redirect()->back()->with('success', 'تم تغيير الحالة بنجاح');
     }
 }

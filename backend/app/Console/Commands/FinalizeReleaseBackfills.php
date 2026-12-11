@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Models\CourseCheckout;
+use App\Models\Order;
 use App\Services\ArabicSearchNormalizer;
 use App\Services\CourseCatalogueRevisionService;
 use App\Services\ProductSchemaReadiness;
@@ -45,13 +47,24 @@ final class FinalizeReleaseBackfills extends Command
             return self::INVALID;
         }
 
-        $lock = Cache::lock('release:finalize-backfills:v1', 900);
-        if (! $lock->get()) {
+        $result = Cache::lock('release:finalize-backfills:v1', 900)->get(
+            fn (): int => $this->finalize($savedFolders, $searchNormalizer, $catalogueRevisions, (int) $batch)
+        );
+        if ($result === false) {
             $this->error('Another release finalizer is already running.');
 
             return self::FAILURE;
         }
 
+        return $result;
+    }
+
+    private function finalize(
+        SavedFolderConsistencyService $savedFolders,
+        ArabicSearchNormalizer $searchNormalizer,
+        CourseCatalogueRevisionService $catalogueRevisions,
+        int $batch
+    ): int {
         try {
             if ($this->hasPendingMigrations()) {
                 $this->error('Run every forward migration before finalizing overlap backfills.');
@@ -60,6 +73,15 @@ final class FinalizeReleaseBackfills extends Command
             }
 
             $repairedFolders = $savedFolders->repairLegacyFolders((int) $batch);
+            // Older workers closed a reversed order before capture but left its checkout pending.
+            $reversedCheckouts = CourseCheckout::query()->coursePayments()->where('status', 'pending_payment')
+                ->whereIn('course_order_id', Order::query()->select('id')
+                    ->whereColumn('orders.user_id', 'course_checkouts.user_id')
+                    ->whereColumn('orders.course_id', 'course_checkouts.course_id')
+                    ->where('payment_method', Order::PAYMENT_METHOD_KASHIER)
+                    ->where('status', Order::STATUS_CANCELLED)->whereNotNull('reversed_at')
+                    ->whereIn('financial_status', [Order::FINANCIAL_REFUNDED, Order::FINANCIAL_CHARGEBACK, Order::FINANCIAL_REVERSED]))
+                ->update(['status' => 'cancelled', 'error_code' => 'checkout_cancelled']);
             $reindexedCourses = $this->finalizeCourseSearch($searchNormalizer, (int) $batch);
             $remainingFolders = $savedFolders->repairableCount();
             $remainingCourses = $this->staleCourseSearchCount($searchNormalizer, (int) $batch);
@@ -98,6 +120,7 @@ final class FinalizeReleaseBackfills extends Command
 
             $this->info(
                 "Release backfills finalized; {$repairedFolders} saved folder(s) repaired; "
+                ."{$reversedCheckouts} reversed checkout(s) closed; "
                 ."{$reindexedCourses} course search row(s) refreshed."
             );
 
@@ -106,8 +129,6 @@ final class FinalizeReleaseBackfills extends Command
             $this->error('Release finalization stopped safely: '.$exception->getMessage());
 
             return self::FAILURE;
-        } finally {
-            $lock->release();
         }
     }
 

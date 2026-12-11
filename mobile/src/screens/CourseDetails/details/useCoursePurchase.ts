@@ -140,7 +140,6 @@ export const useCoursePurchase = ({
     session: course.session,
     closePurchase,
     showSuccess,
-    setNotice,
     setOwned: course.setOwned,
   });
 
@@ -166,7 +165,9 @@ export const useCoursePurchase = ({
       },
       accessPlans,
       codeBusy: accessCode.busy,
-      grantActivated: accessCode.grantActivated,
+      grantOutcome: accessCode.grantOutcome,
+      grantNotice: accessCode.notice,
+      onClearGrantNotice: accessCode.clearNotice,
       courseCode: accessCode.code,
       courseCodeEnabled: CAN_REDEEM_COURSE_ACCESS_CODE && canChooseAccess,
       dialogStep,

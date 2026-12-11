@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature\API;
 
 use App\Http\Middleware\AppFrontNameSpace;
-use App\Http\Middleware\WebsiteVisitorCount;
 use App\Http\Resources\CourseResource;
 use App\Models\Course;
 use App\Models\CourseEnrollment;
@@ -23,7 +22,7 @@ final class ProjectFilePolicyContractTest extends TestCase
 
     public function test_project_and_course_payloads_share_the_effective_submission_types(): void
     {
-        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
         Http::preventStrayRequests();
         config([
             'product_features.definitions.project_uploads.default_enabled' => true,

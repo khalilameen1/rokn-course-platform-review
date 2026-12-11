@@ -80,6 +80,8 @@ it.each(['android', 'ios'] as const)(
     expect(mockLinkRemove).not.toHaveBeenCalled();
     expect(mockStateRemove).not.toHaveBeenCalled();
     const callback = `rokn://payment-result?status=success&order_ref=${expectedOrder}&coins=350`;
+    mockStateHandler('background');
+    mockStateHandler('active');
     mockLinkHandler({url: callback});
     await expect(pending).resolves.toBe(callback);
     expect(mockLinkRemove).toHaveBeenCalledTimes(1);

@@ -16,14 +16,29 @@ export const secureStoreOptionsForPlatform = (
 
 const SECURE_OPTIONS = secureStoreOptionsForPlatform(Platform.OS);
 
-type AndroidSecureSessionModule = {
-  setItem: (key: string, value: string) => Promise<void>;
-  getItem: (key: string) => Promise<string | null>;
-  deleteItem: (key: string) => Promise<void>;
+type SessionImport = {
+  read(): Promise<Record<string, string> | null>;
+  finish(): Promise<void>;
 };
 
-const androidSecureSession = () =>
-  NativeModules.RoknSecureSession as AndroidSecureSessionModule | undefined;
+let importing: Promise<void> | undefined;
+const importExistingSession = (): Promise<void> | undefined => {
+  if (Platform.OS !== 'android') return;
+  const source: SessionImport | undefined = NativeModules.RoknSessionImport;
+  if (!source) return;
+  return importing ??= (async () => {
+    const entries = await source.read();
+    if (entries === null) return;
+    for (const [key, value] of Object.entries(entries)) {
+      await SecureStore.setItemAsync(key, value, SECURE_OPTIONS);
+    }
+    // No reader or writer can pass this gate until all prior keys are committed.
+    await source.finish();
+  })().catch(error => {
+    importing = undefined;
+    throw error;
+  });
+};
 
 const storageFailure = (stage: string, error?: unknown) => {
   const nativeCode =
@@ -42,31 +57,22 @@ const storageFailure = (stage: string, error?: unknown) => {
   );
 };
 
-export const secureSetItem = (key: string, value: string) => {
-  if (Platform.OS !== 'android') {
-    return SecureStore.setItemAsync(key, value, SECURE_OPTIONS);
-  }
-  const module = androidSecureSession();
-  if (!module?.setItem) throw storageFailure('MODULE');
-  return module.setItem(key, value);
+export const secureSetItem = async (key: string, value: string) => {
+  const pending = importExistingSession();
+  if (pending) await pending;
+  return SecureStore.setItemAsync(key, value, SECURE_OPTIONS);
 };
 
-export const secureGetItem = (key: string) => {
-  if (Platform.OS !== 'android') {
-    return SecureStore.getItemAsync(key, SECURE_OPTIONS);
-  }
-  const module = androidSecureSession();
-  if (!module?.getItem) throw storageFailure('MODULE');
-  return module.getItem(key);
+export const secureGetItem = async (key: string) => {
+  const pending = importExistingSession();
+  if (pending) await pending;
+  return SecureStore.getItemAsync(key, SECURE_OPTIONS);
 };
 
-export const secureDeleteItem = (key: string) => {
-  if (Platform.OS !== 'android') {
-    return SecureStore.deleteItemAsync(key, SECURE_OPTIONS);
-  }
-  const module = androidSecureSession();
-  if (!module?.deleteItem) throw storageFailure('MODULE');
-  return module.deleteItem(key);
+export const secureDeleteItem = async (key: string) => {
+  const pending = importExistingSession();
+  if (pending) await pending;
+  return SecureStore.deleteItemAsync(key, SECURE_OPTIONS);
 };
 
 export type RotatingCredentials = {
@@ -164,13 +170,8 @@ export const bindingMatches = (
 
 let storageAvailabilityPromise: Promise<void> | null = null;
 
-const secureStorageAvailable = async () => {
-  if (Platform.OS !== 'android') return SecureStore.isAvailableAsync();
-  return Boolean(androidSecureSession());
-};
-
 const performStorageAvailabilityCheck = async () => {
-  if (!(await secureStorageAvailable())) throw storageFailure('MODULE');
+  if (!(await SecureStore.isAvailableAsync())) throw storageFailure('MODULE');
   const probe = `rokn-${Date.now()}`;
   try {
     await secureSetItem(SECURE_STORAGE_PROBE_KEY, probe);
@@ -211,5 +212,6 @@ export const assertSecureSessionStorageAvailable = async () => {
 };
 
 export const resetSecureSessionStorageForTests = () => {
+  importing = undefined;
   storageAvailabilityPromise = null;
 };

@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Contact;
-use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
@@ -35,41 +33,15 @@ final readonly class ContactSubmissionService
             'message' => $payload['message'],
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 
-        $existing = $this->stored($payload['client_request_id']);
-        if ($existing) {
-            return $this->replay($existing, $fingerprint);
-        }
+        $contact = Contact::query()->firstOrCreate(
+            ['client_request_id' => $payload['client_request_id']],
+            [...$payload, 'request_fingerprint' => $fingerprint],
+        );
 
-        $payload['request_fingerprint'] = $fingerprint;
-        try {
-            DB::transaction(static function () use ($payload): void {
-                Contact::query()->create($payload);
-            });
-        } catch (QueryException $exception) {
-            // A concurrent first submission of the same request id won the
-            // unique key; answer exactly as a later retry would.
-            $existing = $this->stored($payload['client_request_id']);
-            if (! $existing) {
-                throw $exception;
-            }
-
-            return $this->replay($existing, $fingerprint);
-        }
-
-        return false;
-    }
-
-    private function stored(string $requestId): ?Contact
-    {
-        return Contact::query()->where('client_request_id', $requestId)->first();
-    }
-
-    private function replay(Contact $existing, string $fingerprint): bool
-    {
-        if (! hash_equals((string) $existing->request_fingerprint, $fingerprint)) {
+        if (! $contact->wasRecentlyCreated && ! hash_equals((string) $contact->request_fingerprint, $fingerprint)) {
             throw new ConflictHttpException;
         }
 
-        return true;
+        return ! $contact->wasRecentlyCreated;
     }
 }

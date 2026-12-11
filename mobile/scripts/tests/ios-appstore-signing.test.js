@@ -50,8 +50,10 @@ test('signed build uses existing exact-source gate, no Apple account key or dist
   assert.match(commands, /npm run verify:ios-lock/);
   assert.match(commands, /npm run licenses:native:check/);
   assert.match(commands, /npm run licenses:native:check -- --ios-sources-check/);
-  assert.match(commands, /-archivePath.*archive/);
-  assert.match(commands, /-exportArchive/);
+  const archive = job.steps.find(step => step.name === 'Archive and export the signed production app');
+  assert.match(archive.run, /fastlane ios archive_release[\s\S]+prepare-ios-appstore-signing\.js "\$RUNNER_TEMP" verify/);
+  const lanes = fs.readFileSync(path.join(root, 'fastlane/Fastfile'), 'utf8');
+  assert.doesNotMatch(lanes, /upload_to_app_store|upload_to_testflight|allowProvisioningUpdates/);
   assert.doesNotMatch(commands, /CODE_SIGNING_ALLOWED=NO|-allowProvisioningUpdates|altool|notarytool/);
   const secrets = [...JSON.stringify(job).matchAll(/secrets\.([A-Z0-9_]+)/g)].map(match => match[1]).sort();
   assert.deepEqual(secrets, ['ROKN_IOS_APPSTORE_PROFILE_BASE64',

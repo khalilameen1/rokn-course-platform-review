@@ -1,6 +1,4 @@
 import {
-  isUploadStalledError,
-  uploadProgressPercent,
   withUploadStallTimeout,
   type UploadTransport,
 } from '../src/services/uploadStallTimeout';
@@ -51,7 +49,6 @@ describe('upload stall timeout (Uppy XHRUpload progress-timeout model)', () => {
     expect(transport.signal.aborted).toBe(true);
     const error = await failure;
     expect(error).toMatchObject({code: 'ECONNABORTED', uploadStalled: true});
-    expect(isUploadStalledError(error)).toBe(true);
   });
 
   it('waits for the server response after the last byte within its own bound', async () => {
@@ -84,7 +81,7 @@ describe('upload stall timeout (Uppy XHRUpload progress-timeout model)', () => {
     pause.abort();
     expect(transport.signal.aborted).toBe(true);
     await expect(result).rejects.toMatchObject({code: 'ERR_CANCELED'});
-    await result.catch(error => expect(isUploadStalledError(error)).toBe(false));
+    await expect(result).rejects.not.toHaveProperty('uploadStalled', true);
   });
 
   it('isolates a throwing progress observer from the transfer', async () => {
@@ -135,10 +132,4 @@ describe('upload stall timeout (Uppy XHRUpload progress-timeout model)', () => {
       expect(transport.signal.aborted).toBe(false);
     },
   );
-
-  it('reports whole percentages only when the total is known', () => {
-    expect(uploadProgressPercent({loaded: 1, total: 3})).toBe(33);
-    expect(uploadProgressPercent({loaded: 5, total: undefined})).toBeNull();
-    expect(uploadProgressPercent({loaded: 9, total: 4})).toBe(100);
-  });
 });

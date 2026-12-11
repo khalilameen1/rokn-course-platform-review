@@ -55,7 +55,14 @@ export const useCourseChatUpgrade = ({
     },
     [scope],
   );
+  const updateCoachStatus = useCallback((paused: boolean) => {
+    setBlock(previous => paused
+      ? {scope, code: 'student_coach_paused'}
+      : previous.scope === scope && previous.code === 'student_coach_paused'
+      ? {scope, code: ''} : previous);
+  }, [scope]);
   return {
+    updateCoachStatus,
     recordServerBlock,
     serverBlockCode,
     upgradeStatus: offer.status,

@@ -3,7 +3,9 @@ let feedbackClient: ReturnType<typeof createTestQueryClient>;
 beforeEach(() => { feedbackClient = createTestQueryClient(); });
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {ActivityIndicator, Image, Modal} from 'react-native';
+import {ImageZoomViewport} from '../src/components/ui/ImageZoomViewport';
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
+import {ActivityIndicator, Image, Linking, Modal} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 
 let mockBoundary = {scope: 'user-1', epoch: 1};
@@ -39,11 +41,6 @@ jest.mock('../src/screens/feedback/pickFeedbackScreenshot', () => ({
 jest.mock('../src/utils/secureRandom', () => ({
   secureRandomUuid: () =>
     `11111111-1111-4111-8111-${String(++mockUuid).padStart(12, '0')}`,
-}));
-jest.mock('react-native-svg', () => ({
-  __esModule: true,
-  default: 'Svg',
-  Path: 'Path',
 }));
 
 import {observeServerTime} from '../src/utils/serverClock';
@@ -98,7 +95,13 @@ const drain = async () => {
 };
 const renderers: TestRenderer.ReactTestRenderer[] = [];
 const mount = async (fresh = false) => {
-  jest.mocked(publicRequest.get).mockImplementation(
+  let firstDetail = true;
+  const detail = (id: string) => {
+    const payload = casePayload(id, firstDetail ? fresh : true);
+    firstDetail = false;
+    return payload;
+  };
+  jest.mocked(publicRequest.get).mockReset().mockImplementation(
     async path =>
       response(
         path === 'feedback'
@@ -109,15 +112,13 @@ const mount = async (fresh = false) => {
               ],
               pagination: {current_page: 1, last_page: 1, has_more: false},
             }
-          : casePayload(
-              String(path).endsWith(secondId) ? secondId : firstId,
-              true,
-            ),
+          : detail(String(path).endsWith(secondId) ? secondId : firstId),
       ) as never,
   );
   let current!: ReturnType<typeof useFeedbackCases>;
+  let routeId = firstId;
   const Harness = () => {
-    current = useFeedbackCases(mockBoundary.scope, firstId, mockFocused);
+    current = useFeedbackCases(mockBoundary.scope, routeId, mockFocused);
     return null;
   };
   let renderer!: TestRenderer.ReactTestRenderer;
@@ -132,6 +133,10 @@ const mount = async (fresh = false) => {
     },
     renderer,
     rerender: () => renderer.update(withQueryClient(<Harness />, feedbackClient)),
+    routeTo: (id: string) => {
+      routeId = id;
+      renderer.update(withQueryClient(<Harness />, feedbackClient));
+    },
     get image() {
       return current.selectedCase!.messages[0].attachments[0];
     },
@@ -188,15 +193,7 @@ it('opens the current canonical fresh descriptor without another GET or POST', a
 it('renews only the descriptor using the current account and cancellable read', async () => {
   const view = await mount();
   await act(async () => {
-    await view.current.reloadCases(firstId, {
-      publicId: firstId,
-      caseNumber: 'RKN12345',
-      createdAt: time,
-      attachments: [],
-      messages: [],
-      status: 'received',
-      replayed: false,
-    });
+    await view.current.reloadCases();
   });
   // The reload returned a fresh image; an explicit native failure uses retry.
   await act(async () => view.current.openArtifact(view.image));
@@ -224,7 +221,7 @@ it('renews only the descriptor using the current account and cancellable read', 
   expect(view.current.selectedCase).toBe(history);
 });
 
-it.each(['case', 'list', 'focus', 'background', 'account', 'unmount'])(
+it.each(['case', 'focus', 'background', 'account', 'unmount'])(
   'dismisses and aborts on %s departure and ignores late completion',
   async departure => {
     const view = await mount();
@@ -233,8 +230,7 @@ it.each(['case', 'list', 'focus', 'background', 'account', 'unmount'])(
     const pending = await startRenewal(view);
     expect(view.current.previewBusy).toBe(true);
     await act(async () => {
-      if (departure === 'case') view.current.selectCase(secondId);
-      if (departure === 'list') view.current.selectCase('');
+      if (departure === 'case') view.routeTo(secondId);
       if (departure === 'focus') mockFocused = false;
       if (departure === 'background') mockForeground = false;
       if (departure === 'account')
@@ -257,7 +253,7 @@ it.each(['case', 'list', 'focus', 'background', 'account', 'unmount'])(
       await act(async () => {
         mockForeground = true;
         mockFocused = true;
-        view.current.selectCase(firstId);
+        view.routeTo(firstId);
         view.rerender();
         await drain();
       });
@@ -277,7 +273,7 @@ it('does not launch a GET after departure during boundary capture', async () => 
     void view.current.openArtifact(view.image);
     await drain();
   });
-  await act(async () => view.current.selectCase(secondId));
+  await act(async () => view.routeTo(secondId));
   await act(async () => {
     boundary.resolve({...mockBoundary});
     await drain();
@@ -290,7 +286,7 @@ it('does not launch a GET after departure during boundary capture', async () => 
 it('ignores a failed renewal after switching cases without failing the new viewer', async () => {
   const view = await mount();
   const first = await startRenewal(view);
-  await act(async () => view.current.selectCase(secondId));
+  await act(async () => view.routeTo(secondId));
   await act(async () => view.current.openArtifact(view.image));
   expect(view.current.previewArtifact?.id).toBe('2');
   await act(async () => {
@@ -306,10 +302,7 @@ it('opening another current-case attachment cancels the prior renewal', async ()
   const withAnother = casePayload(firstId);
   withAnother.messages[0].attachments.push(artifact('3', true));
   jest.mocked(publicRequest.get).mockResolvedValueOnce(
-    response({
-      items: [withAnother],
-      pagination: {current_page: 1, last_page: 1, has_more: false},
-    }) as never,
+    response(withAnother) as never,
   );
   await act(async () => view.current.reloadCases());
   const pending = await startRenewal(view);
@@ -456,6 +449,27 @@ it.each(['wrong-case', 'missing-artifact', 'expired-link'])(
   },
 );
 
+it('opens the staff file when a local screenshot has the same numeric ID', async () => {
+  const view = await mount(true);
+  const detail = casePayload(firstId, true);
+  detail.messages[0].attachments.push({
+    ...artifact('chatwoot-1', true),
+    name: 'guide.pdf',
+    mime: 'application/octet-stream',
+    url: 'https://support.example.test/guide.pdf',
+  });
+  jest.mocked(publicRequest.get).mockResolvedValueOnce(response(detail) as never);
+  await act(async () => view.current.reloadCases());
+  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  try {
+    await act(async () => view.current.openArtifact(view.current.selectedCase!.messages[0].attachments[1]));
+    expect(open).toHaveBeenCalledWith('https://support.example.test/guide.pdf');
+    expect(view.current.previewArtifact).toBeUndefined();
+  } finally {
+    open.mockRestore();
+  }
+});
+
 it('rejects arbitrary attachments that are absent from the selected case', async () => {
   const view = await mount(true);
   const reads = jest.mocked(publicRequest.get).mock.calls.length;
@@ -468,11 +482,9 @@ it('binds native viewer remounts, busy presentation and retry accessibility', as
   const view = await mount();
   const pending = await startRenewal(view);
   const props = (): React.ComponentProps<typeof FeedbackConversation> => ({
-    cases: view.current.supportCases,
     casesBusy: false,
     casesError: '',
     selectedCase: view.current.selectedCase,
-    selectedCaseId: firstId,
     previewArtifact: view.current.previewArtifact,
     previewLoadFailed: view.current.previewLoadFailed,
     previewBusy: view.current.previewBusy,
@@ -485,7 +497,6 @@ it('binds native viewer remounts, busy presentation and retry accessibility', as
     onRemoveReplyAttachment: jest.fn(),
     onRefresh: jest.fn(),
     onReplyChange: jest.fn(),
-    onSelectCase: jest.fn(),
     onSendReply: jest.fn(),
     replyBusy: false,
     replyError: '',
@@ -508,6 +519,10 @@ it('binds native viewer remounts, busy presentation and retry accessibility', as
   await act(async () =>
     ui.update(<FeedbackConversation {...props()} previewBusy={false} />),
   );
+  const layoutViewer = () => act(() => ui.root.findByType(ImageZoomViewport).findByType(GestureHandlerRootView).props.onLayout({
+    nativeEvent: {layout: {width: 360, height: 640}},
+  }));
+  layoutViewer();
   const oldNativeImage = ui.root
     .findAllByType(Image)
     .find(node => node.props.accessibilityLabel === 'support-1.jpg')!;
@@ -517,6 +532,7 @@ it('binds native viewer remounts, busy presentation and retry accessibility', as
     await drain();
   });
   await act(async () => ui.update(<FeedbackConversation {...props()} />));
+  layoutViewer();
   const newNativeImage = ui.root
     .findAllByType(Image)
     .find(node => node.props.accessibilityLabel === 'support-1.jpg')!;

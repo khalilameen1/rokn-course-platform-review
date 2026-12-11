@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Traits\RecordsStaffChanges;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 final class OrderFinancialEvent extends Model
 {
+    use RecordsStaffChanges;
+
     protected $fillable = [
         'order_id',
         'actor_id',

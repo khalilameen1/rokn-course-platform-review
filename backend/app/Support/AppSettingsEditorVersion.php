@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Support;
 
-use App\Models\DesignSetting;
 use App\Models\Setting;
 use Illuminate\Support\Arr;
 
@@ -12,7 +11,7 @@ final class AppSettingsEditorVersion
 {
     public static function for(
         Setting $settings,
-        DesignSetting $design
+        array $preferences
     ): string {
         $secretRevision = hash('sha256', json_encode([
             (string) $settings->getRawOriginal('bunny_api_key_secret'),
@@ -29,15 +28,11 @@ final class AppSettingsEditorVersion
             'updated_at',
         ]);
         $settingValues['bunny_secrets_revision'] = $secretRevision;
-        $designValues = Arr::except($design->getAttributes(), [
-            'created_at',
-            'updated_at',
-        ]);
         ksort($settingValues);
-        ksort($designValues);
+        ksort($preferences);
 
         return hash('sha256', json_encode(
-            [$settingValues, $designValues],
+            [$settingValues, $preferences],
             JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
         ));
     }

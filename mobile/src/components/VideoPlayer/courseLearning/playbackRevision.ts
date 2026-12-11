@@ -1,3 +1,5 @@
+import {Subject} from 'rxjs';
+
 export type CourseRevisionChange = {
   courseId: string;
   sourceLessonId?: string;
@@ -7,13 +9,19 @@ export type CourseRevisionChange = {
   currentProjectId?: string;
 };
 
-const listeners = new Set<(change: CourseRevisionChange) => void>();
+const listeners = new Subject<CourseRevisionChange>();
 
 export const subscribeCourseRevisionChanges = (
   listener: (change: CourseRevisionChange) => void,
 ) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+  const subscription = listeners.subscribe(change => {
+    try {
+      listener(change);
+    } catch {
+      // An observer cannot turn committed evidence into a retry.
+    }
+  });
+  return () => subscription.unsubscribe();
 };
 
 /** Notify screens only after the server rejects evidence from an old revision. */
@@ -52,11 +60,5 @@ export const publishCourseRevisionChange = (
       ? {currentProjectId: String(raw.current_project_id)}
       : {}),
   };
-  listeners.forEach(listener => {
-    try {
-      listener(change);
-    } catch {
-      // An observer cannot turn committed evidence into a retry.
-    }
-  });
+  listeners.next(change);
 };

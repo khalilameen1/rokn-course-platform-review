@@ -1,3 +1,4 @@
+import X from 'lucide-react-native/icons/x';
 import {useTranslation} from 'react-i18next';
 import i18n from '../../localization/i18n.config';
 import {useNavigation, useRoute} from '@react-navigation/native';
@@ -7,7 +8,6 @@ import type {
   RootRoute,
 } from '../../navigation/types';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import Svg, {Path} from 'react-native-svg';
 import {
   useWindowDimensions,
   Modal,
@@ -58,7 +58,6 @@ export default function Profile() {
   );
   const [showPortfolioQr, setShowPortfolioQr] = useState(false);
   const {
-    applyPortfolioProfile,
     authenticatedIdentity,
     avatarUri,
     canSharePortfolio,
@@ -213,15 +212,7 @@ export default function Profile() {
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}>
-                  <Svg width={19} height={19} viewBox="0 0 24 24">
-                    <Path
-                      d="m5 5 14 14M19 5 5 19"
-                      fill="none"
-                      stroke="#ced7e4"
-                      strokeWidth={1.7}
-                      strokeLinecap="round"
-                    />
-                  </Svg>
+                  <X size={19} color="#ced7e4" strokeWidth={1.7} />
                 </Pressable>
               </View>
               <QRCode
@@ -358,7 +349,6 @@ export default function Profile() {
           onSharePortfolio={canSharePortfolio ? sharePortfolio : undefined}
           onShareablePortfolioChange={setHasShareablePortfolio}
           portfolioPublicUrl={publicPortfolioUrl}
-          onPortfolioProfileChange={applyPortfolioProfile}
           addFromProjectId={route.params?.addPortfolioProjectId}
           onAddFromProjectHandled={clearAddPortfolioProject}
         />

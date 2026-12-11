@@ -1,34 +1,35 @@
-export {};
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {roknApiUrl} from '../src/constants/apiBaseUrl';
+import {getPublicAppSettings} from '../src/services/publicAppSettings';
+import {queryClient} from '../src/services/query/queryClient';
+import {publicQueryKeys} from '../src/services/query/queryKeys';
+import {
+  attachQueryPersistence,
+  PUBLIC_QUERY_CACHE_KEY,
+  type QueryPersistence,
+} from '../src/services/query/queryPersistence';
+import {publicQuerySnapshot} from './helpers/publicQuerySnapshot';
 
 const mockGet = jest.fn();
-const mockRead = jest.fn();
-const mockSave = jest.fn();
 jest.mock('../src/constants/api', () => ({
   publicRequest: {get: (...args: unknown[]) => mockGet(...args)},
 }));
-jest.mock('../src/services/accountStorage', () => ({
-  getItem: (...args: unknown[]) => mockRead(...args),
-  saveItem: (...args: unknown[]) => mockSave(...args),
-}));
-
-const clients: Array<{clear(): void}> = [];
-afterEach(() => {
-  clients.splice(0).forEach(client => client.clear());
-});
-
-const readFresh = () => {
-  let read!: typeof import('../src/services/publicAppSettings').getPublicAppSettings;
-  jest.isolateModules(() => {
-    read = require('../src/services/publicAppSettings').getPublicAppSettings;
-    clients.push(require('../src/services/query/queryClient').queryClient);
-  });
-  return read;
-};
+const key = publicQueryKeys.appSettings(roknApiUrl);
+const seed = (value: unknown) =>
+  AsyncStorage.setItem(PUBLIC_QUERY_CACHE_KEY, publicQuerySnapshot(key, value));
+let persistence: QueryPersistence;
 describe('Public artwork settings', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockRead.mockResolvedValue(null);
-    mockSave.mockResolvedValue(true);
+  beforeEach(async () => {
+    mockGet.mockReset();
+    await AsyncStorage.clear();
+    persistence = attachQueryPersistence(queryClient, {throttleTime: 0});
+  });
+  afterEach(async () => {
+    await persistence.restorePublic();
+    persistence.dispose();
+    await new Promise(resolve => setTimeout(resolve, 15));
+    queryClient.clear();
+    jest.restoreAllMocks();
   });
   it('normalizes known artwork URLs and ignores unsafe or unknown fields', async () => {
     mockGet.mockResolvedValue({
@@ -46,7 +47,7 @@ describe('Public artwork settings', () => {
         },
       },
     });
-    const result = await readFresh()();
+    const result = await getPublicAppSettings();
     expect(result.artwork).toEqual({
       coin: 'https://rokn.test/coin.png',
       coin_stack: undefined,
@@ -54,18 +55,15 @@ describe('Public artwork settings', () => {
       badge_mid: 'https://rokn.test/mid.png',
       badge_senior: undefined,
     });
-    expect(mockSave).toHaveBeenCalledWith(
-      '@rokn/public-app-settings/v3/ar',
-      expect.objectContaining({settings: result}),
-    );
+    expect(queryClient.getQueryData(key)).toMatchObject({settings: result});
   });
   it('can use a recent cached dashboard image while offline', async () => {
-    mockRead.mockResolvedValue({
+    await seed({
       savedAt: Date.now() - 120000,
       settings: {artwork: {coin: 'https://rokn.test/cached.png'}},
     });
     mockGet.mockRejectedValue(new Error('offline'));
-    expect((await readFresh()()).artwork?.coin).toBe(
+    expect((await getPublicAppSettings()).artwork?.coin).toBe(
       'https://rokn.test/cached.png',
     );
   });
@@ -88,7 +86,7 @@ describe('Public artwork settings', () => {
         },
       },
     });
-    expect((await readFresh()()).artwork_defaults).toEqual({
+    expect((await getPublicAppSettings()).artwork_defaults).toEqual({
       coin: undefined,
       coin_stack: 'https://rokn.test/default-stack.png',
       badge_junior: undefined,
@@ -99,7 +97,7 @@ describe('Public artwork settings', () => {
 
   it('retains validated default identity with a cached offline snapshot', async () => {
     const stack = 'https://rokn.test/default-stack.png';
-    mockRead.mockResolvedValue({
+    await seed({
       savedAt: Date.now() - 120000,
       settings: {
         artwork: {coin_stack: stack},
@@ -107,6 +105,34 @@ describe('Public artwork settings', () => {
       },
     });
     mockGet.mockRejectedValue(new Error('offline'));
-    expect((await readFresh()()).artwork_defaults?.coin_stack).toBe(stack);
+    expect((await getPublicAppSettings()).artwork_defaults?.coin_stack).toBe(
+      stack,
+    );
+  });
+
+  it('returns fetched settings even when device storage is unavailable', async () => {
+    jest
+      .spyOn(AsyncStorage, 'getItem')
+      .mockRejectedValue(new Error('storage unavailable'));
+    jest
+      .spyOn(AsyncStorage, 'setItem')
+      .mockRejectedValue(new Error('storage unavailable'));
+    mockGet.mockResolvedValue({data: {data: {revision: 'online'}}});
+    await expect(getPublicAppSettings()).resolves.toMatchObject({
+      revision: 'online',
+    });
+  });
+
+  it('honors invalidation before the previous freshness interval ends', async () => {
+    mockGet
+      .mockResolvedValueOnce({data: {data: {revision: 'prior'}}})
+      .mockResolvedValueOnce({data: {data: {revision: 'published'}}});
+    await expect(getPublicAppSettings()).resolves.toMatchObject({
+      revision: 'prior',
+    });
+    await queryClient.invalidateQueries({queryKey: key, exact: true});
+    await expect(getPublicAppSettings()).resolves.toMatchObject({
+      revision: 'published',
+    });
   });
 });

@@ -3,11 +3,13 @@
 namespace App\Models;
 
 use App\Support\ManagedContentPage;
+use App\Traits\RecordsStaffChanges;
 use App\Traits\ResolvesLocalizedAttributes;
 use Illuminate\Database\Eloquent\Model;
 
 class About extends Model
 {
+    use RecordsStaffChanges;
     use ResolvesLocalizedAttributes;
 
     public function __construct(array $attributes = [])

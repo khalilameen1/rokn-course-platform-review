@@ -1,10 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {secureRandomUuid} from '../utils/secureRandom';
+import {isUuidV4, secureRandomUuid} from '../utils/secureRandom';
 import {settleWithin} from '../utils/settleWithin';
 
 const INSTALLATION_ID_KEY = '@rokn/installation-id/v1';
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const INSTALLATION_ID_READ_BUDGET_MS = 400;
 const REQUIRED_INSTALLATION_ID_READ_BUDGET_MS = 3_000;
 
@@ -17,7 +15,7 @@ const loadInstallationId = () => {
         const stored = String(
           (await AsyncStorage.getItem(INSTALLATION_ID_KEY)) || '',
         ).toLowerCase();
-        if (UUID_PATTERN.test(stored)) return stored;
+        if (isUuidV4(stored)) return stored;
 
         const created = secureRandomUuid();
         await AsyncStorage.setItem(INSTALLATION_ID_KEY, created);

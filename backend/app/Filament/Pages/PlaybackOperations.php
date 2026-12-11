@@ -65,7 +65,7 @@ final class PlaybackOperations extends Page implements HasTable
             ])->visible($snapshot['available']),
             Section::make('أحدث أخطاء التشغيل')->collapsible()->collapsed()->schema([
                 ProductOperationsSchema::rows('latest_errors', collect($snapshot['latest_errors'] ?? [])->map(fn (array $row): array => [
-                    'course' => $row['course_title'], 'lesson' => $row['lesson_title'], 'error' => PlaybackOperationsSchema::errorLabel($row['last_error_code']).' · '.$row['last_error_code'],
+                    'course' => $row['course_title'], 'lesson' => $row['lesson_title'], 'error' => PlaybackOperationsSchema::errorLabel($row['last_error_code']),
                     'quality' => $row['effective_quality'], 'recoveries' => $row['recovery_count'], 'time' => ProductOperationsSchema::date($row['last_heartbeat_at'] ?: $row['started_at']),
                 ]), ['course' => 'الكورس', 'lesson' => 'المقطع', 'error' => 'الخطأ', 'quality' => 'الجودة', 'recoveries' => 'التعافي', 'time' => 'آخر نشاط بتوقيت القاهرة']),
             ])->visible($snapshot['available']),

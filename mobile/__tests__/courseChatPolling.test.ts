@@ -1,8 +1,12 @@
 jest.mock('../src/components/VideoPlayer/courseLearning/assistant', () => ({
   pollCourseAssistantTurn: jest.fn(),
+  streamCourseAssistantTurn: jest.fn(),
 }));
 
-import {pollCourseAssistantTurn} from '../src/components/VideoPlayer/courseLearning/assistant';
+import {
+  pollCourseAssistantTurn,
+  streamCourseAssistantTurn,
+} from '../src/components/VideoPlayer/courseLearning/assistant';
 import {
   COURSE_CHAT_DEFAULT_POLL_WINDOW_MS,
   COURSE_CHAT_MAX_POLL_WINDOW_MS,
@@ -29,10 +33,48 @@ describe('course chat foreground polling', () => {
     jest.useRealTimers();
   });
 
+  it('renders the partial and finishes the streamed turn without requesting it again', async () => {
+    const onPartial = jest.fn();
+    jest
+      .mocked(streamCourseAssistantTurn)
+      .mockImplementationOnce(async (id, _, __, receive) => {
+        receive({
+          clientRequestId: id,
+          text: 'أول',
+          offline: false,
+          partial: true,
+          code: 'chat_answer_in_progress',
+          turnStatus: 'streaming',
+        });
+        receive({
+          clientRequestId: id,
+          text: 'أول خطوة',
+          offline: false,
+          turnStatus: 'completed',
+        });
+      });
+    const result = await pollAcceptedCourseChatTurn({
+      clientRequestId: requestId,
+      initialResponse: {
+        text: '',
+        offline: false,
+        eventStream: true,
+        code: 'chat_answer_in_progress',
+      },
+      isActive: () => true,
+      onPartial,
+      onStatus: jest.fn(),
+    });
+    expect(onPartial).toHaveBeenCalledWith('أول');
+    expect(result.response.text).toBe('أول خطوة');
+    expect(pollCourseAssistantTurn).not.toHaveBeenCalled();
+  });
+
   it.each([false, true])(
     'recovers the same delayed admission after an initial missing status (reopened: %s)',
     async reopened => {
-      jest.mocked(pollCourseAssistantTurn)
+      jest
+        .mocked(pollCourseAssistantTurn)
         .mockResolvedValueOnce(missingTurn)
         .mockResolvedValueOnce({
           text: 'الإجابة وصلت',

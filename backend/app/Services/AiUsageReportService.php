@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Order;
 use App\Support\Money;
 use App\Support\ReportPeriod;
 use Illuminate\Database\Query\Builder;
@@ -33,7 +34,46 @@ final class AiUsageReportService
                 + $this->normalize($row));
     }
 
+    /** Usage recorded against the plan ID for the authoring screen. */
+    public function byPlanFeature(ReportPeriod $period, int $courseId): Collection
+    {
+        return $this->query($period, $courseId)
+            ->join('course_access_plans as usage_plan', 'usage_plan.id', '=', 'ai_usage_events.access_plan_id')
+            ->addSelect(['usage_plan.code as plan_code', 'ai_usage_events.feature'])
+            ->groupBy('usage_plan.code', 'ai_usage_events.feature')->get()
+            ->mapWithKeys(fn ($row): array => [$row->plan_code.':'.$row->feature => $this->normalize($row)]);
+    }
+
+    /** Historical finance reports use the accepted contract at the time of use. */
+    public function historicalByPlan(ReportPeriod $period, int $courseId): Collection
+    {
+        $contractAtUsage = Order::withTrashed()->select('access_plan_snapshot->code')
+            ->whereColumn('orders.course_id', 'ai_usage_events.course_id')
+            ->whereColumn('orders.user_id', 'ai_usage_events.user_id')
+            ->whereColumn('orders.access_plan_id', 'ai_usage_events.access_plan_id')
+            ->whereColumn('orders.approved_at', '<=', 'ai_usage_events.created_at')
+            ->whereNotNull('orders.access_plan_snapshot')
+            ->orderByDesc('orders.approved_at')->orderByDesc('orders.id')->limit(1);
+        $events = $this->window($period, $courseId)->select('ai_usage_events.*')
+            ->addSelect(['plan_code' => $contractAtUsage]);
+
+        return $this->aggregate(DB::query()->fromSub($events, 'ai_usage_events'), attributableOnly: true)
+            ->selectRaw('TRIM(plan_code) as historical_plan_code')->groupByRaw('TRIM(plan_code)')->get()
+            ->mapWithKeys(fn ($row): array => [(string) $row->historical_plan_code => $this->normalize($row)]);
+    }
+
+    private function window(ReportPeriod $period, ?int $courseId): Builder
+    {
+        return $period->apply(DB::table('ai_usage_events'), 'ai_usage_events.created_at')
+            ->when($courseId !== null, fn ($query) => $query->where('ai_usage_events.course_id', $courseId));
+    }
+
     private function query(ReportPeriod $period, ?int $courseId): Builder
+    {
+        return $this->aggregate($this->window($period, $courseId));
+    }
+
+    private function aggregate(Builder $query, bool $attributableOnly = false): Builder
     {
         $source = $this->jsonValue('cost_usage_source');
         $delivery = $this->jsonValue('entitlement_delivered');
@@ -44,8 +84,7 @@ final class AiUsageReportService
         $unanswered = "status = 'completed' AND COALESCE({$delivery}, 'true') IN ('false', '0')";
         $pending = "status = 'completed' AND NOT {$known}";
 
-        return $period->apply(DB::table('ai_usage_events'), 'created_at')
-            ->when($courseId !== null, fn ($query) => $query->where('course_id', $courseId))
+        return $query->when($attributableOnly, fn (Builder $events) => $events->whereRaw("(status = 'completed' OR ({$provider}))"))
             ->selectRaw("SUM(CASE WHEN {$delivered} THEN 1 ELSE 0 END) as completed_requests")
             ->selectRaw("SUM(CASE WHEN {$unanswered} THEN 1 ELSE 0 END) as unanswered_requests")
             ->selectRaw("SUM(CASE WHEN status IN ('failed', 'cancelled', 'expired') THEN 1 ELSE 0 END) as failed_requests")

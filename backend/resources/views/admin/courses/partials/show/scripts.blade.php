@@ -1,10 +1,8 @@
 @foreach([
     'course-studio-core.js',
     'course-studio-summary.js',
-    'course-studio-outline.js',
     'course-studio-editor-coordinator.js',
-    'course-studio-section-editor.js',
-    'course-studio-module-editor.js',
+    'course-studio-queued-lesson.js',
     'course-studio-details.js',
     'course-studio-attachments.js',
     'course-studio-reel-queue.js',

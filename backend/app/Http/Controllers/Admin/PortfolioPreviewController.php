@@ -4,14 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
-use App\Filament\Resources\PortfolioReviewResource;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Admin\PortfolioDecisionRequest;
-use App\Http\Requests\Admin\PortfolioReviewIndexRequest;
 use App\Http\Resources\PortfolioMediaResource;
 use App\Http\Responses\PortfolioMediaRedirect;
 use App\Models\User;
-use App\Services\PortfolioModerationService;
 use App\Services\PublicPortfolioService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,17 +16,11 @@ use Illuminate\Http\Response;
 /** Routes require both admin-only authorization and the dashboard MFA guard. */
 final class PortfolioPreviewController extends Controller
 {
-    public function index(PortfolioReviewIndexRequest $request): RedirectResponse
-    {
-        return redirect()->to(PortfolioReviewResource::listUrl($request->validated()))->withHeaders($this->headers());
-    }
-
     public function show(User $user, PublicPortfolioService $portfolios): Response
     {
         return response()->view('portfolio.public', [
             'portfolio' => $portfolios->adminPreview($user),
             'isAdminPreview' => true,
-            'reviewUser' => $user,
         ])->withHeaders($this->headers());
     }
 
@@ -47,16 +37,6 @@ final class PortfolioPreviewController extends Controller
             ? ($payload['video_url'] ?? null) : ($payload['image_url'] ?? null);
 
         return PortfolioMediaRedirect::to($url)->withHeaders($this->headers());
-    }
-
-    public function decide(User $user, PortfolioDecisionRequest $request, PortfolioModerationService $moderation): RedirectResponse
-    {
-        $input = $request->validated();
-        $moderation->decide($user, $request->user(), (int) $input['revision'],
-            $input['snapshot_hash'], $input['decision'], $input['reason'] ?? null);
-
-        return redirect()->route('admin.portfolio-preview.show', $user)
-            ->with('success', 'تم حفظ قرار المراجعة لهذه النسخة');
     }
 
     private function headers(): array

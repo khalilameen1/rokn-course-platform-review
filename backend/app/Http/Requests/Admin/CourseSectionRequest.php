@@ -141,37 +141,7 @@ final class CourseSectionRequest extends FormRequest
 
     public function authoringEdit(): CourseSectionEdit
     {
-        $fields = $this->validated();
-        $section = $this->section();
-        $lessonChanges = $this->changes($fields, [
-            'lesson_description_ar' => 'description_ar', 'lesson_description_en' => 'description_en',
-            'lesson_duration_minutes' => 'duration_minutes',
-        ]);
-        if (isset($lessonChanges['duration_minutes'])) {
-            $lessonChanges['duration_minutes'] = (int) $lessonChanges['duration_minutes'];
-        }
-        if (array_key_exists('is_opened', $fields)) {
-            $lessonChanges['is_opened'] = (bool) $fields['is_opened'];
-        }
-        $projectChanges = $this->changes($fields, [
-            'project_requirements_ar' => 'requirements_text_ar', 'project_requirements_en' => 'requirements_text_en',
-        ]);
-        if (array_key_exists('is_graduation_project', $fields)) {
-            $projectChanges['is_graduation_project'] = (bool) $fields['is_graduation_project'];
-        }
-
-        return new CourseSectionEdit(
-            type: $fields['section_type'] ?? $section?->getSectionType(),
-            moduleId: isset($fields['module_id']) ? (int) $fields['module_id'] : (int) $section?->module_id,
-            titleAr: array_key_exists('title_ar', $fields) ? $fields['title_ar'] : $section?->title_ar,
-            expectedVersion: (int) $fields['authoring_version'],
-            titleEn: array_key_exists('title_en', $fields) ? $fields['title_en'] : $section?->title_en,
-            order: filled($fields['order'] ?? null) ? (int) $fields['order'] : null,
-            lessonChanges: $lessonChanges, projectChanges: $projectChanges,
-            projectSubmissionTypes: $fields['project_submission_types'] ?? null,
-            videoClaim: filled($fields['bunny_video_claim'] ?? null) ? (string) $fields['bunny_video_claim'] : null,
-            thumbnail: $fields['lesson_thumbnail'] ?? null,
-        );
+        return CourseSectionEdit::fromValidated($this->validated(), $this->section());
     }
 
     private function course(): Course
@@ -207,19 +177,6 @@ final class CourseSectionRequest extends FormRequest
         $content = $section?->getSectionType() === 'lesson' ? $section->sectionable : null;
 
         return ! ($content instanceof Lesson && trim((string) $content->bunny_video_id) !== '');
-    }
-
-    /** @param array<string,string> $mapping */
-    private function changes(array $fields, array $mapping): array
-    {
-        $changes = [];
-        foreach ($mapping as $input => $attribute) {
-            if (array_key_exists($input, $fields)) {
-                $changes[$attribute] = $fields[$input];
-            }
-        }
-
-        return $changes;
     }
 
     /** @return array<int, mixed> */

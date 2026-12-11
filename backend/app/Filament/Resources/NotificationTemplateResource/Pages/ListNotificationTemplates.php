@@ -47,7 +47,7 @@ final class ListNotificationTemplates extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [Action::make('create')->label('إعلان جديد')->visible(fn (): bool => NotificationTemplateResource::canCreate())->url(NotificationTemplateResource::getUrl('create')),
+        return [Action::make('sendCampaign')->label('إشعار جديد')->visible(fn (): bool => NotificationCampaignResource::canCreate())->url(NotificationCampaignResource::getUrl('create')),
             Action::make('campaigns')->label('سجل الإرسال')->visible(fn (): bool => NotificationCampaignResource::canViewAny())->url(NotificationCampaignResource::getUrl())];
     }
 }

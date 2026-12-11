@@ -20,11 +20,13 @@ class DownloadManager(private val directory: File) {
   class Request(val uri: Uri) {
     var mime = "application/octet-stream"
     var filename = "download"
+    val headers = mutableMapOf<String, String>()
     fun setTitle(value: String) = this
     fun setDescription(value: String) = this
     fun setNotificationVisibility(value: Int) = this
     fun setAllowedOverMetered(value: Boolean) = this
     fun setAllowedOverRoaming(value: Boolean) = this
+    fun addRequestHeader(name: String, value: String) = apply { headers[name] = value }
     fun setMimeType(value: String) = apply { mime = value }
     fun setDestinationInExternalPublicDir(type: String, value: String) = apply { filename = value }
     companion object { const val VISIBILITY_VISIBLE_NOTIFY_COMPLETED = 1 }

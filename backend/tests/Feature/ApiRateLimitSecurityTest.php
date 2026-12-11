@@ -23,7 +23,7 @@ final class ApiRateLimitSecurityTest extends TestCase
         }
 
         $this->assertSame(202, $this->numericRequest('POST', '/api/v1/projects/8/submissions')->getStatusCode());
-        $this->assertSame(202, $this->numericRequest('POST', '/api/v1/courses/authorize')->getStatusCode());
+        $this->assertSame(202, $this->numericRequest('POST', '/api/v1/course-checkouts')->getStatusCode());
         $this->assertSame(202, $this->numericRequest('POST', '/api/v1/project-submissions/00000000-0000-4000-8000-000000000001/review/retry')->getStatusCode());
     }
 

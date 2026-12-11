@@ -30,3 +30,5 @@
 <meta name="twitter:description" content="{{ $meta['description'] }}">
 @endif
 @include('portfolio.partials.styles')
+
+<link rel="stylesheet" href="{{ asset('js/portfolio-gallery.css') }}">

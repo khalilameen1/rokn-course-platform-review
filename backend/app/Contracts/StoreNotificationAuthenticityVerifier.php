@@ -10,5 +10,5 @@ interface StoreNotificationAuthenticityVerifier
     public function verifyGooglePushToken(string $token): array;
 
     /** @return array<string, mixed> */
-    public function verifyAppleSignedPayload(string $signedPayload): array;
+    public function verifyAppleSignedPayload(string $signedPayload, bool $notification = true): array;
 }

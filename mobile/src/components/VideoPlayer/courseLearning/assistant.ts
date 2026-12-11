@@ -1,3 +1,4 @@
+import {createSingleFlight} from '../../../utils/singleFlight';
 import {isRemoteChatStatus} from '../chatDeliveryStatus';
 import {readChatAttachments} from './chatAttachments';
 import {courseChatBlockCodes, courseChatUnavailable} from './chatAccess';
@@ -37,7 +38,7 @@ const COURSE_CHAT_REQUEST_TIMEOUT_MS = 15_000;
 // several minutes during an origin outage and cannot improve correctness: the
 // next poll reads the same durable turn. Keep each status probe cheap.
 export const COURSE_CHAT_STATUS_TIMEOUT_MS = 3_500;
-const assistantAttachmentOpenFlights = new Map<string, Promise<void>>();
+const assistantAttachmentOpenFlights = createSingleFlight<void>();
 
 export type CourseAssistantTurnResponse = {
   text: string;
@@ -51,6 +52,7 @@ export type CourseAssistantTurnResponse = {
   retryAfterSeconds?: number;
   pollWindowSeconds?: number;
   partial?: boolean;
+  eventStream?: boolean;
   admissionUnconfirmed?: boolean;
 };
 
@@ -65,6 +67,30 @@ const expiredCourseAssistantTurn = (
   code: 'chat_turn_expired',
   canRetry: false,
 });
+
+const courseChatFailureText = (code: string) => {
+  switch (code) {
+    case 'feature_temporarily_unavailable':
+    case 'ai_feature_unavailable':
+      return 'الاستفسارات متوقفة مؤقتًا للصيانة\nحاول لاحقًا';
+    case 'student_coach_paused':
+      return 'الشات متوقف حاليًا على حسابك';
+    case 'chat_lesson_locked':
+      return 'المقطع غير متاح دلوقتي';
+    case 'chat_plan_limit_reached':
+      return subscriptionMessageText(subscriptionMessages.chatExhausted);
+    case 'chat_daily_limit_reached':
+      return subscriptionMessageText(subscriptionMessages.chatDailyLimit);
+    case 'chat_upgrade_required':
+      return subscriptionMessageText(subscriptionMessages.chatUpgrade);
+    case 'course_access_required':
+      return subscriptionMessageText(subscriptionMessages.chatSubscribe);
+    case 'ai_consent_required':
+      return 'أعد إرسال سؤالك';
+    default:
+      return '';
+  }
+};
 
 const mapCourseAssistantTurn = (
   payload: unknown,
@@ -93,21 +119,9 @@ const mapCourseAssistantTurn = (
   const rawStatus = valueAsString(data.turn_status).toLowerCase();
   const blocked = courseChatBlockCodes.has(code);
   const responseText =
-    (code === 'ai_consent_required'
-      ? 'أعد إرسال سؤالك'
-      : blocked && code === 'chat_plan_limit_reached'
-      ? subscriptionMessageText(subscriptionMessages.chatExhausted)
-      : code === 'student_coach_paused'
-      ? 'الشات متوقف حاليًا على حسابك'
-      : code === 'chat_upgrade_required'
-      ? subscriptionMessageText(subscriptionMessages.chatUpgrade)
-      : code === 'course_access_required'
-      ? subscriptionMessageText(subscriptionMessages.chatSubscribe)
-      : code === 'chat_daily_limit_reached'
-      ? subscriptionMessageText(subscriptionMessages.chatDailyLimit)
-      : cleanUnicodeText(
-          valueAsString(data.message, valueAsString(data.reply)),
-        )) || '';
+    courseChatFailureText(code) ||
+    cleanUnicodeText(valueAsString(data.message, valueAsString(data.reply))) ||
+    '';
   const turnStatus = isRemoteChatStatus(rawStatus)
     ? rawStatus
     : code === 'chat_answer_in_progress'
@@ -150,6 +164,7 @@ const mapCourseAssistantTurn = (
     retryAfterSeconds: Math.max(0, Number(data.retry_after_seconds) || 0),
     pollWindowSeconds: Math.max(0, Number(data.poll_window_seconds) || 0),
     partial: valueAsBoolean(data.partial),
+    eventStream: data.event_stream === true,
   };
 };
 
@@ -166,6 +181,7 @@ export const courseIncludesAssistant = (
 export const loadCourseAssistantHistory = async (
   courseId: string,
   lessonId?: string,
+  onCoachStatus?: (paused: boolean) => void,
 ): Promise<ChatMessage[]> => {
   const serverCourseId = requireServerCourseId(courseId);
   const response = await getCourseChatMessages({
@@ -173,9 +189,10 @@ export const loadCourseAssistantHistory = async (
     lesson_id: lessonId,
     per_page: 20,
   });
-  return asArray<Record<string, unknown>>(
-    asRecord(response?.data?.data).messages,
-  ).flatMap(message => {
+  const history = asRecord(response?.data?.data);
+  if (typeof history.coach_paused === 'boolean')
+    onCoachStatus?.(history.coach_paused);
+  return asArray<Record<string, unknown>>(history.messages).flatMap(message => {
     const role = valueAsString(message.role);
     const status = valueAsString(message.delivery_status);
     const id = valueAsString(message.id);
@@ -190,9 +207,10 @@ export const loadCourseAssistantHistory = async (
       typeof message.can_retry === 'boolean' ? message.can_retry : undefined;
     const text =
       cleanUnicodeText(valueAsString(message.text)) ||
-      (role === 'assistant' && message.error_code === 'ai_consent_required'
-        ? 'أعد إرسال سؤالك'
-        : role === 'assistant' && status === 'failed'
+      (role === 'assistant' &&
+        status === 'failed' &&
+        courseChatFailureText(valueAsString(message.error_code))) ||
+      (role === 'assistant' && status === 'failed'
         ? canRetry
           ? `لم تكتمل الإجابة\n${learnerCopy.retry}`
           : 'تعذّر تأكيد نتيجة الإجابة السابقة'
@@ -233,16 +251,71 @@ export const openCourseAssistantAttachment = (
       return Promise.reject(new Error('CHAT_ATTACHMENT_UNAVAILABLE'));
     }
     const key = `${boundary.scope}:${attachmentKey}`;
-    const existing = assistantAttachmentOpenFlights.get(key);
-    if (existing) return existing;
-    const flight = openChatAttachment(file, boundary, 'course').finally(() => {
-      if (assistantAttachmentOpenFlights.get(key) === flight) {
-        assistantAttachmentOpenFlights.delete(key);
-      }
-    });
-    assistantAttachmentOpenFlights.set(key, flight);
-    return flight;
+    return assistantAttachmentOpenFlights(key, () =>
+      openChatAttachment(file, boundary, 'course'),
+    );
   })();
+
+export const streamCourseAssistantTurn = async (
+  id: string,
+  isActive: () => boolean,
+  timeout: number,
+  receive: (turn: CourseAssistantTurnResponse) => void,
+) => {
+  const {fetch} = await import('expo/fetch');
+  const {createParser} = await import('eventsource-parser');
+  const {peekSecureSession} = await import('../../../services/secureSession');
+  const {extractApiToken} = await import('../../../services/accountStorage');
+  const {roknApiUrl} = await import('../../../constants/apiBaseUrl');
+  const bearer = () => extractApiToken(peekSecureSession().session);
+  const token = bearer();
+  if (!token || !isActive()) return;
+  const controller = new AbortController();
+  const deadline = setTimeout(
+    () => controller.abort(),
+    Math.min(timeout, 8000),
+  );
+  const active = () => isActive() && token === bearer();
+  const guard = setInterval(() => {
+    if (!active()) controller.abort();
+  }, 250);
+  try {
+    const response = await fetch(
+      roknApiUrl + 'course-chat/turns/' + encodeURIComponent(id) + '/events',
+      {
+        headers: {
+          Accept: 'text/event-stream',
+          Authorization: 'Bearer ' + token,
+        },
+        redirect: 'error',
+        signal: controller.signal,
+      },
+    );
+    if (
+      !response.ok ||
+      !response.headers.get('content-type')?.includes('text/event-stream')
+    )
+      return;
+    const reader = response.body?.getReader();
+    if (!reader) return;
+    const parser = createParser({
+      onEvent: event => {
+        if (event.event === 'update' && active())
+          receive(mapCourseAssistantTurn(JSON.parse(event.data), id));
+      },
+    });
+    const decoder = new TextDecoder();
+    while (active()) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      parser.feed(decoder.decode(value, {stream: true}));
+    }
+  } finally {
+    controller.abort();
+    clearTimeout(deadline);
+    clearInterval(guard);
+  }
+};
 
 export const pollCourseAssistantTurn = async (
   clientRequestId: string,
@@ -414,9 +487,16 @@ export const askCourseAssistant = async ({
         code: errorCode,
       };
     }
-    if (errorCode === 'chat_lesson_locked' || errorCode === 'student_coach_paused') {
+    if (
+      [
+        'chat_lesson_locked',
+        'student_coach_paused',
+        'feature_temporarily_unavailable',
+      ].includes(errorCode)
+    ) {
       return {
-        text: errorCode === 'student_coach_paused' ? 'الشات متوقف حاليًا على حسابك' : 'المقطع غير متاح دلوقتي',
+        text: courseChatFailureText(errorCode),
+        blocked: errorCode === 'student_coach_paused',
         offline: false,
         unavailable: true,
         canRetry: false,
@@ -425,9 +505,7 @@ export const askCourseAssistant = async ({
         turnStatus: 'failed',
       };
     }
-    if (
-      courseChatUnavailable(errorCode)
-    ) {
+    if (courseChatUnavailable(errorCode)) {
       return {
         text:
           errorCode === 'course_not_available'

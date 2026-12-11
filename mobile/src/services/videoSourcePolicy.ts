@@ -1,3 +1,5 @@
+import axios from 'axios';
+
 const normalizedVideoUri = (value?: string) =>
   String(value || '')
     .trim()
@@ -39,18 +41,16 @@ export const probeVideoSource = async (
     return 'offline';
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(uri, {
-      method: 'HEAD',
+    const response = await axios.head(uri, {
       headers: {Range: 'bytes=0-1'},
-      signal: controller.signal,
+      timeout: timeoutMs,
+      validateStatus: () => true,
     });
     if (response.status === 401 || response.status === 403) return 'expired';
     if (response.status === 404 || response.status === 410) return 'missing';
     if (response.status >= 500) return 'server';
-    const contentType = String(response.headers.get('content-type') || '')
+    const contentType = String(response.headers['content-type'] || '')
       .toLowerCase();
     // A suspended or misrouted CDN hostname often answers 200 with an HTML
     // holding page. Treat that as provider failure, not source reachability.
@@ -58,10 +58,8 @@ export const probeVideoSource = async (
     return 'reachable';
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return controller.signal.aborted || /abort|timeout/i.test(message)
-      ? 'timeout'
-      : 'offline';
-  } finally {
-    clearTimeout(timer);
+    const timedOut = axios.isAxiosError(error) &&
+      (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT');
+    return timedOut || /abort|timeout/i.test(message) ? 'timeout' : 'offline';
   }
 };

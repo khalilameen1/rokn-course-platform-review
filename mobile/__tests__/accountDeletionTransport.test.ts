@@ -52,9 +52,9 @@ describe('account deletion receipt recovery', () => {
     expect(mockGet).toHaveBeenCalledTimes(1);
   });
 
-  it('preserves a definitive Apple revocation refusal', async () => {
+  it.each(['apple_revocation_unavailable', 'account_deletion_unavailable'])('clears the receipt marker on %s', async code => {
     const failure = {
-      response: {status: 503, data: {code: 'apple_revocation_unavailable'}},
+      response: {status: 503, data: {code}},
     };
     mockPost.mockRejectedValueOnce(failure);
 
@@ -62,5 +62,6 @@ describe('account deletion receipt recovery', () => {
       failure,
     );
     expect(mockGet).not.toHaveBeenCalled();
+    expect(await AsyncStorage.getAllKeys()).toEqual([]);
   });
 });

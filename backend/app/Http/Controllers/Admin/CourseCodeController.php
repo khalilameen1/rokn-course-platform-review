@@ -4,21 +4,13 @@ namespace App\Http\Controllers\Admin;
 
 use App\Filament\Resources\CourseCodeResource;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Admin\CourseCodeBulkRequest;
 use App\Http\Requests\Admin\CourseCodeIndexRequest;
-use App\Http\Requests\Admin\CourseCodeRequest;
-use App\Http\Requests\Admin\EditorVersionRequest;
 use App\Models\CourseCode;
-use App\Services\AdminAuthoringCreateIntentService;
-use App\Services\AdminCourseCodeAuthoringService;
 use App\Services\AdminCourseCodeReadService;
 use App\Support\BusinessClock;
-use App\Support\CourseCodeFormData;
 use App\Support\CsvDownload;
-use Illuminate\Http\JsonResponse;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -26,7 +18,6 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class CourseCodeController extends Controller
 {
     public function __construct(
-        private readonly AdminCourseCodeAuthoringService $authoring,
         private readonly AdminCourseCodeReadService $reader
     ) {}
 
@@ -43,44 +34,6 @@ class CourseCodeController extends Controller
         return redirect()->to(CourseCodeResource::getUrl('create'));
     }
 
-    /** @return Response */
-    public function store(CourseCodeRequest $request, AdminAuthoringCreateIntentService $createIntents)
-    {
-        try {
-            $numberOfCodes = max(1, (int) $request->input('number_of_codes', 1));
-
-            $payload = CourseCodeFormData::payload($request->validated());
-            $this->authoring->createBatch($payload, $numberOfCodes, function (CourseCode $first) use ($request, $createIntents): void {
-                $createIntents->completeRedirect(
-                    $request,
-                    route('admin.course-codes.index'),
-                    302,
-                    CourseCode::class,
-                    $first->id
-                );
-            });
-
-            $message = $numberOfCodes > 1
-                ? "تم إنشاء {$numberOfCodes} أكواد بنجاح"
-                : 'تم إنشاء الكود بنجاح';
-
-            return redirect()->route('admin.course-codes.index')
-                ->with('success', $message);
-
-        } catch (ValidationException $e) {
-            throw $e;
-        } catch (\DomainException $e) {
-            return back()->withInput()->with(
-                'error',
-                "تعذّر إنشاء الدفعة بهذه الإعدادات\nراجع بيانات الإتاحة ثم أعد المحاولة"
-            );
-        } catch (\Exception $e) {
-            report($e);
-
-            return back()->withInput()->with('error', 'تعذر إنشاء الأكواد الآن');
-        }
-    }
-
     public function show(CourseCode $courseCode): RedirectResponse
     {
         return redirect()->to(CourseCodeResource::getUrl('view', ['record' => $courseCode->id]));
@@ -94,121 +47,14 @@ class CourseCodeController extends Controller
         return redirect()->to(CourseCodeResource::getUrl('edit', ['record' => $courseCode->id]));
     }
 
-    /** @return Response */
-    public function update(CourseCodeRequest $request, CourseCode $courseCode)
-    {
-        try {
-            $data = CourseCodeFormData::payload($request->validated());
-            $editorVersion = (string) $request->validated('editor_version');
-
-            $this->authoring->update((int) $courseCode->id, $data, $editorVersion);
-
-            return redirect()->route('admin.course-codes.index')
-                ->with('success', 'تم تحديث الكود بنجاح');
-
-        } catch (ValidationException $e) {
-            throw $e;
-        } catch (\Exception $e) {
-            report($e);
-
-            return back()->withInput()->with('error', 'تعذر تحديث الكود الآن');
-        }
-    }
-
-    /** @return Response */
-    public function destroy(EditorVersionRequest $request, CourseCode $courseCode)
-    {
-        $validated = $request->validated();
-        $deactivated = $this->authoring->delete(
-            (int) $courseCode->id,
-            (string) $validated['editor_version']
-        );
-
-        if ($deactivated) {
-            return redirect()->route('admin.course-codes.index')
-                ->with('success', 'تم إيقاف الكود مع الاحتفاظ بسجل استخدامه');
-        }
-
-        return redirect()->route('admin.course-codes.index')
-            ->with('success', 'تم حذف الكود بنجاح');
-    }
-
-    /**
-     * Bulk actions for course codes
-     *
-     * @return Response
-     */
-    public function bulkAction(CourseCodeBulkRequest $request)
-    {
-        try {
-            $action = $request->input('action');
-            $selectedCodes = $request->input('selected_codes');
-
-            $versions = (array) $request->input('editor_versions', []);
-            $result = $this->authoring->bulk($action, $selectedCodes, $versions);
-            $message = match ($action) {
-                'delete' => "حُذف {$result['deleted']} كود وأُوقف {$result['deactivated']} كود مستخدم مع الاحتفاظ بسجله",
-                'activate' => "تم تفعيل {$result['changed']} كود صالح",
-                'deactivate' => 'تم إلغاء تفعيل الأكواد المحددة بنجاح',
-            };
-
-            return redirect()->route('admin.course-codes.index')
-                ->with('success', $message);
-
-        } catch (ValidationException $e) {
-            throw $e;
-        } catch (\Exception $e) {
-            report($e);
-
-            return back()->with('error', 'تعذر تنفيذ العملية الآن');
-        }
-    }
-
-    /**
-     * Get lessons for a specific course via AJAX
-     *
-     * @return JsonResponse
-     */
-    public function getLessons(Request $request)
-    {
-        $courseId = $request->input('course_id');
-
-        if (! $courseId) {
-            return response()->json([]);
-        }
-
-        try {
-            $lessons = $this->reader->lessonOptions((int) $courseId);
-
-            return response()->json($lessons);
-        } catch (\Exception $e) {
-            report($e);
-
-            return response()->json(['error' => 'حدث خطأ أثناء تحميل الدروس'], 500);
-        }
-    }
-
-    /**
-     * Export codes to CSV
-     *
-     * @return StreamedResponse
-     */
-    public function export(CourseCodeIndexRequest $request)
+    public function export(CourseCodeIndexRequest $request): StreamedResponse
     {
         $filters = $request->validated();
         $filename = 'course_codes_'.BusinessClock::now()->format('Y-m-d_H-i-s').'.csv';
-        $headers = [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
-        ];
-        $callback = function () use ($filters): void {
-            $csv = CsvDownload::open();
-            foreach ($this->reader->csvRows($filters) as $row) {
-                $csv->insertOne($row);
-            }
-        };
 
-        return response()->stream($callback, 200, $headers);
+        return response()->streamDownload(function () use ($filters): void {
+            CsvDownload::open()->insertAll($this->reader->csvRows($filters));
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     /**
@@ -242,17 +88,10 @@ class CourseCodeController extends Controller
                 'total_codes' => $courseCodes->count(),
             ];
 
-            // Generate PDF using LaravelPdf package (mPDF wrapper)
-            $pdf = \PDF::loadView('admin.course-codes.pdf', $data);
-
-            // Set PDF metadata dynamically from settings
-            $pdf->setAuthor($designSettings->name_ar ?? 'منصة تعليمية');
-            $pdf->setCreator($designSettings->name_ar ?? 'منصة تعليمية');
-
-            // Generate filename
+            $pdf = Pdf::loadView('admin.course-codes.pdf', $data)
+                ->addInfo(['Author' => $data['platform_name'], 'Creator' => $data['platform_name']]);
             $filename = 'Course_Codes_'.BusinessClock::now()->format('Y-m-d_H-i-s').'.pdf';
 
-            // Force download the PDF
             return $pdf->download($filename);
 
         } catch (ValidationException $e) {

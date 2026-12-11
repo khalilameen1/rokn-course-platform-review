@@ -1,5 +1,4 @@
 import {minimumCoursePrice} from '../../../services/api/coursePlanPrice';
-import {CAN_START_COIN_CHECKOUT} from '../../../constants/distribution';
 import type {
   CourseAccessPlan,
   CourseDetails as CourseDetailsDto,
@@ -52,7 +51,7 @@ export const selectCourseDetailsPresentation = ({
     ? started
       ? ({kind: 'resume', label: 'استكمل الكورس'} as const)
       : ({kind: 'start', label: 'ابدأ الكورس'} as const)
-    : remoteSession === false && requiresWallet && CAN_START_COIN_CHECKOUT
+    : remoteSession === false && requiresWallet
     ? ({kind: 'login', label: 'اشترِ الآن'} as const)
     : remoteSession === false && hasPreview
     ? ({kind: 'preview', label: 'شاهد مجانًا'} as const)
@@ -60,10 +59,6 @@ export const selectCourseDetailsPresentation = ({
     ? ({kind: 'login', label: 'سجّل الدخول لفتح الكورس'} as const)
     : coursePrice === null
     ? ({kind: 'price_unavailable', label: 'السعر لم يُنشر بعد'} as const)
-    : !CAN_START_COIN_CHECKOUT && hasPreview
-    ? ({kind: 'preview', label: 'شاهد مجانًا'} as const)
-    : !CAN_START_COIN_CHECKOUT
-    ? ({kind: 'checkout_unavailable', label: 'الشراء غير متاح الآن'} as const)
     : // Opening plan choices is not a debit. The sheet obtains an authoritative
     // quote before payment; unrelated wallet/store reads cannot block entry.
     accessPlans.length > 1
@@ -80,7 +75,6 @@ export const selectCourseDetailsPresentation = ({
     !owned &&
     hasPreview &&
     pageReady &&
-    CAN_START_COIN_CHECKOUT &&
     primaryAction.kind !== 'preview';
   const ratingsCount = remoteCourse?.ratingsCount ?? 0;
   const ratingAverage = remoteCourse?.ratingAverage ?? null;

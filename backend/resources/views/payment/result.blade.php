@@ -223,9 +223,6 @@
             <button class="btn btn-primary" id="returnBtn" onclick="returnToApp()">
                 العودة إلى التطبيق
             </button>
-            <button class="btn btn-secondary" onclick="retryDeepLink()">
-                إعادة المحاولة
-            </button>
         @elseif($isPending)
             <div class="icon-circle pending">…</div>
             <h1>جار تأكيد الدفع</h1>
@@ -272,56 +269,12 @@
             + "&coins="          + COINS_CREDITED
             + "&transaction_id=" + encodeURIComponent(TRANSACTION_ID);
 
-        var resultPayload = JSON.stringify({
-            type:           "payment_result",
-            status:         PAYMENT_STATUS,
-            order_ref:      ORDER_REF,
-            coins_credited: parseInt(COINS_CREDITED) || 0,
-            transaction_id: TRANSACTION_ID
-        });
-
-        /**
-         * Communicate the result back to the mobile app.
-         * Tries three methods in order of compatibility:
-         *   1. ReactNativeWebView.postMessage (React Native)
-         *   2. window.webkit.messageHandlers (iOS WKWebView)
-         *   3. window.location deep link (Android / fallback)
-         */
-        function notifyApp() {
-            // React Native WebView
-            if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-                window.ReactNativeWebView.postMessage(resultPayload);
-                return true;
-            }
-            // iOS WKWebView
-            if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.paymentResult) {
-                window.webkit.messageHandlers.paymentResult.postMessage(resultPayload);
-                return true;
-            }
-            return false;
-        }
-
         function returnToApp() {
-            // Try postMessage first, then deep link
-            var sent = notifyApp();
-            if (!sent) {
-                window.top.location.href = deepLinkUrl;
-            }
-        }
-
-        function retryDeepLink() {
             window.top.location.href = deepLinkUrl;
         }
 
-        // Auto-notify on page load (after a brief delay for WebView to be ready)
         window.addEventListener('load', function () {
-            setTimeout(function () {
-                if (!notifyApp()) {
-                    // Chrome may block automatic app links inside a hosted
-                    // payment iframe. The explicit return button targets top.
-                    if (window.top === window) window.location.replace(deepLinkUrl);
-                }
-            }, 300);
+            if (window.top === window) window.location.replace(deepLinkUrl);
         });
     </script>
 </body>

@@ -82,7 +82,7 @@ final class AuditAdminMutation
         $draftConsumed = $this->consumeDraftReceipt($request, $response);
 
         try {
-            if (! DatabaseCapabilities::hasTable('admin_audit_logs') || ! $request->user()) {
+            if (! $request->user()) {
                 return $response;
             }
 
@@ -120,16 +120,11 @@ final class AuditAdminMutation
                 $parameters['authoring_draft_receipt'] = $draftReceipt;
             }
 
-            $changeColumn = $changes !== [] && DatabaseCapabilities::hasColumn('admin_audit_logs', 'changes')
-                ? ['changes' => $changes]
-                : [];
-            AdminAuditLog::query()->create($changeColumn + [
+            AdminAuditLog::record($request->user(), $request->route()?->getName(), Str::limit($request->path(), 500, ''), [
+                'changes' => $changes,
                 'request_id' => $requestId,
-                'actor_id' => $request->user()->id,
                 'actor_role' => (string) $request->user()->role,
-                'route_name' => $request->route()?->getName(),
                 'http_method' => strtoupper($request->method()),
-                'path' => Str::limit($request->path(), 500, ''),
                 'route_parameters' => $parameters,
                 // Field names are enough for traceability. Never duplicate
                 // credentials or personal values into the audit trail.
@@ -137,7 +132,6 @@ final class AuditAdminMutation
                 'response_status' => $response->getStatusCode(),
                 'ip_address' => PrivacyFingerprint::make($request->ip()),
                 'user_agent' => PrivacyFingerprint::make($request->userAgent()),
-                'occurred_at' => now(),
             ]);
         } catch (\Throwable $exception) {
             // A logging outage is reported, but must not make a successful
@@ -188,8 +182,7 @@ final class AuditAdminMutation
             if ($request->user() && DatabaseCapabilities::hasTable('admin_authoring_draft_receipts')) {
                 DB::table('admin_authoring_draft_receipts')->insertOrIgnore([
                     'receipt' => $draftReceipt,
-                    'actor_id' => $request->user()->id,
-                    'consumed_at' => now(),
+                        'consumed_at' => now(),
                 ]);
                 DB::table('admin_authoring_draft_receipts')
                     ->where('consumed_at', '<', now()->subDays(7))

@@ -26,14 +26,13 @@
 
         const reconciliationMessageKey = 'rokn-course-studio-reconciliation';
         const savedMessageKey = 'rokn-course-studio-save-message';
-        let toastTimeout;
         const notify = (message, error = false, duration = 2800) => {
             if (!toast || !message) return;
             toast.textContent = message;
             toast.classList.toggle('is-error', error);
-            toast.classList.add('is-visible');
-            window.clearTimeout(toastTimeout);
-            toastTimeout = window.setTimeout(() => toast.classList.remove('is-visible'), duration);
+            const notification = window.jQuery(toast);
+            if (notification.data('bs.toast')) notification.toast('dispose');
+            notification.toast({animation: false, delay: duration}).toast('show');
         };
 
         const showFeedback = (element, message = '', error = Boolean(message)) => {
@@ -84,11 +83,22 @@
             const busy = busyCount > 0 || externalBusy;
             studio.classList.toggle('is-authoring-busy', busy);
             studio.inert = busyCount > 0;
-            studio.querySelectorAll('button').forEach(control => {
+            // Filament deselects disabled tabs, unmounting the editor that owns
+            // the upload. Lock tab navigation without changing the selected tab.
+            studio.querySelectorAll('[role="tablist"]').forEach(list => {
+                if (externalBusy && !list.inert) {
+                    list.inert = true;
+                    list.dataset.studioBusyTabs = '1';
+                } else if (!externalBusy && list.dataset.studioBusyTabs) {
+                    list.inert = false;
+                    delete list.dataset.studioBusyTabs;
+                }
+            });
+            studio.querySelectorAll('button:not([role="tab"])').forEach(control => {
                 // Upload stop/retry controls stay usable while an upload keeps
                 // the rest of the studio locked.
                 const uploadEscape = externalBusy && busyCount === 0
-                    && control.hasAttribute('data-upload-escape');
+                    && (control.hasAttribute('data-upload-escape') || control.closest('.uppy-Root'));
                 if (busy && !uploadEscape && !control.disabled) {
                     control.disabled = true;
                     control.dataset.studioBusyDisabled = '1';
@@ -199,17 +209,40 @@
                 });
         };
 
-        const uuid = () => {
-            if (window.crypto?.randomUUID) return window.crypto.randomUUID();
-            const bytes = new Uint8Array(16);
-            window.crypto.getRandomValues(bytes);
-            bytes[6] = (bytes[6] & 15) | 64;
-            bytes[8] = (bytes[8] & 63) | 128;
-            const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
-            return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+        const uuid = () => window.crypto.randomUUID();
+
+        let confirming = false;
+        const confirmAction = (heading, description, action) => {
+            const modal = document.getElementById('courseStudioConfirmation');
+            if (confirming || !modal) return Promise.resolve(false);
+            confirming = true;
+            modal.querySelector('[data-confirm-heading]').textContent = heading;
+            modal.querySelector('[data-confirm-description]').textContent = description;
+            modal.querySelector('[data-confirm-accept]').textContent = action;
+            return new Promise(resolve => {
+                const cleanup = accepted => {
+                    modal.removeEventListener('click', click);
+                    window.removeEventListener('modal-closed', closed);
+                    confirming = false;
+                    resolve(accepted);
+                };
+                const closed = event => {
+                    if (event.detail?.id === modal.id) cleanup(false);
+                };
+                const click = event => {
+                    const button = event.target.closest('[data-confirm-accept], [data-confirm-cancel]');
+                    if (!button) return;
+                    cleanup(button.hasAttribute('data-confirm-accept'));
+                    window.dispatchEvent(new CustomEvent('close-modal', {detail: {id: modal.id}}));
+                };
+                modal.addEventListener('click', click);
+                window.addEventListener('modal-closed', closed);
+                window.dispatchEvent(new CustomEvent('open-modal', {detail: {id: modal.id}}));
+            });
         };
 
         return {
+            confirmAction,
             studio,
             graph,
             canAuthor: studio.dataset.canAuthor === '1',

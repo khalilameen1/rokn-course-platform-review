@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Support\BusinessClock;
 use App\Support\UnicodeText;
 use App\Traits\HasPhoto;
+use App\Traits\RecordsStaffChanges;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,7 +15,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Coupon extends Model
 {
+    use RecordsStaffChanges;
+
     public const NAME_LENGTH = 100;
+
     public const ARABIC_NAME_MIN_LENGTH = 2;
 
     public const MIN_DISCOUNT_PERCENT = 1;
@@ -24,6 +28,7 @@ class Coupon extends Model
     public const MAX_REDEMPTIONS = 10000000;
 
     public const CODE_MIN_LENGTH = 3;
+
     public const CODE_MAX_LENGTH = 50;
 
     /** @return list<string> */

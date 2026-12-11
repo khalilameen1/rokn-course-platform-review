@@ -20,7 +20,7 @@ import com.facebook.react.common.LifecycleState
 import com.rokn.BuildConfig
 import java.io.FileNotFoundException
 import java.io.IOException
-import java.security.MessageDigest
+import okio.ByteString.Companion.encodeUtf8
 
 class RoknDownloadsModule(
   private val reactContext: ReactApplicationContext,
@@ -72,6 +72,7 @@ class RoknDownloadsModule(
     promise: Promise,
   ) = enqueueFile(url, title, fileName, mimeType, stableKey, expectedBytes, true, null, promise)
 
+  @Synchronized
   private fun enqueueFile(
     url: String,
     title: String,
@@ -168,17 +169,13 @@ class RoknDownloadsModule(
   }
 
   @ReactMethod
+  @Synchronized
   fun cancelIfActive(downloadId: Double, promise: Promise) {
     try {
       val id = downloadId.toLong()
       val manager = reactContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-      val status = queryStatus(manager, id)
-      val cancelled =
-        status == DownloadManager.STATUS_PENDING ||
-          status == DownloadManager.STATUS_RUNNING ||
-          status == DownloadManager.STATUS_PAUSED
+      val cancelled = cancelActiveJob(manager, id)
       if (cancelled) {
-        manager.remove(id)
         val preferences = reactContext.getSharedPreferences("rokn_downloads", Context.MODE_PRIVATE)
         val editor = preferences.edit()
         editor.remove("external:$id")
@@ -196,27 +193,45 @@ class RoknDownloadsModule(
 
   /** Cancel transfers restored by DownloadManager after a previous process died. */
   @ReactMethod
+  @Synchronized
   fun cancelAllActive(promise: Promise) {
     try {
       val manager = reactContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
       val preferences = reactContext.getSharedPreferences("rokn_downloads", Context.MODE_PRIVATE)
-      val ids = preferences.all.values.mapNotNull { value -> value as? Long }.distinct()
-      ids.forEach { id ->
-        val status = queryStatus(manager, id)
-        if (
-          status == DownloadManager.STATUS_PENDING ||
-          status == DownloadManager.STATUS_RUNNING ||
-          status == DownloadManager.STATUS_PAUSED
-        ) {
-          manager.remove(id)
+      val entries = preferences.all
+      val ids = entries.values.filterIsInstance<Long>().distinct()
+      val retired = mutableSetOf<Long>()
+      var failure: Exception? = null
+      for (id in ids) {
+        try {
+          cancelActiveJob(manager, id)
+          retired.add(id)
+        } catch (error: Exception) {
+          failure = error
         }
       }
-      preferences.edit().clear().apply()
+      if (failure == null) {
+        preferences.edit().clear().apply()
+      } else {
+        // Leave unreadable jobs in the ledger for the next retirement attempt.
+        val editor = preferences.edit()
+        entries.forEach { (key, value) -> if (value is Long && value in retired) editor.remove(key) }
+        retired.forEach { editor.remove("external:$it") }
+        editor.apply()
+        throw failure
+      }
       promise.resolve(true)
     } catch (error: Exception) {
       promise.reject("DOWNLOAD_CANCEL_FAILED", "Active downloads could not be cancelled", error)
     }
   }
+
+  private fun cancelActiveJob(manager: DownloadManager, id: Long): Boolean =
+    when (queryStatus(manager, id)) {
+      DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED ->
+        manager.remove(id) > 0
+      else -> false
+    }
 
   private fun queryStatus(manager: DownloadManager, downloadId: Long): Int? {
     // A null provider result is unavailable, not proof that its job is gone.
@@ -325,10 +340,7 @@ class RoknDownloadsModule(
     }
   }
 
-  private fun sha256(value: String): String = MessageDigest
-    .getInstance("SHA-256")
-    .digest(value.toByteArray(Charsets.UTF_8))
-    .joinToString("") { "%02x".format(it) }
+  private fun sha256(value: String): String = value.encodeUtf8().sha256().hex()
 
   private fun sanitizeFileName(value: String, stableKey: String): String {
     val normalized = java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFC)

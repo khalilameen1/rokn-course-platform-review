@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\AdminMfaService;
 use App\Services\CoursePublishingService;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -177,7 +178,7 @@ final class CourseAttachmentAuthorizationTest extends TestCase
         $actor = User::query()->forceCreate([
             'name_ar' => 'مستخدم الاختبار', 'email' => $role.'-attachments@example.test',
             'role' => $role, 'active' => true,
-            'admin_totp_secret' => $secret, 'admin_totp_confirmed_at' => now(),
+            'two_factor_secret' => Crypt::encrypt($secret), 'two_factor_confirmed_at' => now(),
         ]);
         $this->actingAs($actor, 'web')->withSession([
             'admin_mfa_verified_user_id' => $actor->id,

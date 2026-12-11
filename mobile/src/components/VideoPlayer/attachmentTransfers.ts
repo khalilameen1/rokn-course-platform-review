@@ -1,3 +1,4 @@
+import pTimeout from 'p-timeout';
 import {LRUCache} from 'lru-cache';
 import {NativeModules} from 'react-native';
 import RNFS from 'react-native-fs';
@@ -171,77 +172,44 @@ type NativeDownloadRequest = {
   downloadProof?: string;
 };
 
-export const enqueueNativeDownload = (
+export const enqueueNativeDownload = async (
   request: NativeDownloadRequest,
   isCurrent: () => boolean,
-) =>
-  new Promise<unknown>((resolve, reject) => {
-    let settled = false;
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      reject(
-        Object.assign(new Error('DOWNLOAD_ENQUEUE_TIMEOUT'), {
-          code: 'DOWNLOAD_ENQUEUE_TIMEOUT',
-        }),
-      );
-    }, NATIVE_ENQUEUE_TIMEOUT_MS);
-
-    let enqueueResult: Promise<unknown>;
-    try {
-      const downloads = NativeModules.RoknDownloads;
-      const urlAndFile = [
-        request.url,
-        request.title,
-        request.fileName,
-        request.mimeType,
-        request.stableKey,
-        request.expectedBytes,
-      ] as const;
-      enqueueResult = Promise.resolve(
-        request.downloadProof
-          ? downloads.enqueueProtected(...urlAndFile, request.downloadProof)
-          : request.external
-          ? downloads.enqueueExternal(...urlAndFile)
-          : downloads.enqueue(...urlAndFile),
-      );
-    } catch (error) {
-      clearTimeout(timer);
-      settled = true;
-      reject(error);
-      return;
+): Promise<unknown> => {
+  let expired = false;
+  const downloads = NativeModules.RoknDownloads;
+  const urlAndFile = [
+    request.url,
+    request.title,
+    request.fileName,
+    request.mimeType,
+    request.stableKey,
+    request.expectedBytes,
+  ] as const;
+  const enqueueResult = Promise.resolve(
+    request.downloadProof
+      ? downloads.enqueueProtected(...urlAndFile, request.downloadProof)
+      : request.external
+      ? downloads.enqueueExternal(...urlAndFile)
+      : downloads.enqueue(...urlAndFile),
+  );
+  const result = enqueueResult.then(value => {
+    const downloadId = nativeDownloadId(value);
+    if (expired || !isCurrent()) {
+      if (downloadId !== undefined)
+        void cancelNativeDownloadIfActive(downloadId);
+      return null;
     }
-    void enqueueResult.then(
-      value => {
-        if (settled) {
-          const downloadId = nativeDownloadId(value);
-          if (downloadId !== undefined) {
-            void cancelNativeDownloadIfActive(downloadId);
-          }
-          return;
-        }
-        settled = true;
-        clearTimeout(timer);
-        if (!isCurrent()) {
-          const downloadId = nativeDownloadId(value);
-          if (downloadId !== undefined) {
-            void cancelNativeDownloadIfActive(downloadId);
-          }
-          resolve(null);
-          return;
-        }
-        const downloadId = nativeDownloadId(value);
-        if (downloadId !== undefined) rememberNativeDownload(downloadId);
-        resolve(value);
-      },
-      error => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
+    if (downloadId !== undefined) rememberNativeDownload(downloadId);
+    return value;
   });
+  return pTimeout(result, NATIVE_ENQUEUE_TIMEOUT_MS, () => {
+    expired = true;
+    throw Object.assign(new Error('DOWNLOAD_ENQUEUE_TIMEOUT'), {
+      code: 'DOWNLOAD_ENQUEUE_TIMEOUT',
+    });
+  });
+};
 
 const rememberNativeDownload = (downloadId: number): void => {
   if (!activeAndroidDownloadIds.has(downloadId))

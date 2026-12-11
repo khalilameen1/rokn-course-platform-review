@@ -23,4 +23,6 @@
     :focus-visible{outline:2px solid var(--accent-soft);outline-offset:2px}
     @media(max-width:720px){.wrap{width:min(100% - 24px,1120px)}.identity{grid-template-columns:76px 1fr;gap:15px}.avatar{width:76px;height:76px;border-radius:22px}.project,.project.featured{grid-column:span 12}.hero{padding-top:max(28px,env(safe-area-inset-top))}section{padding:30px 0}.project{border-radius:20px}.lightbox figure{padding:56px 8px 16px}.lb-prev,.lb-next{top:auto;bottom:14px;transform:none}}
     @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+    .lightbox .swiper{width:100%;height:100%}.lightbox figure.swiper-slide{margin:0;box-sizing:border-box;justify-content:center}
+    .lightbox .swiper-zoom-container{min-height:0;height:auto}.lightbox .lb-button,.lightbox .lb-count{z-index:2}
 </style>

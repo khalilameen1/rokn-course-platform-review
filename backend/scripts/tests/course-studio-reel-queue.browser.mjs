@@ -7,25 +7,20 @@ import {fileURLToPath} from 'node:url';
 // Real studio, queue, transfer and tus-js-client modules in headless Chrome.
 // The Rokn API is a local fixture server that enforces the same version and
 // claim rules as the backend; Bunny's TUS endpoint is intercepted.
-import {test} from '@playwright/test';
+import {test, expect} from '@playwright/test';
 import {serveStudio} from './studio-server.mjs';
 const backendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const scripts = {
-    'tus.min.js': 'node_modules/tus-js-client/dist/tus.min.js',
     ...Object.fromEntries([
         'request.js',
         'course-studio-core.js',
-        'course-studio-outline.js',
-        'course-studio-editor-coordinator.js',
-        'course-studio-section-editor.js',
+        'course-studio-queued-lesson.js',
         'course-studio-reel-queue.js',
         'course-studio.js',
         'course-studio-bunny-upload-records.js',
         'course-studio-bunny-upload-transfer.js',
-        'course-studio-bunny-upload-queue.js',
     ].map(file => [file, `public/admin/assets/js/${file}`])),
 };
-const queuePartial = await readFile(resolve(backendRoot, 'resources/views/admin/courses/partials/show/reel-upload-queue.blade.php'), 'utf8');
 
 let version = 14;
 let nextSectionId = 100;
@@ -36,41 +31,18 @@ const renewCalls = [];
 let failInitFor = new Set();
 
 const fixture = () => `<!doctype html><html lang="ar" dir="rtl"><head>
-<meta charset="utf-8"><meta name="csrf-token" content="browser-test-token">
+<link rel="stylesheet" href="/uppy.css"><meta charset="utf-8"><script src="/js/app.js"></script><meta name="csrf-token" content="browser-test-token">
 </head><body>
 <div id="courseStudio" data-course-id="3" data-actor-id="42" data-can-author="1" data-authoring-version="${version}">
- <script type="application/json" id="courseAuthoringGraph">${JSON.stringify({authoring_version: version, modules: [{id: 7, title: 'الوحدة الأولى', title_ar: 'الوحدة الأولى', order: 1, update_url: '/modules/7', delete_url: '/modules/7', sections: []}], module_reorder_url: '/modules/reorder', section_reorder_url: '/sections/reorder'})}</script>
- ${queuePartial.replace(/\{\{--[\s\S]*?--\}\}/g, '')}
- <div id="studioModulesList"><article class="outline-module" data-module-id="7">
-  <div class="outline-module__content studio-sortable-sections" id="module-7-content" data-module-id="7">
-   <div class="outline-item-actions" data-module-actions="7">
-    <button type="button" data-reel-queue-open data-module-id="7">رفع عدة مقاطع</button>
-    <button type="button" data-inline-editor-open="project" data-module-id="7">مشروع</button>
-   </div>
-  </div>
- </article></div>
- <div id="studioInlineAuthoring">
-  <section id="studioInlineEditor" hidden>
-   <form id="sectionForm" action="/sections" data-course-id="3" data-create-receipt-url="/section-receipts/__INTENT__"
-     data-video-max-bytes="5368709120" data-video-mimes='{"mp4":"video/mp4","mov":"video/quicktime","webm":"video/webm","avi":"video/x-msvideo"}' data-bunny-upload-init="/init" data-bunny-upload-renew="/renew" aria-busy="false">
-    <input name="_token" value="browser-test-token"><input name="authoring_request_id">
-    <input name="authoring_version" value="${version}"><input name="_method" value="POST" disabled>
-    <input name="module_id"><input name="order"><input name="section_type" id="section_type" value="lesson">
-    <input name="bunny_video_claim" id="bunny_video_claim"><input id="bunny_video" type="file" data-video-required="true">
-    <span id="studioInlineEditorEyebrow"></span><h3 id="studioInlineEditorTitle"></h3>
-    <div id="studioInlineFeedback" hidden></div>
-    <input name="title_ar" id="title_ar">
-    <div id="studioInlineLessonFields"><input name="lesson_description_ar"><input name="lesson_duration_minutes"><input name="is_opened" type="checkbox"></div>
-    <div id="studioInlineProjectFields" hidden><textarea name="project_requirements_ar"></textarea><input name="project_submission_types[]" value="text" type="checkbox"><input name="is_graduation_project" type="checkbox"></div>
-    <button id="studioInlineDeleteSection" type="button" hidden>حذف</button>
-    <button data-inline-editor-close type="button">إغلاق</button>
-    <button id="studioInlineSaveSection" type="submit"><span>حفظ المقطع</span></button>
-   </form>
-  </section>
- </div>
- <div id="courseStudioToast"></div>
+ <script type="application/json" id="courseAuthoringGraph">${JSON.stringify({section_store_url: '/sections', authoring_version: version})}</script>
+ <div id="studioReelQueue" data-create-receipt-url="/section-receipts/__INTENT__" data-video-max-bytes="5368709120" data-video-mimes='{"mp4":"video/mp4"}' data-title-limit="255" data-bunny-upload-init="/init" data-bunny-upload-renew="/renew"><input name="_token" value="browser-test-token"></div>
+ <button data-reel-queue-open data-module-id="7">رفع عدة مقاطع</button>
+ <div role="tablist"><button role="tab" aria-selected="true">المحتوى</button></div>
+ <div data-outline-revision="${version}"></div>
+ <button id="other">إضافة وحدة</button>
+ <div id="single"></div><div id="courseStudioToast"></div>
 </div>
-<script>window.RoknCourseVideoUpload={isBusy:()=>false,setSectionContext:()=>true,resetAfterCommit:()=>true};</script>
+<script>window.Livewire={dispatch(name, data){document.body.dataset.outlineCourse = data.courseId}}</script>
 ${Object.keys(scripts).map(file => `<script src="/${file}"></script>`).join('')}
 </body></html>`;
 
@@ -96,6 +68,10 @@ const server = createServer(async (request, response) => {
     if (path === '/') {
         response.setHeader('Content-Type', 'text/html; charset=utf-8');
         return response.end(fixture());
+    }
+    if (path === '/uppy.css') {
+        response.setHeader('Content-Type', 'text/css');
+        return response.end(await readFile(resolve(backendRoot, 'public/admin/assets/js/course-studio-reel-queue.css')));
     }
     if (scripts[path.slice(1)]) {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -198,73 +174,52 @@ test('course studio reel queue', async ({browser}) => {
     });
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
 
-    const pick = async files => {
-        const chooser = page.waitForEvent('filechooser');
-        await page.locator('[data-reel-queue-open][data-module-id="7"]').click();
-        await (await chooser).setFiles(files);
-    };
-    const rowStates = () => page.$$eval('[data-reel-queue-item]', rows => rows.map(row => [
-        row.querySelector('.studio-reel-queue__name').textContent, row.dataset.state,
-    ]));
-    const outlineTitles = () => page.$$eval('#module-7-content > .outline-item strong', nodes => nodes.map(node => node.textContent));
-
-    // 1. Three files; the one whose allocation fails does not stop the others.
+    await page.locator('[data-reel-queue-open]').click();
+    const dashboard = page.locator('.uppy-Dashboard--modal');
+    const select = dashboard.locator('input[type=file]').first();
+    await select.setInputFiles([video('02 درس.mp4'), video('bad.mp4'), video('01 درس.mp4')]);
     failInitFor = new Set(['bad.mp4']);
-    await pick([video('02 الريل الثاني.mp4'), video('bad.mp4'), video('01 المقدمة.mp4')]);
-    await page.waitForFunction(() => !window.RoknCourseReelQueue.isBusy());
-    assert.deepEqual(await rowStates(), [
-        ['01 المقدمة', 'done'], ['02 الريل الثاني', 'done'], ['bad', 'failed'],
-    ], 'numbered files run in natural order and a failure does not stop the queue');
-    assert.deepEqual(initCalls.map(call => [call.original_name, call.authoring_version]), [
-        ['01 المقدمة.mp4', 14], ['02 الريل الثاني.mp4', 15], ['bad.mp4', 16],
-    ], 'each reel allocates only after the previous reel advanced the draft');
-    assert.deepEqual(sectionPosts.map(post => [post.title_ar, post.order, post.authoring_version, post.section_type, post.is_opened]), [
-        ['01 المقدمة', '1', '14', 'lesson', '0'], ['02 الريل الثاني', '2', '15', 'lesson', '0'],
-    ]);
-    assert.deepEqual(await outlineTitles(), ['01 المقدمة', '02 الريل الثاني']);
-    assert.equal(await page.locator('#studioReelQueue [data-reel-queue-item]:last-child .studio-reel-queue__error').textContent(),
-        'انتهت صلاحية عملية الرفع');
-    assert.equal(await page.locator('#studioInlineAuthoring').evaluate(node => node.parentElement.id), 'courseStudio');
-
-    // 2. Retry the failed reel after the cause is gone, with an edited title.
-    failInitFor = new Set();
-    const badRow = page.locator('[data-reel-queue-item]:last-child');
-    await badRow.locator('input').fill('الريل الثالث');
-    await badRow.locator('input').dispatchEvent('change');
-    await badRow.locator('[data-reel-queue-action="retry"]').click();
-    await page.waitForFunction(() => !window.RoknCourseReelQueue.isBusy());
-    assert.deepEqual((await rowStates()).at(-1), ['الريل الثالث', 'done']);
-    assert.deepEqual(await outlineTitles(), ['01 المقدمة', '02 الريل الثاني', 'الريل الثالث']);
-    assert.equal(sectionPosts.at(-1).order, '3');
-    assert.equal(await page.evaluate(() => document.getElementById('courseStudio').dataset.authoringVersion), '17');
-
-    // 3. A held upload locks the studio except the queue controls; cancel and
-    // retry resume the same Bunny upload instead of allocating again.
-    await page.locator('[data-reel-queue-clear]').click();
-    holdPatch = bunny.post.length + 1;
-    await pick([video('hold.mp4')]);
-    while (!releaseHold) await new Promise(done => setTimeout(done, 10));
-    assert.equal(await page.locator('[data-reel-queue-open]').isDisabled(), true, 'another batch cannot start mid-queue');
-    assert.equal(await page.locator('[data-inline-editor-open="project"]').isDisabled(), true, 'other authoring is locked');
-    const holdRow = page.locator('[data-reel-queue-item]').last();
-    assert.equal(await holdRow.locator('[data-reel-queue-action="cancel"]').isEnabled(), true);
-    await holdRow.locator('[data-reel-queue-action="cancel"]').click();
+    holdPatch = 1;
+    await dashboard.locator('.uppy-StatusBar-actionBtn--upload').click();
+    await expect.poll(() => Boolean(releaseHold)).toBe(true);
+    await expect(page.locator('[role=tablist]')).toHaveJSProperty('inert', true);
+    await expect(page.locator('[role=tab]')).toBeEnabled();
+    await expect(page.locator('#other')).toBeDisabled();
     releaseHold();
-    await page.waitForFunction(() => document.querySelector('[data-reel-queue-item]:last-child')?.dataset.state === 'cancelled');
-    assert.equal(await page.locator('[data-reel-queue-open]').isDisabled(), false, 'a stopped queue releases the studio');
-    const patchesBeforeRetry = bunny.patch;
-    await holdRow.locator('[data-reel-queue-action="retry"]').click();
-    await page.waitForFunction(() => !window.RoknCourseReelQueue.isBusy());
-    assert.equal(await holdRow.getAttribute('data-state'), 'done');
-    assert.equal(bunny.post.filter(name => name === 'hold.mp4').length, 1, 'retry resumes the existing TUS upload');
-    assert.equal(initCalls.filter(call => call.original_name === 'hold.mp4').length, 1, 'retry keeps the original claim');
-    assert.equal(bunny.head, 1);
-    assert.deepEqual(renewCalls, ['claim:17:hold.mp4'], 'a resumed record renews its short-lived authorization');
-    assert.equal(bunny.patch, patchesBeforeRetry + 1);
-    assert.deepEqual(await outlineTitles(), ['01 المقدمة', '02 الريل الثاني', 'الريل الثالث', 'hold']);
-    assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('rokn:bunny-upload:')).length), 0,
-        'saved reels leave no resume records behind');
+    releaseHold = null;
+    await expect.poll(() => sections.map(item => item.title)).toEqual(['01 درس', '02 درس']);
+    await expect(dashboard.locator('.uppy-Dashboard-Item.is-error')).toHaveCount(1);
+    assert.deepEqual(sectionPosts.map(row => [row.module_id, row.authoring_version]), [['7','14'],['7','15']]);
+    failInitFor.clear();
+    await dashboard.locator('.uppy-StatusBar-actionBtn--retry, .uppy-Dashboard-Item-progressIndicator button').filter({visible:true}).last().click();
+    await expect.poll(() => sections.map(item => item.title)).toEqual(['01 درس','02 درس','bad']);
+    await expect(page.locator('body')).toHaveAttribute('data-outline-course', '3');
+    await dashboard.locator('.uppy-Dashboard-close').click();
 
-    assert.deepEqual(failures, [], failures.join('\n'));
-    console.log('PASS multi-reel queue: sequential allocation and save, failure isolation, retry with edited title, studio lock, cancel and resume');
+    // Closing the editor stops the single-file transfer. Re-selecting the file
+    // renews its existing claim rather than creating a second provider video.
+    const mountSingle = () => page.evaluate(() => {
+        window.control = window.roknReelVideo(document.querySelector('#single'), 0, value => {window.claim = value});
+    });
+    const selectSameFile = () => page.locator('#single input[type=file]').first().evaluate(input => {
+        const data = new DataTransfer();
+        data.items.add(new File([new Uint8Array(4)], 'hold.mp4', {type:'video/mp4', lastModified:1000}));
+        input.files = data.files;
+        input.dispatchEvent(new Event('change', {bubbles:true}));
+    });
+    await mountSingle();
+    holdPatch = bunny.post.length + 1;
+    await selectSameFile();
+    await expect.poll(() => Boolean(releaseHold)).toBe(true);
+    assert.equal(await page.evaluate(() => window.claim), 'upload-pending');
+    await page.evaluate(() => window.control.destroy());
+    releaseHold();
+    await mountSingle();
+    await selectSameFile();
+    await expect.poll(() => page.evaluate(() => window.claim)).toBe('claim:17:hold.mp4');
+    assert.equal(initCalls.filter(row => row.original_name === 'hold.mp4').length, 1);
+    assert.equal(bunny.post.filter(name => name === 'hold.mp4').length, 1);
+    assert.deepEqual(renewCalls, ['claim:17:hold.mp4']);
+    assert.deepEqual(failures, []);
+    await context.close();
 });

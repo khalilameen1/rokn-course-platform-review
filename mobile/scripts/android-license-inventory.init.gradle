@@ -7,6 +7,21 @@ import org.gradle.api.attributes.Attribute
 import org.gradle.maven.MavenModule
 import org.gradle.maven.MavenPomArtifact
 
+// Only the legal inventory build loads AboutLibraries. The application does not package its plugin or UI.
+gradle.beforeProject { project ->
+    if (project.path == ':app') {
+        project.buildscript.repositories.gradlePluginPortal {
+            content { includeGroup('com.mikepenz.aboutlibraries.plugin') }
+        }
+        project.buildscript.repositories.mavenCentral()
+        project.buildscript.dependencies.add('classpath', 'com.mikepenz.aboutlibraries.plugin:aboutlibraries-plugin:14.0.0')
+        project.pluginManager.withPlugin('com.android.application') {
+            project.pluginManager.apply('com.mikepenz.aboutlibraries.plugin')
+            project.aboutLibraries.offlineMode.set(true)
+        }
+    }
+}
+
 gradle.projectsEvaluated {
     def appProject = gradle.rootProject.findProject(':app')
     if (appProject == null) {
@@ -14,6 +29,7 @@ gradle.projectsEvaluated {
     }
 
     appProject.tasks.register('roknResolvedReleaseLicenseInputs') {
+        dependsOn 'exportLibraryDefinitionsRelease'
         group = 'verification'
         description = 'Writes resolved release Maven artifacts and POMs for the Rokn OSS gate.'
 
@@ -195,6 +211,7 @@ gradle.projectsEvaluated {
             outputFile.parentFile.mkdirs()
             outputFile.setText(JsonOutput.prettyPrint(JsonOutput.toJson([
                 configuration: configuration.name,
+                metadataFile: appProject.layout.buildDirectory.file('generated/aboutLibraries/release/res/raw/aboutlibraries.json').get().asFile.absolutePath,
                 coordinates  : coordinates,
                 projectComponents: projectComponents,
                 resolvedArtifactCount: allResolvedArtifacts.size(),

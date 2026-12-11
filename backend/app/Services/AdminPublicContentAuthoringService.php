@@ -24,7 +24,7 @@ final readonly class AdminPublicContentAuthoringService
     /** @return array{about: About, editorVersion: string} */
     public function editorState(): array
     {
-        $about = About::query()->first() ?? new About;
+        $about = About::query()->firstOrNew([]);
 
         return ['about' => $about, 'editorVersion' => $this->editorVersion($about)];
     }

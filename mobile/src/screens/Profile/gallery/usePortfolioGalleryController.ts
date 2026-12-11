@@ -1,7 +1,6 @@
 import {useCallback, useEffect, useRef} from 'react';
 
 import {useAppForegroundState} from '../../../hooks/useAppActiveState';
-import {portfolioNeedsPublicationRecovery} from '../portfolioState';
 import type {GalleryProps} from './galleryProps';
 import type {Project} from './portfolioModel';
 import {usePortfolioCreateFlow} from './usePortfolioCreateFlow';
@@ -24,7 +23,6 @@ export const usePortfolioGalleryController = (props: GalleryProps) => {
   const createBusyRef = useRef(false);
   const detailMutationBlockedRef = useRef(false);
   const previousAppActiveRef = useRef(appActive);
-  const publicationRecoveryAttemptsRef = useRef(new Set<string>());
   const {captureBoundary} = usePortfolioOwnerBoundary();
   const isLoadBlocked = useCallback(
     () => createBusyRef.current || detailMutationBlockedRef.current,
@@ -72,8 +70,6 @@ export const usePortfolioGalleryController = (props: GalleryProps) => {
   const openProjectDetails = details.openProject;
   const refreshOpenProject = details.refreshOpenProject;
   const selectedRef = details.selectedRef;
-  const settleUploadedProjects = details.settleUploadedProjects;
-  const portfolioMutationBusy = create.saving || details.saving;
   const shareSelectedProject = usePortfolioProjectShare({
     mountedRef,
     portfolioPublicUrl: props.portfolioPublicUrl,
@@ -89,37 +85,12 @@ export const usePortfolioGalleryController = (props: GalleryProps) => {
 
   useEffect(() => {
     onShareablePortfolioChange?.(hasShareableProjects);
-  }, [hasShareableProjects, projects, onShareablePortfolioChange]);
-
-  useEffect(() => {
-    if (library.serverSession !== true || portfolioMutationBusy) return;
-    const recoverableProjectIds = projects
-      .filter(project => {
-        if (!portfolioNeedsPublicationRecovery(project)) return false;
-        const key = `${project.id}:${
-          project.uploadedMediaCount || 0
-        }:${project.media
-          .map(media => `${media.id}:${media.status || ''}`)
-          .join(',')}`;
-        if (publicationRecoveryAttemptsRef.current.has(key)) return false;
-        publicationRecoveryAttemptsRef.current.add(key);
-        return true;
-      })
-      .map(project => project.id);
-    if (recoverableProjectIds.length === 0) return;
-    void settleUploadedProjects(recoverableProjectIds);
-  }, [
-    projects,
-    library.serverSession,
-    portfolioMutationBusy,
-    settleUploadedProjects,
-  ]);
+  }, [hasShareableProjects, onShareablePortfolioChange]);
 
   useEffect(() => {
     const becameActive = appActive && !previousAppActiveRef.current;
     previousAppActiveRef.current = appActive;
     if (!becameActive) return;
-    publicationRecoveryAttemptsRef.current.clear();
     void loadProjects();
     void refreshOpenProject();
   }, [appActive, loadProjects, refreshOpenProject]);
@@ -128,7 +99,6 @@ export const usePortfolioGalleryController = (props: GalleryProps) => {
     appActive,
     loadProjects,
     mountedRef,
-    onUploadsSettled: settleUploadedProjects,
     refreshOpenProject,
     selectedRef,
     serverSession: library.serverSession,
@@ -160,7 +130,7 @@ export const usePortfolioGalleryController = (props: GalleryProps) => {
     onSharePortfolio,
     openProject,
     projects,
-    saving: portfolioMutationBusy,
+    saving: create.saving || details.saving,
     serverSession: library.serverSession,
   };
 };

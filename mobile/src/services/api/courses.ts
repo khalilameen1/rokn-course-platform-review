@@ -1,7 +1,7 @@
 import {extractApiToken} from '../accountStorage';
 import {peekSecureSession} from '../secureSession';
 
-export {getPublishedCourses, getPublishedCoursesPage} from './courseCatalogue';
+export {getPublishedCoursesPage} from './courseCatalogue';
 export {
   getCourseDetails,
   getCourseDetailsSnapshot,

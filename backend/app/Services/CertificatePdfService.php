@@ -7,10 +7,11 @@ namespace App\Services;
 use App\Models\Certificate;
 use App\Support\DownloadFilename;
 use App\Support\UnicodeText;
+use FPDF;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
-use Mpdf\Mpdf;
-use Mpdf\Output\Destination;
+use Intervention\Image\Encoders\PngEncoder;
+use Intervention\Image\Laravel\Facades\Image;
 
 final class CertificatePdfService
 {
@@ -40,54 +41,28 @@ final class CertificatePdfService
             throw new \RuntimeException('Certificate artifact is not a supported image.');
         }
 
-        $temporaryDirectory = (string) config('pdf.tempDir', storage_path('app/temp'));
-        if (
-            ! is_dir($temporaryDirectory)
-            && ! mkdir($temporaryDirectory, 0750, true)
-            && ! is_dir($temporaryDirectory)
-        ) {
-            throw new \RuntimeException('Unable to create the PDF temporary directory.');
+        $type = match ($image[2]) {
+            IMAGETYPE_PNG => 'png',
+            IMAGETYPE_JPEG => 'jpeg',
+            IMAGETYPE_WEBP => 'webp',
+            default => throw new \RuntimeException('Certificate artifact is not a supported image.'),
+        };
+        // FPDF embeds WebP as JPEG. Preserve the issued pixels, including text and QR edges.
+        if ($type === 'webp' || ($type === 'png' && (ord($bytes[24]) > 8 || ord($bytes[28]) !== 0))) {
+            $bytes = Image::decodeBinary($bytes)->encode(new PngEncoder)->toString();
+            $type = 'png';
         }
-
-        // 300 mm keeps the generated page comfortably inside mPDF limits.
-        // The second dimension is derived from the issued image, preventing
-        // A4 stretching or white rails around either certificate design.
-        $pageWidth = 300.0;
-        $pageHeight = $pageWidth * ((int) $image[1] / (int) $image[0]);
-        $pdf = new Mpdf([
-            'mode' => 'utf-8',
-            'format' => [$pageWidth, $pageHeight],
-            'margin_left' => 0,
-            'margin_right' => 0,
-            'margin_top' => 0,
-            'margin_bottom' => 0,
-            'margin_header' => 0,
-            'margin_footer' => 0,
-            'tempDir' => $temporaryDirectory,
-        ]);
+        $width = 300.0;
+        $height = $width * $image[1] / $image[0];
+        $pdf = new FPDF($width >= $height ? 'L' : 'P', 'mm', [$width, $height]);
         $pdf->SetDisplayMode('fullpage');
         $pdf->SetAuthor('Rokn');
         $pdf->SetCreator('Rokn');
-        $pdf->SetTitle(UnicodeText::clean(
-            'شهادة '.(string) $certificate->course_name,
-            false
-        ));
-        $pdf->SetSubject('شهادة من رُكن');
-
-        $mime = match ((int) ($image[2] ?? 0)) {
-            IMAGETYPE_JPEG => 'image/jpeg',
-            IMAGETYPE_WEBP => 'image/webp',
-            default => 'image/png',
-        };
-        $source = 'data:'.$mime.';base64,'.base64_encode($bytes);
-        $pdf->WriteHTML(sprintf(
-            '<style>@page{margin:0}html,body{margin:0;padding:0}img{display:block;width:%1$.4Fmm;height:%2$.4Fmm}</style><img src="%3$s" alt="">',
-            $pageWidth,
-            $pageHeight,
-            $source
-        ));
-
-        $contents = $pdf->Output('', Destination::STRING_RETURN);
+        $pdf->SetTitle(UnicodeText::clean('شهادة '.(string) $certificate->course_name, false), true);
+        $pdf->SetSubject('شهادة من رُكن', true);
+        $pdf->AddPage();
+        $pdf->Image('data://image/'.$type.';base64,'.base64_encode($bytes), 0, 0, $width, $height, $type);
+        $contents = $pdf->Output('S');
         $filename = DownloadFilename::safe(
             'شهادة رُكن '.(string) $certificate->holder_name,
             'rokn-certificate',

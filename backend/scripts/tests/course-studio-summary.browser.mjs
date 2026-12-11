@@ -14,7 +14,7 @@ let version = 3;
 let fail = false;
 let delayed = false;
 let releaseRead;
-const fixture = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">
+const fixture = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><script src="/js/app.js"></script>
 <div id="courseStudio" data-course-id="3" data-summary-url="/summary" data-authoring-version="3">
  <div id="courseStudioSummaryStatus" hidden>المعاينة لم تتحدث <button data-studio-summary-retry>تحديث المعاينة</button></div>
  ${fragments(3)}<input id="unsaved" value="عمل لم يُحفظ"><button id="save">حفظ</button><div id="courseStudioToast"></div>
@@ -83,4 +83,18 @@ test('course studio summary', async ({page}) => {
     assert.equal(await page.locator('[data-studio-summary="course"]').textContent(), 'course 7');
     assert.equal(await page.locator('#unsaved').inputValue(), 'مقطع آخر أكتبه الآن');
     console.log('PASS saved course/readiness refresh, failed read/retry, stale response, unsaved editor preservation');
+});
+
+test('a replacement toast stays visible for its own duration', async ({page}) => {
+    await page.goto(`http://127.0.0.1:${server.address().port}`);
+    await page.clock.install();
+    await page.evaluate(() => window.RoknCourseStudio.start().notify('الأول', false, 500));
+    await page.clock.runFor(300);
+    await page.evaluate(() => window.RoknCourseStudio.start().notify('الثاني', true, 1000));
+    await page.clock.runFor(300);
+    const toast = page.locator('#courseStudioToast');
+    assert.equal(await toast.textContent(), 'الثاني');
+    assert.equal(await toast.evaluate(el => el.matches('.show.is-error')), true);
+    await page.clock.runFor(700);
+    assert.equal(await toast.evaluate(el => el.classList.contains('show')), false);
 });

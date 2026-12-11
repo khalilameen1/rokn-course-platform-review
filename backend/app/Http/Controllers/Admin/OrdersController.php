@@ -2,19 +2,11 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Models\FinancialEntitlementHold;
-use App\Exceptions\SettlementRejected;
-
 use App\Filament\Resources\OrderResource;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Admin\OrderCompensationRequest;
-use App\Http\Requests\Admin\OrderFinancialReviewRequest;
 use App\Http\Requests\Admin\OrderIndexRequest;
-use App\Http\Requests\Admin\OrderSettlementRequest;
 use App\Models\Order;
-use App\Services\AdminOrderSettlementService;
 use App\Services\AdminPaymentOperationsReadService;
-use App\Services\OrderLifecycleService;
 use App\Support\CsvCell;
 use App\Support\CsvDownload;
 use Illuminate\Http\RedirectResponse;
@@ -43,8 +35,12 @@ class OrdersController extends Controller
                 'payment_method', 'operation_state', 'status', 'financial_status',
                 'amount', 'discount_amount', 'final_amount', 'gateway_currency',
                 'total_coins', 'paid_coins', 'reward_coins', 'coupon_code',
+                'coin_allocation_complete', 'gateway_settlement_status',
+                'gateway_gross_amount', 'gateway_fee_amount', 'gateway_net_amount',
             ]);
+
             return $payments->eachForExport($filters, function (Order $order) use ($csv, $labels): void {
+                $allocationComplete = (bool) $order->getAttribute('coin_allocation_complete');
                 $csv->insertOne(CsvCell::row([
                     $order->id,
                     $order->order_ref,
@@ -61,10 +57,15 @@ class OrdersController extends Controller
                     $order->discount_amount,
                     $order->final_amount,
                     $order->gateway_currency,
-                    $order->total_coins,
-                    $order->paid_coins,
-                    $order->reward_coins,
+                    $allocationComplete ? $order->getAttribute('ledger_total_coins') : null,
+                    $allocationComplete ? $order->getAttribute('ledger_paid_coins') : null,
+                    $allocationComplete ? $order->getAttribute('ledger_reward_coins') : null,
                     $order->coupon_code,
+                    $allocationComplete ? '1' : '0',
+                    $order->gateway_settlement_status,
+                    $order->gateway_gross_amount,
+                    $order->gateway_fee_amount,
+                    $order->gateway_net_amount,
                 ]));
             });
         });
@@ -74,109 +75,5 @@ class OrdersController extends Controller
     public function show(Order $order): RedirectResponse
     {
         return redirect()->to(OrderResource::getUrl('view', ['record' => $order->id]));
-    }
-
-    public function resolveFinancialReview(
-        OrderFinancialReviewRequest $request,
-        Order $order,
-        OrderLifecycleService $lifecycle
-    ) {
-        $validated = $request->validated();
-        $eventKey = OrderLifecycleService::resolutionKey($order->id, $validated['resolution'], $validated['note']);
-
-        try {
-            $lifecycle->resolveFinancialReview(
-                $order,
-                $validated['resolution'],
-                $eventKey,
-                auth()->id(),
-                trim($validated['note'])
-            );
-        } catch (\DomainException|\InvalidArgumentException|\UnexpectedValueException $exception) {
-            return redirect()->back()->with('error', $this->lifecycleError($exception));
-        }
-
-        return redirect()->back()->with(
-            'success',
-            $validated['resolution'] === FinancialEntitlementHold::RESOLUTION_REPAID
-                ? 'تم توثيق السداد وإعادة الاستحقاقات المرتبطة.'
-                : 'تم توثيق الإعفاء وإغلاق المراجعة المالية.'
-        );
-    }
-
-    public function compensateCourse(
-        OrderCompensationRequest $request,
-        Order $order,
-        OrderLifecycleService $lifecycle
-    ) {
-        $validated = $request->validated();
-        $eventKey = OrderLifecycleService::compensationKey($order->id, $validated['amount'], $validated['note']);
-
-        try {
-            $lifecycle->compensateCourseOrder(
-                $order,
-                (int) $validated['amount'],
-                trim($validated['note']),
-                $eventKey,
-                auth()->id()
-            );
-        } catch (\DomainException|\InvalidArgumentException $exception) {
-            return back()->withInput()->with('error', $this->lifecycleError($exception));
-        }
-
-        return back()->with('success', 'أضيف التعويض إلى نفس مكونات الرصيد الأصلية مع حفظ المرجع.');
-    }
-
-    public function recordSettlement(
-        OrderSettlementRequest $request,
-        Order $order,
-        AdminOrderSettlementService $settlements
-    ) {
-        $validated = $request->validated();
-        try {
-            $settlements->record($order, $validated, (int) auth()->id());
-        } catch (\DomainException $exception) {
-            return back()->withInput()->with('error', $this->lifecycleError($exception));
-        }
-
-        return back()->with('success', 'تم توثيق كشف التسوية وإظهار الصافي المؤكد في التقارير.');
-    }
-
-    private function lifecycleError(\Throwable $exception): string
-    {
-        if ($exception instanceof SettlementRejected) {
-            return $exception->reason->message();
-        }
-
-        return match ($exception->getMessage()) {
-            'A financially reversed order cannot be approved again.' => 'لا يمكن اعتماد طلب عُكس ماليًا',
-            'Wallet course orders can only be created by the wallet purchase flow.' => 'طلبات الكورسات بعملات ركن تُنشأ من مسار الشراء فقط',
-            'Provider-controlled orders require verified provider evidence.',
-            'Provider-controlled orders cannot be changed manually.' => 'حالة هذا الطلب يحددها مزود الدفع بعد التحقق',
-            'A settled order cannot be rejected. Register a refund or chargeback for finance review.',
-            'A settled order cannot be cancelled. Register a refund or chargeback for finance review.' => "الطلب المسدد لا يُلغى من هنا\nسجّل الاسترداد أو الاعتراض للمراجعة المالية",
-            'Only an already-pending order can remain pending.',
-            'Only pending orders can remain pending.' => 'هذه العملية متاحة للطلبات المعلقة فقط',
-            'Only a pending manual order can be approved by an administrator.' => 'لا يمكن اعتماد طلب مغلق من لوحة الإدارة',
-            'Invalid financial review resolution.' => 'قرار المراجعة المالية غير صالح',
-            'Financial resolution event key was reused for another decision.' => "تغير القرار أثناء الحفظ\nحدّث الصفحة ثم أعد المحاولة",
-            'Only a package under financial review can be resolved.' => 'يمكن إغلاق المراجعة لباقات الشحن قيد المراجعة فقط',
-            'Invalid course compensation.' => 'بيانات التعويض غير صالحة',
-            'Only a settled wallet course order can be compensated.' => 'التعويض متاح لكورس مسدد بعملات ركن فقط',
-            'This legacy order has no verifiable wallet debit.' => 'لا يوجد خصم موثق يمكن تعويضه لهذا الطلب',
-            'Compensation exceeds the remaining order amount.' => 'قيمة التعويض أكبر من المبلغ المتبقي',
-            'An order must reference exactly one course or coin package.',
-            'An order must belong to a learner.',
-            'Coin package order is incomplete and cannot be approved.',
-            'Course order is incomplete and cannot be approved.' => 'بيانات الطلب غير مكتملة ولا يمكن اعتماده',
-            default => $this->unexpectedLifecycleError($exception),
-        };
-    }
-
-    private function unexpectedLifecycleError(\Throwable $exception): string
-    {
-        report($exception);
-
-        return "تعذّر تنفيذ التغيير\nحدّث الصفحة ثم أعد المحاولة";
     }
 }

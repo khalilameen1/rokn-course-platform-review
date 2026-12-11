@@ -31,19 +31,16 @@ export const getBackendPushToken = async () => {
 
 /** Delete the provider token before forgetting the account binding locally. */
 export const deleteBackendPushToken = async () => {
-  if (Platform.OS === 'ios') {
-    await deleteToken(getMessaging());
-    return true;
-  }
-  if (Platform.OS === 'android') {
-    try {
+  try {
+    if (Platform.OS === 'ios') {
+      await deleteToken(getMessaging());
+    } else if (Platform.OS === 'android') {
       await Notifications.unregisterForNotificationsAsync();
-      return true;
-    } catch {
-      return false;
     }
+    return true;
+  } catch {
+    return false;
   }
-  return true;
 };
 
 /** Subscribe to token rotation without requesting notification permission. */

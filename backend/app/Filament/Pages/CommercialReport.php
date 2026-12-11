@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
-use App\Support\EnrollmentSource;
 use App\Auth\AdminPermissionMatrix;
 use App\Filament\Resources\OperatingCostResource;
 use App\Filament\Support\CommercialReportSchema;
 use App\Services\AdminOperatingCostReadService;
 use App\Services\PlatformCommercialReportService;
+use App\Support\EnrollmentSource;
 use App\Support\ReportPeriod;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -128,8 +128,7 @@ final class CommercialReport extends Page implements HasTable
             TextColumn::make('name')->label('الطالب')->wrap(),
             TextColumn::make('email')->label('البريد')->wrap()->visibleFrom('md'),
             TextColumn::make('net_egp')->label('صافي الدخل')->visibleFrom('md'),
-            TextColumn::make('service_cost_egp')->label('تكلفة الخدمات')->visibleFrom('lg'),
-            TextColumn::make('margin_egp')->label('الهامش')->visibleFrom('lg'),
+            TextColumn::make('ai_cost_usd')->label('تكلفة OpenRouter المؤكدة USD')->visibleFrom('lg'),
         ])->recordActions([
             Action::make('details')->label('التفاصيل')->modalHeading('استهلاك الطالب خلال الفترة')->modalSubmitAction(false)->modalCancelActionLabel('إغلاق')
                 ->schema(fn (array $record): array => CommercialReportSchema::studentFields($record)),

@@ -14,39 +14,31 @@
                 node.textContent = course.title;
             });
             if (typeof course.image_url !== 'string' || course.image_url === '') return;
-            const imageSection = form.querySelector('#course-editor-image');
-            const uploadArea = imageSection?.querySelector('.file-upload-area');
-            if (!imageSection || !uploadArea) return;
-            let current = imageSection.querySelector('.course-editor__current-image');
-            if (!current) {
-                current = document.createElement('div');
-                current.className = 'course-editor__current-image';
-                const image = document.createElement('img');
-                image.className = 'current-image';
-                const status = document.createElement('div');
-                status.className = 'course-editor__image-status';
-                status.textContent = 'الصورة الحالية';
-                current.append(image, status);
-                uploadArea.before(current);
-            }
+            const current = form.querySelector('.course-editor__current-image');
+            if (!current) return;
             const image = current.querySelector('img');
-            if (image) {
-                image.src = course.image_url;
-                image.alt = course.title;
-            }
-            const input = imageSection.querySelector('#image');
-            if (input) input.value = '';
-            imageSection.querySelector('#imagePreview')?.replaceChildren();
+            image.src = course.image_url;
+            image.alt = course.title;
+            current.hidden = false;
+            form.dispatchEvent(new Event('rokn:course-cover-saved'));
         };
 
+        let initialized = false;
         const open = target => {
-            panel.hidden = false;
+            if (!initialized) {
+                rememberSavedFields();
+                coordinator.markClean('course');
+                initialized = true;
+            }
+            window.dispatchEvent(new CustomEvent('open-modal', {detail: {id: panel.id}}));
             const section = document.getElementById(`course-editor-${target}`)
                 || document.getElementById('course-editor-details')
                 || panel;
-            section.scrollIntoView({behavior: 'smooth', block: 'start'});
             const focusable = section.querySelector('input:not([type="hidden"]), select, textarea, button');
-            window.setTimeout(() => focusable?.focus(), 180);
+            window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+                section.scrollIntoView({block: 'nearest'});
+                focusable?.focus({preventScroll: true});
+            }));
         };
 
         // Native reset restores the last acknowledged save, including every selected option.
@@ -62,15 +54,19 @@
                 }
             }
         };
-        const close = () => {
-            if (form.getAttribute('aria-busy') === 'true') return;
+        const close = () => window.dispatchEvent(new CustomEvent('close-modal', {detail: {id: panel.id}}));
+        window.addEventListener('close-modal', event => {
+            if (event.detail?.id !== panel.id) return;
+            if (form.getAttribute('aria-busy') === 'true') {
+                event.stopImmediatePropagation();
+                return;
+            }
             form.reset();
             for (const field of form.querySelectorAll('select, input[type="checkbox"], input[type="radio"]')) {
                 field.dispatchEvent(new Event('change', {bubbles: true}));
             }
-            panel.hidden = true;
             core.showFeedback(feedback);
-        };
+        }, true);
         coordinator.register('course', close, form, {persistent: true});
 
         document.addEventListener('click', event => {
@@ -86,12 +82,12 @@
             open(window.location.hash.replace('#course-editor-', '') || 'details');
         }
 
-        form.addEventListener('submit', event => {
+        form.addEventListener('submit', async event => {
             event.preventDefault();
             if (form.getAttribute('aria-busy') === 'true') return;
             const submitter = event.submitter;
             const intent = submitter?.value || 'save';
-            if (intent !== 'save' && !coordinator.confirmDiscard()) return;
+            if (intent !== 'save' && !await coordinator.confirmDiscard()) return;
 
             void core.mutate(async () => {
                 const expectedVersion = core.authoringVersion;
@@ -123,7 +119,7 @@
                 applySavedCourse(course);
                 rememberSavedFields();
                 coordinator.markClean('course');
-                if (staysInDraft || (intent === 'save' && !coordinator.confirmDiscard())) {
+                if (staysInDraft || (intent === 'save' && !await coordinator.confirmDiscard())) {
                     core.showFeedback(feedback, message, Boolean(issues.length));
                     core.notify(message, Boolean(issues.length), 5000);
                     return;

@@ -6,7 +6,6 @@ namespace App\Filament\Pages;
 
 use App\Filament\Resources\ContactResource;
 use App\Filament\Resources\OrderResource;
-use App\Filament\Resources\PortfolioReviewResource;
 use App\Filament\Resources\ProjectSubmissionResource;
 use App\Filament\Resources\StudentResource;
 use Filament\Actions\Action;
@@ -22,7 +21,6 @@ final class Dashboard extends \Filament\Pages\Dashboard
             ['content', 'مساحة المحتوى', ContentWorkspace::class],
             ['projects', 'المشاريع', ProjectSubmissionResource::class],
             ['payments', 'المدفوعات', OrderResource::class],
-            ['portfolio', 'البورتفوليو', PortfolioReviewResource::class],
             ['students', 'الطلبة', StudentResource::class],
             ['contacts', 'الرسائل', ContactResource::class],
             ['operations', 'تشغيل المنتج', ProductOperations::class],

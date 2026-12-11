@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\API;
 
 use App\Exceptions\CourseRevisionChangedException;
+use App\Exceptions\LessonVideoProcessing;
 use App\Http\Controllers\Controller;
 use App\Models\Lesson;
 use App\Services\ApiResponseService;
@@ -53,36 +54,27 @@ final class PlaybackController extends Controller
                 'project_submission_required',
             ], true);
             $purchaseLocked = $reason === 'course_purchase_required';
-            $previousLocked = $reason === 'previous_section_incomplete';
 
             return $responses->error(
                 $purchaseLocked
                     ? 'أضف الكورس إلى حسابك لتشغيل هذا المقطع'
                     : ($projectLocked
                         ? 'سلّم مشروع العبور لفتح هذا المقطع'
-                        : 'أكمل المحتوى السابق لفتح هذا المقطع'),
+                        : 'هذا المقطع غير متاح الآن'),
                 403,
                 null,
                 ['code' => $purchaseLocked
                     ? 'course_purchase_required'
                     : ($projectLocked
                         ? 'module_project_not_passed'
-                        : ($previousLocked ? 'previous_section_incomplete' : 'lesson_locked'))]
+                        : 'lesson_unavailable')]
             );
+        } catch (LessonVideoProcessing) {
+            return $responses->error("الفيديو قيد التجهيز\nحاول بعد قليل", 409, null, ['code' => 'video_processing']);
         } catch (RuntimeException $exception) {
             report($exception);
-            $processing = str_contains(strtolower($exception->getMessage()), 'prepared')
-                || str_contains(strtolower($exception->getMessage()), 'ready')
-                || str_contains(strtolower($exception->getMessage()), 'changing');
 
-            return $responses->error(
-                $processing
-                    ? "الفيديو قيد التجهيز\nحاول بعد قليل"
-                    : "تعذر تشغيل الفيديو الآن\nحاول مرة أخرى",
-                409,
-                null,
-                ['code' => $processing ? 'video_processing' : 'video_unavailable']
-            );
+            return $responses->error("تعذر تشغيل الفيديو الآن\nحاول مرة أخرى", 409, null, ['code' => 'video_unavailable']);
         }
     }
 }

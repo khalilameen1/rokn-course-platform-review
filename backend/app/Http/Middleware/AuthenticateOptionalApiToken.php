@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
-use App\Services\ApiResponseService;
 use Closure;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
 
 /**
@@ -15,8 +15,6 @@ use Illuminate\Http\Request;
  */
 final readonly class AuthenticateOptionalApiToken
 {
-    public function __construct(private ApiResponseService $responses) {}
-
     public function handle(Request $request, Closure $next): mixed
     {
         if (trim((string) $request->bearerToken()) === '') {
@@ -24,12 +22,7 @@ final readonly class AuthenticateOptionalApiToken
         }
 
         if (! auth('api')->user()) {
-            return $this->responses->error(
-                "انتهت جلسة الدخول\nسجّل الدخول مرة أخرى",
-                401,
-                null,
-                ['code' => 'session_expired']
-            );
+            throw new AuthenticationException(guards: ['api']);
         }
 
         return $next($request);

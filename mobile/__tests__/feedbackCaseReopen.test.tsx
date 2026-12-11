@@ -2,27 +2,21 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import Feedback from '../src/screens/Feedback';
 import {FeedbackConversation} from '../src/screens/feedback/FeedbackConversation';
-import {FeedbackForm} from '../src/screens/feedback/FeedbackForm';
+import {SupportInbox} from '../src/screens/feedback/SupportInbox';
+let mockId: string | undefined = 'CASE-A';
 
 let mockSequence = 0;
-const mockCases = jest.fn(() => ({supportCases: []}));
+const mockCases = jest.fn(() => ({}));
 jest.mock('@react-navigation/native', () => ({
-  useRoute: () => ({params: {caseId: 'CASE-A', refreshSequence: mockSequence}}),
+  useRoute: () => ({params: {caseId: mockId, refreshSequence: mockSequence}}),
   useIsFocused: () => true,
 }));
-jest.mock('react-redux', () => ({useSelector: () => undefined}));
+jest.mock('react-redux', () => ({useSelector: () => 'student'}));
 jest.mock('../src/services/accountStorage', () => ({
   sessionIdentityKey: () => 'student',
 }));
 jest.mock('../src/screens/feedback/useFeedbackCases', () => ({
   useFeedbackCases: (...args: []) => mockCases(...args),
-}));
-let mockSent = false;
-const mockDismissReceipt = jest.fn(() => { mockSent = false; });
-jest.mock('../src/screens/feedback/useFeedbackComposer', () => ({
-  useFeedbackComposer: () => ({
-    message: 'نص المسودة', sent: mockSent, dismissReceipt: mockDismissReceipt,
-  }),
 }));
 jest.mock('../src/components/containers/Containers', () => ({
   Container: 'Container',
@@ -36,36 +30,20 @@ jest.mock('../src/components/view/HeaderWithBack', () => 'Header');
 jest.mock('../src/screens/feedback/FeedbackConversation', () => ({
   FeedbackConversation: () => null,
 }));
-jest.mock('../src/screens/feedback/FeedbackForm', () => ({
-  FeedbackForm: () => null,
-}));
+jest.mock('../src/screens/feedback/OpenSupportReports', () => ({OpenSupportReports: () => null}));
+jest.mock('../src/screens/feedback/SupportInbox', () => ({SupportInbox: () => null}));
 
-it('reopens the same support case on a second tap without clearing the composer draft', () => {
+it('opens Chatwoot for support and the original moderation report for a report link', () => {
   let view!: TestRenderer.ReactTestRenderer;
-  act(() => {
-    view = TestRenderer.create(<Feedback />);
-  });
-  try {
-    act(() => view.root.findByType(FeedbackConversation).props.onCompose());
-    expect(view.root.findByType(FeedbackForm).props.message).toBe('نص المسودة');
-    act(() => {
-      mockSequence++;
-      view.update(<Feedback />);
-    });
-    expect(view.root.findAllByType(FeedbackForm)).toHaveLength(0);
-    mockSent = true;
-    act(() => view.update(<Feedback />));
-    expect(mockCases).toHaveBeenLastCalledWith(
-      'student',
-      'CASE-A',
-      true,
-      mockSequence,
-    );
-    act(() => view.root.findByType(FeedbackConversation).props.onCompose());
-    expect(view.root.findByType(FeedbackForm).props.message).toBe('نص المسودة');
-    expect(mockDismissReceipt).toHaveBeenCalledTimes(1);
-  } finally {
-    mockSent = false;
-    act(() => view.unmount());
-  }
+  mockId = undefined;
+  act(() => { view = TestRenderer.create(<Feedback />); });
+  expect(view.root.findAllByType(SupportInbox)).toHaveLength(1);
+  mockId = 'CASE-A';
+  act(() => view.update(<Feedback />));
+  expect(view.root.findAllByType(FeedbackConversation)).toHaveLength(1);
+  const first = mockCases.mock.lastCall;
+  mockSequence++;
+  act(() => view.update(<Feedback />));
+  expect(mockCases.mock.lastCall).not.toEqual(first);
+  act(() => view.unmount());
 });

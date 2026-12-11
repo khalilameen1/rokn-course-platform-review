@@ -17,6 +17,10 @@ and current balance room, and credits only the reward bucket through
 `WalletService`. It does not register study time, decide whether a project passed,
 resolve a course revision, or change the offered reward amount.
 
+## Deferred achievement rewards
+
+A full wallet leaves an earned course or project reward pending. The worker retries after 12 hours or when the rolling window can fit the full award. A deferred reward does not consume a failure attempt. Lowering the wallet cap below a pending achievement is rejected in the dashboard.
+
 ## Invariants
 
 - The displayed/captured reward is indivisible. Insufficient room creates no

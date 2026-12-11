@@ -7,14 +7,17 @@ namespace Tests\Feature;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Models\Classification;
 use App\Models\Course;
+use App\Models\CourseAccessPlan;
 use App\Models\Lesson;
 use App\Models\LessonMediaState;
 use App\Models\User;
 use App\Services\CourseHeroSelectionService;
 use App\Services\CoursePlanAuthoringService;
 use App\Services\CoursePublishingService;
+use App\Services\CourseStagedAuthoringService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -135,6 +138,46 @@ final class CourseHeroSelectionConcurrencyTest extends TestCase
         self::assertSame(4, (int) $course->fresh()->authoring_version);
     }
 
+    public function test_staged_publication_and_unlisting_share_the_public_hero_decision(): void
+    {
+        Queue::fake();
+        $existing = $this->readyComingSoonCourse(4);
+        $other = $this->readyComingSoonCourse(5);
+        $candidate = $this->readyComingSoonCourse(6);
+        foreach ([$existing, $other, $candidate] as $course) {
+            $course->update([
+                'is_coming_soon' => false, 'is_catalog_visible' => true,
+                'is_main_course' => $course->is($existing),
+                'last_published_authoring_version' => $course->authoring_version,
+            ]);
+        }
+        $this->actingAsAdministrator();
+        $publish = function (bool $visible) use ($candidate): void {
+            $draft = app(CourseStagedAuthoringService::class)->draftFor($candidate->fresh());
+            $this->patchJson(route('admin.courses.update', $draft), [
+                'authoring_version' => $draft->authoring_version,
+                'publishing_intent' => 'publish', 'is_catalog_visible' => $visible, 'is_main_course' => true,
+            ])->assertOk()->assertJsonPath('published', true);
+        };
+        $heroIds = fn () => collect($this->getJson('/api/v1/courses/list')->assertOk()->json('data.courses'))
+            ->where('is_main_course', true)->pluck('id')->all();
+
+        $publish(false);
+        self::assertSame([$existing->id], $heroIds());
+        self::assertSame(4, $existing->fresh()->authoring_version);
+        $publish(true);
+        self::assertSame([$candidate->id], $heroIds());
+        self::assertSame(5, $existing->fresh()->authoring_version);
+        self::assertSame(4, $existing->fresh()->last_published_authoring_version);
+
+        $this->delete(route('admin.courses.destroy', $candidate), [
+            'authoring_version' => $candidate->fresh()->authoring_version,
+        ])->assertRedirect();
+        self::assertSame([$other->id], $heroIds());
+        self::assertSame(6, $other->fresh()->authoring_version);
+        self::assertTrue($candidate->fresh()->isPublishedForLearning());
+    }
+
     private function readyComingSoonCourse(int $version): Course
     {
         Http::preventStrayRequests();
@@ -155,8 +198,11 @@ final class CourseHeroSelectionConcurrencyTest extends TestCase
         Storage::disk('public')->put('courses/ready-cover.jpg', 'cover bytes');
         $course->allPhotos()->create(['path' => 'courses/ready-cover.jpg', 'type' => 'featured']);
         app(CoursePlanAuthoringService::class)->createDefaults($course);
+        foreach (CourseAccessPlan::codes() as $index => $code) {
+            $course->accessPlans()->where('code', $code)->update(['price_egp' => 100 * ($index + 1)]);
+        }
         $module = $course->modules()->create(['title_ar' => 'الوحدة', 'order' => 1]);
-        $guid = '33333333-3333-4333-8333-333333333333';
+        $guid = (string) str()->uuid();
         $lesson = Lesson::query()->create([
             'list_id' => $course->id, 'title_ar' => 'المقطع',
             'video_source_type' => 'bunny', 'bunny_video_id' => $guid,
@@ -187,7 +233,7 @@ final class CourseHeroSelectionConcurrencyTest extends TestCase
     {
         return User::query()->forceCreate([
             'name_ar' => 'مستخدم '.$role,
-            'email' => $role.'-hero@rokn.test',
+            'email' => $role.'-'.str()->uuid().'@rokn.test',
             'role' => $role,
             'active' => true,
         ]);

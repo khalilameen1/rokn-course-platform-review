@@ -22,7 +22,7 @@ final class PortfolioShareIdentityService
             $locked = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             $slug = trim((string) $locked->portfolio_slug);
             if (! $this->isValidUnlistedSlug($slug)) {
-                $slug = $this->freshSlug();
+                $slug = 'rokn-'.str_replace('-', '', Str::uuid()->toString());
                 $locked->forceFill(['portfolio_slug' => $slug])->save();
             }
             $user->setRawAttributes($locked->getAttributes(), true);
@@ -37,17 +37,5 @@ final class PortfolioShareIdentityService
 
         return preg_match('/^rokn-[a-z0-9]{24}$/', $slug) === 1
             || preg_match('/^rokn-[a-f0-9]{32}$/', $slug) === 1;
-    }
-
-    private function freshSlug(): string
-    {
-        for ($attempt = 0; $attempt < 8; $attempt++) {
-            $slug = 'rokn-'.Str::lower(Str::random(24));
-            if (! User::withTrashed()->where('portfolio_slug', $slug)->exists()) {
-                return $slug;
-            }
-        }
-
-        return 'rokn-'.str_replace('-', '', Str::uuid()->toString());
     }
 }

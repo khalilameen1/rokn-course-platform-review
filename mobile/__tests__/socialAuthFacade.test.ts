@@ -7,6 +7,7 @@ const mockGetRequiredInstallationId = jest.fn(
 jest.mock('expo-web-browser', () => ({
   maybeCompleteAuthSession: jest.fn(),
 }));
+jest.mock('../src/services/socialAuthGoogleAndroid', () => ({startGoogleAndroidAuth: jest.fn()}));
 jest.mock('../src/services/socialAuthBrowser', () => ({
   startBrowserSocialAuth: (...args: unknown[]) => mockStartBrowser(...args),
 }));

@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "androidDependencyCount": 260,
+  "androidDependencyCount": 266,
   "androidProjectComponentCount": 25,
-  "podDependencyCount": 137,
+  "podDependencyCount": 127,
   "android": [
     {
       "coordinate": "androidx.activity:activity-ktx:1.9.3",
@@ -365,6 +365,22 @@
       "firstPartyGenerated": false
     },
     {
+      "coordinate": "androidx.credentials:credentials-play-services-auth:1.5.0",
+      "licenses": [
+        "Apache-2.0"
+      ],
+      "legalDocumentCount": 2,
+      "firstPartyGenerated": false
+    },
+    {
+      "coordinate": "androidx.credentials:credentials:1.5.0",
+      "licenses": [
+        "Apache-2.0"
+      ],
+      "legalDocumentCount": 2,
+      "firstPartyGenerated": false
+    },
+    {
       "coordinate": "androidx.cursoradapter:cursoradapter:1.0.0",
       "licenses": [
         "Apache-2.0"
@@ -498,6 +514,14 @@
         "Apache-2.0"
       ],
       "legalDocumentCount": 1,
+      "firstPartyGenerated": false
+    },
+    {
+      "coordinate": "androidx.dynamicanimation:dynamicanimation-ktx:1.1.0",
+      "licenses": [
+        "Apache-2.0"
+      ],
+      "legalDocumentCount": 2,
       "firstPartyGenerated": false
     },
     {
@@ -1435,6 +1459,14 @@
       "firstPartyGenerated": false
     },
     {
+      "coordinate": "com.google.android.gms:play-services-auth-blockstore:16.4.0",
+      "licenses": [
+        "LicenseRef-Android-SDK"
+      ],
+      "legalDocumentCount": 0,
+      "firstPartyGenerated": false
+    },
+    {
       "coordinate": "com.google.android.gms:play-services-auth:21.5.0",
       "licenses": [
         "LicenseRef-Android-SDK"
@@ -1467,7 +1499,15 @@
       "firstPartyGenerated": false
     },
     {
-      "coordinate": "com.google.android.gms:play-services-fido:20.0.1",
+      "coordinate": "com.google.android.gms:play-services-fido:21.0.0",
+      "licenses": [
+        "LicenseRef-Android-SDK"
+      ],
+      "legalDocumentCount": 0,
+      "firstPartyGenerated": false
+    },
+    {
+      "coordinate": "com.google.android.gms:play-services-identity-credentials:16.0.0-alpha02",
       "licenses": [
         "LicenseRef-Android-SDK"
       ],
@@ -1500,6 +1540,14 @@
     },
     {
       "coordinate": "com.google.android.gms:play-services-tasks:18.4.0",
+      "licenses": [
+        "LicenseRef-Android-SDK"
+      ],
+      "legalDocumentCount": 0,
+      "firstPartyGenerated": false
+    },
+    {
+      "coordinate": "com.google.android.libraries.identity.googleid:googleid:1.1.1",
       "licenses": [
         "LicenseRef-Android-SDK"
       ],
@@ -2197,7 +2245,7 @@
       "firstPartyGenerated": false
     },
     {
-      "coordinate": "gradle-project:::react-native-google-signin_google-signin",
+      "coordinate": "gradle-project:::react-native-image-picker",
       "licenses": [
         "MIT"
       ],
@@ -2205,7 +2253,7 @@
       "firstPartyGenerated": false
     },
     {
-      "coordinate": "gradle-project:::react-native-image-picker",
+      "coordinate": "gradle-project:::react-native-keyboard-controller",
       "licenses": [
         "MIT"
       ],
@@ -2295,22 +2343,6 @@
   ],
   "pods": [
     {
-      "coordinate": "AppAuth@2.1.0",
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "legalDocumentCount": 1,
-      "firstPartyGenerated": false
-    },
-    {
-      "coordinate": "AppCheckCore@11.3.2",
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "legalDocumentCount": 1,
-      "firstPartyGenerated": false
-    },
-    {
       "coordinate": "BVLinearGradient@2.8.3",
       "licenses": [
         "MIT"
@@ -2344,14 +2376,6 @@
     },
     {
       "coordinate": "Expo@55.0.32",
-      "licenses": [
-        "MIT"
-      ],
-      "legalDocumentCount": 2,
-      "firstPartyGenerated": false
-    },
-    {
-      "coordinate": "ExpoAdapterGoogleSignIn@16.1.2",
       "licenses": [
         "MIT"
       ],
@@ -2503,54 +2527,6 @@
       "firstPartyGenerated": false
     },
     {
-      "coordinate": "GTMAppAuth@5.0.0",
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "legalDocumentCount": 1,
-      "firstPartyGenerated": false
-    },
-    {
-      "coordinate": "GTMSessionFetcher@3.5.0",
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "legalDocumentCount": 1,
-      "firstPartyGenerated": false
-    },
-    {
-      "coordinate": "GoogleSignIn@9.2.0",
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "legalDocumentCount": 1,
-      "firstPartyGenerated": false
-    },
-    {
-      "coordinate": "GoogleUtilities@8.1.5",
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "legalDocumentCount": 2,
-      "firstPartyGenerated": false
-    },
-    {
-      "coordinate": "PromisesObjC@2.4.1",
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "legalDocumentCount": 1,
-      "firstPartyGenerated": false
-    },
-    {
-      "coordinate": "PromisesSwift@2.4.1",
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "legalDocumentCount": 1,
-      "firstPartyGenerated": false
-    },
-    {
       "coordinate": "RCT-Folly@2024.11.18.00",
       "licenses": [
         "Apache-2.0"
@@ -2640,14 +2616,6 @@
     },
     {
       "coordinate": "RNGestureHandler@2.30.0",
-      "licenses": [
-        "MIT"
-      ],
-      "legalDocumentCount": 2,
-      "firstPartyGenerated": false
-    },
-    {
-      "coordinate": "RNGoogleSignin@16.1.2",
       "licenses": [
         "MIT"
       ],
@@ -3211,14 +3179,6 @@
       "firstPartyGenerated": false
     },
     {
-      "coordinate": "RecaptchaInterop@101.0.0",
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "legalDocumentCount": 1,
-      "firstPartyGenerated": false
-    },
-    {
       "coordinate": "SDWebImage@5.21.7",
       "licenses": [
         "MIT"
@@ -3380,6 +3340,14 @@
       "firstPartyGenerated": false
     },
     {
+      "coordinate": "react-native-slider@5.2.2",
+      "licenses": [
+        "MIT"
+      ],
+      "legalDocumentCount": 2,
+      "firstPartyGenerated": false
+    },
+    {
       "coordinate": "react-native-video@6.18.0",
       "licenses": [
         "MIT"
@@ -3441,5 +3409,5 @@
       ]
     }
   ],
-  "inventoryHash": "55ab114741695d2bf89e9129dc940ed37e6e61e6b1d87554534a179e57f78b18"
+  "inventoryHash": "d2018ea88af028db1672c4d742bbe746f1b1f388ea160037927a51dbd39d19c0"
 }

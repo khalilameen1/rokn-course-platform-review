@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Data\CourseAuthoringEdit;
 use App\Models\Course;
 use App\Models\Photo;
+use App\Support\AdminSingletonLock;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -49,10 +50,6 @@ final readonly class AdminCourseAuthoringService
             // A draft cannot be the public hero. The explicit choice is made
             // in the studio and becomes public only with a successful publish.
             'is_main_course' => false,
-            // A new course has no downloadable material yet. Enabling the
-            // discovery prompt here makes an otherwise complete course fail
-            // publication until the moderator finds and disables an unrelated
-            // setting. It can be enabled explicitly after attachments exist.
             'attachment_prompt_enabled' => false,
         ]);
         $cover = null;
@@ -103,10 +100,12 @@ final readonly class AdminCourseAuthoringService
     ): array {
         $wasDraft = (bool) $course->is_coming_soon;
         $publishingRequested = $edit->publishingRequested;
+        $managedDraft = $this->revisions->isManagedDraft($course);
+        $canonical = $this->revisions->canonicalFor($course);
         $catalogVisibilitySubmitted = $edit->catalogVisible !== null;
-        $catalogVisible = $catalogVisibilitySubmitted
-            ? $edit->catalogVisible
-            : (bool) $course->is_catalog_visible;
+        $catalogVisible = $edit->catalogVisible ?? ($managedDraft
+            ? ($this->revisions->explicitCatalogVisibility($course) ?? (bool) $canonical->is_catalog_visible)
+            : (bool) $course->is_catalog_visible);
         $data = $edit->attributes;
         if (! $wasDraft && $publishingRequested) {
             $data['is_catalog_visible'] = $catalogVisible;
@@ -121,9 +120,8 @@ final readonly class AdminCourseAuthoringService
         $cover = null;
         $oldPhotos = collect();
         $liveIssues = [];
+        $cardIssues = [];
         $ownedVersion = null;
-        $managedDraft = $this->revisions->isManagedDraft($course);
-        $canonical = $this->revisions->canonicalFor($course);
         $explicitHero = $managedDraft
             ? $this->revisions->explicitHeroSelection($course)
             : null;
@@ -155,6 +153,7 @@ final readonly class AdminCourseAuthoringService
                 $publishingRequested,
                 $heroRequested,
                 &$liveIssues,
+                &$cardIssues,
                 &$ownedVersion
             ): void {
                 $locked = $this->authoring->lockExpected($course, (int) $edit->expectedVersion);
@@ -197,6 +196,9 @@ final readonly class AdminCourseAuthoringService
                     Photo::query()->whereIn('id', $oldPhotos->pluck('id'))
                         ->lockForUpdate()->get()->each->delete();
                 }
+                if ($managedDraft && $edit->catalogVisible !== null) {
+                    $cardIssues = $this->stagedAuthoring->saveCatalogVisibility($locked, $edit->catalogVisible, $publishingRequested);
+                }
                 if (! $wasDraft && $publishingRequested) {
                     $audit = $this->publishing->audit($locked->fresh());
                     if (! $audit['ready']) {
@@ -221,6 +223,9 @@ final readonly class AdminCourseAuthoringService
         }
 
         $course->refresh();
+        if ($cardIssues !== []) {
+            return ['status' => 'catalog_changes_not_ready', 'course' => $course, 'issues' => $cardIssues];
+        }
         if ($wasDraft && $publishingRequested && $managedDraft) {
             try {
                 $published = $this->stagedAuthoring->publish(
@@ -250,7 +255,7 @@ final readonly class AdminCourseAuthoringService
                 return ['status' => 'staged_publish_failed', 'course' => $course];
             }
         } elseif ($wasDraft && $publishingRequested) {
-            $publish = $this->publishDirectly($course, (int) $ownedVersion, $catalogVisible);
+            $publish = $this->publishDirectly($course, (int) $ownedVersion, $catalogVisible, $heroRequested);
             if ($publish['status'] !== 'published') {
                 return $publish;
             }
@@ -272,7 +277,7 @@ final readonly class AdminCourseAuthoringService
             $ownedVersion = $catalog['version'];
         }
 
-        if (! ($wasDraft && ! $publishingRequested)) {
+        if (! $wasDraft) {
             try {
                 $this->heroSelection->synchronize($course, (int) $ownedVersion, $heroRequested);
             } catch (\Throwable $exception) {
@@ -286,7 +291,7 @@ final readonly class AdminCourseAuthoringService
     }
 
     /** @return array{status:string, course:Course, issues?:array, version?:int} */
-    private function publishDirectly(Course $course, int $expectedVersion, bool $catalogVisible): array
+    private function publishDirectly(Course $course, int $expectedVersion, bool $catalogVisible, bool $heroRequested): array
     {
         $audit = null;
         $publishedVersion = null;
@@ -295,9 +300,11 @@ final readonly class AdminCourseAuthoringService
                 $course,
                 $expectedVersion,
                 $catalogVisible,
+                $heroRequested,
                 &$audit,
                 &$publishedVersion
             ): void {
+                AdminSingletonLock::acquire(CourseHeroSelectionService::LOCK);
                 $locked = $this->authoring->lockExpected($course, $expectedVersion);
                 $audit = $this->publishing->audit($locked->fresh());
                 if (! $audit['ready']) {
@@ -310,17 +317,8 @@ final readonly class AdminCourseAuthoringService
                     'last_published_authoring_version' => $publishedVersion,
                     'published_at' => now(),
                 ])->save();
-                if ($previousVersion > 0 && $publishedVersion > $previousVersion) {
-                    CourseContentNotificationService::notifyCourseUpdate(
-                        course: $locked->fresh(),
-                        deliveryKey: 'course-published:'.$locked->id.':v'.$publishedVersion
-                    );
-                } elseif ($previousVersion === 0 && $catalogVisible) {
-                    CourseContentNotificationService::notifyNewCourse(
-                        $locked->fresh(),
-                        'course-published:'.$locked->id.':v'.$publishedVersion.':new'
-                    );
-                }
+                $this->heroSelection->synchronizeWithinTransaction($locked, $heroRequested, versionAdvanced: true);
+                CourseContentNotificationService::notifyPublication($locked->fresh(), $publishedVersion, $previousVersion === 0);
             }, 3);
         } catch (\Throwable $exception) {
             report($exception);

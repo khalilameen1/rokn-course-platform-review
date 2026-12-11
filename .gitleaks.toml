@@ -31,25 +31,3 @@ regexes = ['''BEGIN PRIVATE KEY-----\\nfixture\\n''']
 description = "Firebase Android client config: its API key is public by design and is restricted to the app's package and signing certificate in Google Cloud (https://firebase.google.com/docs/projects/api-keys)"
 targetRules = ["gcp-api-key", "generic-api-key"]
 paths = ['''^mobile/android/app/google-services\.json$''']
-
-# Keep the same provider-token coverage as the offline repository checks.
-
-[[rules]]
-id = "rokn-aws-access-key"
-description = "aws access key"
-regex = '''(AKIA|ASIA)[0-9A-Z]{16}'''
-
-[[rules]]
-id = "rokn-github-access-token"
-description = "github access token"
-regex = '''(gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})'''
-
-[[rules]]
-id = "rokn-stripe-live-secret"
-description = "stripe live secret"
-regex = '''(sk|rk)_live_[A-Za-z0-9]{16,}'''
-
-[[rules]]
-id = "rokn-slack-access-token"
-description = "slack access token"
-regex = '''xox[baprs]-[A-Za-z0-9-]{20,}'''

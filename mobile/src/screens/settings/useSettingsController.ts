@@ -1,6 +1,10 @@
 import {useNavigation} from '@react-navigation/native';
 import {useDispatch, useSelector} from 'react-redux';
-import {extractApiToken, extractUserProfile} from '../../services/accountStorage';
+import {
+  extractApiToken,
+  extractUserProfile,
+  sessionIdentityKey,
+} from '../../services/accountStorage';
 import type {AppDispatch, RootState} from '../../store/store';
 import type {SettingsSectionsProps} from './settingsData';
 import type {SettingsNavigation} from './types';
@@ -45,8 +49,7 @@ export const useSettingsController = () => {
     onDeleteAccount: account.confirmDelete,
     onDevices: () => navigation.navigate('DeviceSessions'),
     onEditAccount: () => navigation.navigate('EditAccount'),
-    onFeedback: () =>
-      navigation.navigate('Feedback', {sourceScreen: 'settings'}),
+    onFeedback: () => navigation.navigate('Feedback'),
     onLogin: () => openGuestLogin(navigation, {name: 'Settings'}),
     onLogout: account.logout,
     onOpenQuality: preferences.openQualityChoice,
@@ -61,6 +64,7 @@ export const useSettingsController = () => {
   };
 
   return {
+    identityKey: sessionIdentityKey(userData),
     accountIdentity,
     choiceModal: preferences.choiceModal,
     closeChoiceModal: preferences.closeChoiceModal,

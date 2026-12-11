@@ -1,0 +1,36 @@
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible: "الرئيسية|.*كزائر.*"
+    timeout: ${ENTRY_TIMEOUT}
+- runFlow: dismiss-home-overlay.yaml
+- tapOn: "أنا"
+- assertVisible: "تسجيل الدخول"
+- tapOn: "إغلاق خيارات تسجيل الدخول"
+- runFlow: dismiss-home-overlay.yaml
+- extendedWaitUntil:
+    visible:
+      id: "home-published-course"
+    timeout: ${ENTRY_TIMEOUT}
+- copyTextFrom:
+    id: "home-published-course"
+    index: 0
+- evalScript: ${output.selected = maestro.copiedText}
+- tapOn:
+    id: "home-published-course"
+    index: 0
+- copyTextFrom:
+    id: "course-details-title"
+- assertTrue: ${maestro.copiedText.length > 0 && (output.selected === maestro.copiedText || output.selected.indexOf(maestro.copiedText + '، ') === 0)}
+- assertVisible:
+    text: '^(?:دقيقة|دقيقتان|[٠-٩0-9]+\s+(?:دقائق|دقيقة))$'
+- tapOn:
+    text: "المحتوى"
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "course-outline-unit"
+    direction: DOWN
+- back

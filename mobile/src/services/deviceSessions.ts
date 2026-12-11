@@ -14,8 +14,12 @@ export type DeviceSession = {
   current: boolean;
 };
 
-export const getDeviceSessions = async (): Promise<DeviceSession[]> => {
-  const response = await publicRequest.get<{data?: unknown}>('user/sessions');
+export const getDeviceSessions = async (
+  signal?: AbortSignal,
+): Promise<DeviceSession[]> => {
+  const response = await publicRequest.get<{data?: unknown}>('user/sessions', {
+    signal,
+  });
   const data = payload(response);
   if (!Array.isArray(data)) {
     throw new Error('INVALID_DEVICE_SESSIONS_RESPONSE');

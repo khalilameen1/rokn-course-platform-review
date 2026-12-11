@@ -10,6 +10,7 @@ use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Support\Exceptions\Halt;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -46,6 +47,7 @@ final class ListCourseCodes extends ListRecords
     {
         abort_unless(CourseCodeResource::allows('bulk-action'), 403);
         abort_unless(in_array($operation, ['activate', 'deactivate', 'delete'], true) && $this->operation === $operation && $this->versions !== [], 409);
+        app(ThrottleRequests::class)->handle(request(), fn () => response()->noContent(), 'admin-bulk');
         try {
             $result = app(AdminCourseCodeAuthoringService::class)->bulk($operation, array_keys($this->versions), $this->versions);
         } catch (ValidationException $exception) {

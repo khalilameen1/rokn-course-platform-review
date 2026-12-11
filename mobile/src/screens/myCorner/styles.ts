@@ -97,11 +97,6 @@ export const styles = StyleSheet.create({
     overflow: 'hidden',
     marginTop: Spacing.xs,
   },
-  progressFill: {
-    height: '100%',
-    backgroundColor: Palette.primary,
-    borderRadius: 3,
-  },
   progressLabel: {
     ...Type.caption,
     ...textDirection,

@@ -30,7 +30,7 @@ final class StudentProgressSummaryService
         }
 
         $latestIds = User::query()->whereKey($userIds)->selectSub(
-            CourseEnrollment::query()->select('id')->active()
+            CourseEnrollment::query()->select('id')->availableForLearning()
                 ->whereColumn('user_id', 'users.id')
                 ->when($courseId !== null, fn ($query) => $query->where('course_id', $courseId))
                 ->orderByDesc('enrolled_at')->orderByDesc('id')->limit(1),
@@ -44,13 +44,12 @@ final class StudentProgressSummaryService
             ->map(fn ($id): int => (int) $id)
             ->unique()
             ->values();
-        $sectionsByCourse = CourseSection::query()
+        $sections = CourseSection::query()
             ->whereIn('course_id', $courseIds)
             ->orderBy('order')
             ->orderBy('id')
-            ->get(['id', 'course_id', 'module_id', 'order', 'section_type', 'sectionable_type'])
-            ->groupBy('course_id')
-            ->map(fn ($sections) => $this->sectionSequence->learning($sections));
+            ->get(['id', 'course_id', 'module_id', 'order', 'section_type', 'sectionable_type']);
+        $sectionsByCourse = $this->sectionSequence->learningByCourse($sections);
         $sectionIds = $sectionsByCourse->flatten(1)->pluck('id');
         $progressByUser = $this->revisionReads
             ->sectionProgressRowsForUsers($userIds, $sectionIds)

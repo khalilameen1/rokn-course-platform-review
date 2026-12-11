@@ -76,44 +76,38 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
             <data android:host="rokn.app" />
-            <data android:host="www.rokn.app" />
-            <data android:path="/home" />
             <data android:path="/profile" />
             <data android:path="/saved" />
             <data android:path="/profile/saved" />
             <data android:path="/profile/certificates" />
             <data android:path="/profile/portfolio" />
             <data android:path="/wallet" />
-            <data android:path="/contact" />
-            <data android:pathPrefix="/support/" />
+            <!-- Only match the length of a case ID. Browser conversation tickets are longer and nested under /support/open/. -->
+            <data android:pathPattern="/support/.........................." />
+            <data android:pathPrefix="/course/" />
+        </intent-filter>
+        <intent-filter android:autoVerify="true">
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+            <data android:host="www.rokn.app" />
+            <data android:path="/profile" />
+            <data android:path="/saved" />
+            <data android:path="/profile/saved" />
+            <data android:path="/profile/certificates" />
+            <data android:path="/profile/portfolio" />
+            <data android:path="/wallet" />
+            <data android:pathPattern="/support/.........................." />
             <data android:pathPrefix="/course/" />
         </intent-filter>
       </activity>
-      <activity
-        android:name=".checkout.CheckoutActivity"
-        android:enabled="${checkoutActivityEnabled}"
-        android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
-        android:exported="false"
-        android:theme="@style/AppTheme"
-        android:windowSoftInputMode="adjustResize" />
-      <receiver
-        android:name=".reminders.ReminderReceiver"
-        android:exported="false" />
       <receiver
         android:name=".downloads.AttachmentDownloadReceiver"
         android:exported="true"
         android:permission="android.permission.SEND_DOWNLOAD_COMPLETED_INTENTS">
         <intent-filter>
           <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
-        </intent-filter>
-      </receiver>
-      <receiver
-        android:name=".reminders.ReminderBootReceiver"
-        android:enabled="true"
-        android:exported="false">
-        <intent-filter>
-          <action android:name="android.intent.action.BOOT_COMPLETED" />
-          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
         </intent-filter>
       </receiver>
     </application>

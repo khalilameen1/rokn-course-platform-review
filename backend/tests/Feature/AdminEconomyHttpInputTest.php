@@ -6,9 +6,7 @@ namespace Tests\Feature;
 
 use App\Http\Middleware\RequireAdminMfa;
 use App\Models\CoinEarningMethod;
-use App\Models\Package;
 use App\Models\User;
-use App\Support\PackageEditorVersion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -22,27 +20,6 @@ final class AdminEconomyHttpInputTest extends TestCase
         parent::setUp();
         $this->withoutMiddleware(RequireAdminMfa::class);
         $this->actingAs(User::query()->forceCreate(['name_ar' => 'المالية', 'email' => 'economy-input@example.test', 'role' => 'admin', 'active' => true]));
-    }
-
-    public function test_package_form_creates_and_updates_through_the_existing_writer(): void
-    {
-        $payload = ['name_ar' => 'حزمة محلية', 'name_en' => 'Local draft', 'price' => 100, 'coins' => 1000, 'sort_order' => 3, 'authoring_request_id' => (string) Str::uuid()];
-        $this->post(route('admin.packages.store'), $payload)->assertRedirect(route('admin.packages.index'))->assertSessionHasNoErrors();
-        $package = Package::query()->sole();
-        self::assertFalse($package->is_active);
-        self::assertFalse($package->google_enabled);
-        $this->put(route('admin.packages.update', $package), [
-            'name_ar' => 'حزمة محدثة', 'name_en' => 'Updated draft', 'price' => 150, 'coins' => 1000,
-            'editor_version' => PackageEditorVersion::for($package),
-        ])->assertRedirect(route('admin.packages.index'))->assertSessionHasNoErrors();
-        self::assertSame('حزمة محدثة', $package->fresh()->name_ar);
-        self::assertSame('150.00', $package->fresh()->price);
-        self::assertSame(3, $package->fresh()->sort_order);
-
-        $this->patch(route('admin.packages.update', $package), [
-            ...$payload, 'sort_order' => 0, 'editor_version' => PackageEditorVersion::for($package->fresh()),
-        ])->assertSessionHasNoErrors();
-        self::assertSame(0, $package->fresh()->sort_order);
     }
 
     public function test_task_with_an_expiry_date_does_not_require_a_separate_start_date(): void

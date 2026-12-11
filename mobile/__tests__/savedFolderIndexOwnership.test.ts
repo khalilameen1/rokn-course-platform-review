@@ -59,6 +59,8 @@ it('reads and caches folders without depending on mutation or player owners', as
     {id: '7', name: 'قائمة', lessonsCount: 2, imageUrl: undefined},
   ];
   await expect(getSavedFolderOptions()).resolves.toEqual(expected);
+  await expect(getSavedFolderOptions({cacheOnly: true})).resolves.toEqual(expected);
+  expect(get).toHaveBeenCalledTimes(1);
   get.mockRejectedValueOnce(new Error('offline'));
   await expect(getSavedFolderOptions()).resolves.toEqual(expected);
 });

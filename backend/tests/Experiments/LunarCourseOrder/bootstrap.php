@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Services\CourseCashOrder;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -29,8 +28,6 @@ config(['kashier.mode' => 'test', 'kashier.test' => [
     'base_url' => 'https://test-iframe.kashier.io', 'mid' => 'MID-LAB',
     'api_key' => 'only-for-local-fixtures', 'secret_key' => 'test-fixture',
 ]]);
-require_once __DIR__.'/CourseOrderTrial.php';
-$app->instance(CourseCashOrder::class, new CourseOrderTrial($app->make(CourseCashOrder::class)));
 function checkTrial(bool $ok, string $message): void
 {
     if (! $ok) {

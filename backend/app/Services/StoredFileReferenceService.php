@@ -216,6 +216,9 @@ final class StoredFileReferenceService
         }
 
         $query = DB::table($table)->where($pathColumn, $path);
+        if ($table === 'course_pdfs' && Schema::hasColumn($table, 'deleted_at')) {
+            $query->whereNull('deleted_at');
+        }
         if (! Schema::hasColumn($table, $diskColumn)) {
             return $disk === $legacyDisk && $query->exists();
         }

@@ -1,6 +1,26 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from './support/settled-axe.mjs';
 
+test('staff can copy a grant code when clipboard access is allowed or denied', async ({ page, context }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/operations/course-codes');
+    const row = page.getByRole('row').filter({ hasText: 'BROWSER-HISTORY' });
+    await row.getByRole('button', { name: 'نسخ كود المنحة' }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('BROWSER-HISTORY');
+    await row.getByRole('button', { name: 'إجراءات الكود', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'التفاصيل', exact: true }).click();
+    await page.getByRole('heading', { name: 'تفاصيل كود المنحة' }).waitFor();
+    await page.evaluate(() => {
+        navigator.clipboard.writeText = async () => { throw new DOMException('Denied', 'NotAllowedError'); };
+    });
+    await page.getByRole('button', { name: 'نسخ كود المنحة' }).click();
+    const manual = page.getByRole('textbox', { name: 'كود المنحة للنسخ اليدوي' });
+    await expect(manual).toBeFocused();
+    await expect(manual).toHaveValue('BROWSER-HISTORY');
+    expect(await manual.evaluate(input => input.value.slice(input.selectionStart, input.selectionEnd))).toBe('BROWSER-HISTORY');
+});
+
 test('grant code detail shows retained usage history on phone and desktop', async ({ page }, testInfo) => {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));

@@ -3,10 +3,8 @@ import {Snackbar} from 'react-native-paper';
 import {
   AccessibilityInfo,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
-  View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -14,7 +12,6 @@ import {
   Accessibility,
   Palette,
   Radius,
-  Spacing,
   Type,
   rtlRowStyle,
   textDirection,
@@ -51,6 +48,7 @@ export const ActionSnackbar = ({
 }: Props) => {
   const reducedMotion = useReducedMotion();
   const [visible, setVisible] = useState(true);
+  const actionPressed = useRef(false);
   const dismiss = useRef(onDismiss);
   dismiss.current = onDismiss;
   useEffect(() => {
@@ -75,65 +73,43 @@ export const ActionSnackbar = ({
     <Snackbar
       visible={visible}
       duration={reducedMotion ? Infinity : Math.max(0, duration - 200)}
-      onDismiss={() => setVisible(false)}
+      onDismiss={() => actionPressed.current ? onDismiss() : setVisible(false)}
       theme={{animation: {scale: reducedMotion ? 0 : 1}}}
       elevation={0}
-      contentStyle={{marginHorizontal: 0, marginVertical: 0}}
+      action={{
+        label: actionLabel,
+        onPress: () => {
+          actionPressed.current = true;
+          onAction();
+        },
+        accessibilityHint: actionHint,
+        accessibilityLabel: actionLabel,
+        textColor: Palette.primaryTintText,
+        maxFontSizeMultiplier: 1.3,
+        labelStyle: Type.bodyStrong,
+        contentStyle: styles.action,
+      }}
       style={styles.surface}
       wrapperStyle={[styles.wrapper, style]}>
-      <View style={styles.bar}>
-        <Text maxFontSizeMultiplier={1.3} numberOfLines={2} style={styles.message}>
-          {message}
-        </Text>
-        <Pressable
-          accessibilityHint={actionHint}
-          accessibilityLabel={actionLabel}
-          accessibilityRole="button"
-          hitSlop={4}
-          onPress={onAction}
-          style={({pressed}) => [styles.action, pressed && styles.pressed]}>
-          <Text maxFontSizeMultiplier={1.3} style={styles.actionText}>
-            {actionLabel}
-          </Text>
-        </Pressable>
-      </View>
+      <Text maxFontSizeMultiplier={1.3} numberOfLines={2} style={styles.message}>
+        {message}
+      </Text>
     </Snackbar>
   );
 };
 
 const styles = StyleSheet.create({
   wrapper: {width: 'auto', paddingHorizontal: 0, paddingVertical: 0},
-  surface: {backgroundColor: Palette.surfaceRaised, margin: 0, borderRadius: Radius.md},
-  bar: {
+  surface: {
     ...rtlRowStyle,
     alignItems: 'center',
-    gap: Spacing.xs,
     minHeight: Accessibility.minTouchTarget,
-    paddingStart: Spacing.md,
-    paddingEnd: Spacing.xxs,
-    borderRadius: Radius.md,
     backgroundColor: Palette.surfaceRaised,
+    margin: 0,
+    borderRadius: Radius.md,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Palette.line,
   },
-  message: {
-    ...Type.bodyStrong,
-    ...textDirection,
-    flex: 1,
-    minWidth: 0,
-    color: Palette.text,
-  },
-  action: {
-    minWidth: Accessibility.minTouchTarget,
-    minHeight: Accessibility.minTouchTarget,
-    paddingHorizontal: Spacing.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: Radius.sm,
-  },
-  actionText: {
-    ...Type.bodyStrong,
-    color: Palette.primaryTintText,
-  },
-  pressed: {opacity: 0.72},
+  message: {...Type.bodyStrong, ...textDirection, color: Palette.text},
+  action: {minHeight: Accessibility.minTouchTarget, minWidth: Accessibility.minTouchTarget},
 });

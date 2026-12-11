@@ -58,7 +58,8 @@ final class NativeLoginSessionService
         string $provider,
         string $providerUserId,
         array $metadata,
-        ?NativeReauthenticationAttempt $reauthentication = null
+        ?NativeReauthenticationAttempt $reauthentication = null,
+        ?string $brokerSession = null
     ): array {
         if (DB::transactionLevel() === 0) {
             throw new LogicException('Native session issuance must share the login-completion transaction.');
@@ -79,8 +80,10 @@ final class NativeLoginSessionService
             return [
                 'access' => [
                     'allowed' => false,
-                    'code' => 'staff_sign_in_required',
-                    'message' => 'استخدم لوحة التحكم لتسجيل الدخول بحساب الفريق',
+                    'code' => $user->isDashboardStaff() ? 'staff_sign_in_required' : 'social_account_conflict',
+                    'message' => $user->isDashboardStaff()
+                        ? 'استخدم لوحة التحكم لتسجيل الدخول بحساب الفريق'
+                        : "هذا الحساب مرتبط بهوية أخرى\nتواصل مع الدعم إذا استمرت المشكلة",
                 ],
                 'api_token' => null,
             ];
@@ -104,12 +107,17 @@ final class NativeLoginSessionService
             return ['access' => $access, 'api_token' => null];
         }
 
+        if ($brokerSession !== null && ! $this->devices->claimBrokerSession($brokerSession)) {
+            return ['access' => ['allowed' => false, 'status' => 410, 'code' => 'social_login_expired',
+                'message' => 'انتهت محاولة تسجيل الدخول'], 'api_token' => null];
+        }
+
         $this->devices->applyDeviceAction(
             $user,
             (string) $access['action'],
             (string) $access['device_id']
         );
-        $token = $user->generateApiToken($provider, $providerUserId, $metadata);
+        $token = $user->generateApiToken($provider, $providerUserId, $metadata, $brokerSession);
         $this->devices->enforceActiveSessionLimit($user, $token);
 
         $result = ['access' => $access, 'api_token' => $token];

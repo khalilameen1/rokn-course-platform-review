@@ -43,6 +43,23 @@ final class FilamentNotificationCampaignEditorWorkflowTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('operations'));
     }
 
+    public function test_test_delivery_uses_its_own_staff_rate_limit(): void
+    {
+        $student = $this->student('rate-test@rokn.test');
+        for ($i = 0; $i < 10; $i++) {
+            Livewire::test(CreateNotificationCampaign::class)
+                ->fillForm($this->fields())->call('sendTest', $student->email)->assertHasNoFormErrors();
+        }
+        Livewire::test(CreateNotificationCampaign::class)
+            ->fillForm($this->fields())->call('sendTest', $student->email)->assertStatus(429);
+        self::assertSame(10, NotificationCampaign::query()->count());
+
+        Livewire::test(CreateNotificationCampaign::class)
+            ->fillForm([...$this->fields(), 'audience' => 'all', 'confirm_send' => true])
+            ->call('create')->assertHasNoFormErrors();
+        self::assertSame(11, NotificationCampaign::query()->count());
+    }
+
     public function test_broadcast_requires_explicit_audience_and_review_before_queueing(): void
     {
         Livewire::test(CreateNotificationCampaign::class)->assertSet('data.audience', null)
@@ -61,7 +78,7 @@ final class FilamentNotificationCampaignEditorWorkflowTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_campaign_copy_limits_match_in_the_editor_and_dispatch_request(): void
+    public function test_campaign_editor_enforces_copy_limits(): void
     {
         $limits = ['title_ar' => 80, 'title_en' => 80, 'message_ar' => 240, 'message_en' => 240, 'action_label' => 40];
         $fields = [...$this->fields(), 'audience' => 'all', 'confirm_send' => true];
@@ -73,8 +90,6 @@ final class FilamentNotificationCampaignEditorWorkflowTest extends TestCase
         foreach (array_keys($limits) as $field) {
             $tooLong[$field] .= 'س';
         }
-        $this->post(route('admin.notifications.store'), [...$tooLong, 'authoring_request_id' => (string) Str::uuid()])
-            ->assertSessionHasErrors(array_keys($limits));
         Livewire::test(CreateNotificationCampaign::class)->fillForm($tooLong)
             ->call('create')->assertHasFormErrors(array_keys($limits));
         Livewire::test(CreateNotificationCampaign::class)->fillForm($fields)
@@ -111,6 +126,26 @@ final class FilamentNotificationCampaignEditorWorkflowTest extends TestCase
             'version' => '', 'receipt' => $receipt, 'values' => $this->fields(),
         ])->assertReturned(['state' => 'completed', 'url' => NotificationCampaignResource::getUrl('view', ['record' => $record->id])]);
         self::assertSame(1, NotificationCampaign::query()->count());
+    }
+
+    public function test_campaign_editor_discloses_device_opt_in_and_the_quiet_window_before_sending(): void
+    {
+        $this->travelTo(BusinessClock::localInputToUtc('2026-12-08T22:15'));
+        $this->student('push-opt-out@rokn.test', ['notifications_status' => false]);
+
+        Livewire::test(CreateNotificationCampaign::class)
+            ->fillForm([...$this->fields(), 'audience' => 'all', 'confirm_send' => true])
+            ->assertSee('خدمة أو حساب — لا يشترط تفعيل العروض')
+            ->assertSee('تنبيه الجهاز يصل فقط لمن فعّل إشعارات الجهاز')
+            ->assertSee('1 طالب')
+            ->assertSee('تتأجل لحد ٩ صباحًا')
+            ->set('data.notification_kind', 'marketing')->call('create')->assertHasNoFormErrors();
+
+        $record = NotificationCampaign::query()->sole();
+        self::assertSame(NotificationCampaign::STATUS_SCHEDULED, $record->status);
+        self::assertSame('2026-12-09T09:00', BusinessClock::forDateTimeInput($record->scheduled_at));
+        Queue::assertNothingPushed();
+        Http::assertNothingSent();
     }
 
     public function test_native_field_errors_keep_missing_courses_invalid_links_and_schedule_out_of_the_queue(): void

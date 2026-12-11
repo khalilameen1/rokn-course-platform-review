@@ -1,3 +1,16 @@
+import {
+  defer,
+  EMPTY,
+  firstValueFrom,
+  ignoreElements,
+  map,
+  merge,
+  Observable,
+  skipWhile,
+  switchMap,
+  timer,
+} from 'rxjs';
+import type {AppStateStatus} from 'react-native';
 import {strictCallbackParams} from './callbackQuery';
 import {AppState, Linking, NativeModules, Platform} from 'react-native';
 import {isCoursePaymentUrl} from './coursePaymentUrl';
@@ -37,29 +50,34 @@ export const openCourseBrowserCheckoutSurface = (
     if (Platform.OS === 'ios') await Linking.openURL(url);
     else await nativeCheckout!.openBrowser!(url);
   };
-  return new Promise((resolve, reject) => {
-    let backgrounded = false;
-    let finished = false;
-    const finish = (value: string, error?: unknown) => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timeout);
-      links.remove();
-      states.remove();
-      if (error) reject(error);
-      else resolve(value);
-    };
-    const links = Linking.addEventListener('url', event => {
-      const callback = parseCoinCheckoutCallback(event.url);
-      if (callback.valid && callback.orderRef === orderRef) finish(event.url);
+  const matchingLink = new Observable<string>(subscriber => {
+    const listener = Linking.addEventListener('url', ({url: result}) => {
+      const callback = parseCoinCheckoutCallback(result);
+      if (callback.valid && callback.orderRef === orderRef)
+        subscriber.next(result);
     });
-    const states = AppState.addEventListener('change', state => {
-      if (state !== 'active') backgrounded = true;
-      else if (backgrounded) finish('');
-    });
-    const timeout = setTimeout(() => finish(''), 30 * 60 * 1000);
-    void launchBrowser().catch(error => finish('', error));
+    return () => listener.remove();
   });
+  const appState = new Observable<AppStateStatus>(subscriber => {
+    const listener = AppState.addEventListener('change', state =>
+      subscriber.next(state),
+    );
+    return () => listener.remove();
+  });
+  // The OS can deliver the payment link just after foregrounding the app.
+  const manualReturn = appState.pipe(
+    skipWhile(state => state === 'active'),
+    switchMap(state => (state === 'active' ? timer(350) : EMPTY)),
+    map(() => ''),
+  );
+  return firstValueFrom(
+    merge(
+      matchingLink,
+      manualReturn,
+      timer(30 * 60 * 1000).pipe(map(() => '')),
+      defer(launchBrowser).pipe(ignoreElements()),
+    ),
+  );
 };
 
 export const parseCoinCheckoutCallback = (

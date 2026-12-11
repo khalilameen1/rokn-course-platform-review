@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\AfterCommitCacheInvalidation;
+use App\Traits\RecordsStaffChanges;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -12,6 +13,8 @@ use Throwable;
 
 class Package extends Model
 {
+    use RecordsStaffChanges;
+
     public const DEFAULT_SORT_ORDER = 100;
 
     public const MAX_SORT_ORDER = 10000;

@@ -24,6 +24,7 @@ final class VisitorController extends Controller
         $thisMonth = $businessNow->startOfMonth()->utc();
 
         $stats = [
+            'historical_only' => true,
             'total_visitors' => Visitor::count(),
             'today_visitors' => Visitor::where('visited_at', '>=', $today)->where('visited_at', '<', $tomorrow)->count(),
             'this_week_visitors' => Visitor::where('visited_at', '>=', $thisWeek)->count(),

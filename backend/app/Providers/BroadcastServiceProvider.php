@@ -10,7 +10,9 @@ class BroadcastServiceProvider extends ServiceProvider
     /** @return void */
     public function boot()
     {
-        Broadcast::routes();
+        Broadcast::routes(['middleware' => [
+            'web', 'auth:web', \App\Http\Middleware\VerifyDashboardSession::class, \App\Http\Middleware\RequireAdminMfa::class,
+        ]]);
 
         require base_path('routes/channels.php');
     }

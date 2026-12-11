@@ -34,7 +34,7 @@ describe('Contact app-link entry', () => {
     const fallback = jest.fn();
     const unsubscribe = roknLinking.subscribe?.(fallback);
     const onUrl = (Linking.addEventListener as jest.Mock).mock.calls[0][1];
-    onUrl({url: 'https://rokn.app/contact'});
+    onUrl({url: 'rokn://contact'});
     expect(openRoknDestination).toHaveBeenCalledWith({name: 'Feedback'});
     expect(fallback).not.toHaveBeenCalled();
     unsubscribe?.();

@@ -1,0 +1,20 @@
+appId: ${APP_ID}
+---
+- runFlow: guest-course.yaml
+- tapOn: "أنا"
+- assertVisible: "المتابعة بحساب TikTok"
+- tapOn: "المتابعة بحساب Google"
+- extendedWaitUntil:
+    visible:
+      id: "com.android.chrome:id/(url_bar|custom_tabs_toolbar_url_bar)"
+      text: '^(?:https://)?accounts\.google\.com(?:[/:?#].*)?$'
+    timeout: ${ENTRY_TIMEOUT}
+- back
+- tapOn: "المتابعة بحساب TikTok"
+- extendedWaitUntil:
+    visible:
+      id: "com.android.chrome:id/(url_bar|custom_tabs_toolbar_url_bar)"
+      text: '^(?:https://)?(?:[a-z0-9-]+\.)*tiktok\.com(?:[/:?#].*)?$'
+    timeout: ${ENTRY_TIMEOUT}
+- back
+- assertVisible: "المتابعة بحساب TikTok|الرئيسية"

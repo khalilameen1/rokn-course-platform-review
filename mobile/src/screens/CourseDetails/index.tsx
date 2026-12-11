@@ -82,11 +82,7 @@ export default function CourseDetails() {
   } = purchase.presentation;
   const runPrimaryAction = purchase.runPrimaryAction;
 
-  const previewUrl = !owned && !course.value?.fromCache && course.learningValue?.id === courseId
-    ? course.learningValue.modules
-        .map(module => module.reels.find(reel => reel.isPreview && reel.videoUrl.trim()))
-        .find(Boolean)?.videoUrl
-    : undefined;
+  const previewUrl = course.previewUrl;
   useEffect(() => {
     if (!screenFocused || !appIsActive || !pageReady || (!owned && !previewReelCount)) return;
     const bridge = Platform.OS === 'android' && previewUrl?.startsWith('https://')

@@ -38,7 +38,7 @@ final readonly class NativeSessionRotationService
                 return null;
             }
             if ($generation === $session->refresh_generation) {
-                return $this->issue($session, bin2hex(random_bytes(40)), $exchangeId);
+                return $this->issue($session, $owner->generateTokenString(), $exchangeId);
             }
 
             if ($generation === $session->refresh_generation - 1 && $session->refresh_exchange_hash !== null

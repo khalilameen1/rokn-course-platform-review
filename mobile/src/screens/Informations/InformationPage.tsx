@@ -1,5 +1,13 @@
 import React, {useEffect, useState} from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import {ManagedArticle} from './ManagedArticle';
 import {useNavigation} from '@react-navigation/native';
 import {Container, Content} from '../../components/containers/Containers';
 import {ResponsiveFrame} from '../../components/ui/PremiumUI';
@@ -20,6 +28,8 @@ import {
 import {useSelector} from 'react-redux';
 import {extractApiToken} from '../../services/accountStorage';
 import {openPublicContact} from '../../services/openPublicContact';
+import {accountDeletionUrl} from '../../services/publicLinks';
+import {openExternalUrlOnce} from '../../services/systemActions';
 import type {RootState} from '../../store/store';
 import type {RootNavigation} from '../../navigation/types';
 
@@ -32,7 +42,9 @@ function InformationDocument({page}: {page: PublicContentPage}) {
   const scroller = React.useRef<ScrollView | null>(null);
   const anchors = React.useRef<Record<number, View | null>>({});
   const navigation = useNavigation<RootNavigation>();
-  const authenticated = useSelector((state: RootState) => Boolean(extractApiToken(state.auth.userData)));
+  const authenticated = useSelector((state: RootState) =>
+    Boolean(extractApiToken(state.auth.userData)),
+  );
   const [document, setDocument] = useState<PublicContentDocument | null>(null);
 
   useEffect(() => {
@@ -62,7 +74,7 @@ function InformationDocument({page}: {page: PublicContentPage}) {
       accessibilityRole="button"
       style={[styles.link, {alignSelf: 'stretch'}]}
       onPress={() => {
-        if (authenticated) navigation.navigate('Feedback', {sourceScreen: page});
+        if (authenticated) navigation.navigate('Feedback');
         else void openPublicContact();
       }}>
       <Text style={styles.linkText}>{document.contact_label}</Text>
@@ -172,57 +184,61 @@ function InformationDocument({page}: {page: PublicContentPage}) {
                     )}
                 </View>
               )}
-            {document.sections.map((section, index) => (
-              <View
-                collapsable={false}
-                ref={el => {
-                  anchors.current[index] = el;
-                }}
-                key={`${page}-${index}`}
-                style={index === 0 && inline ? undefined : styles.section}>
-                {!!section.title && (
-                  <Text accessibilityRole="header" style={styles.heading}>
-                    {section.title}
-                  </Text>
-                )}
-                {section.body.map((paragraph, paragraphIndex) => (
-                  <Text
-                    selectable
-                    key={paragraphIndex}
-                    style={styles.paragraph}>
-                    {page === 'terms'
-                      ? paragraph
-                          .split(
-                            /(سياسة الاستبدال والاسترجاع|سياسة الاسترجاع|سياسة الخصوصية)/g,
-                          )
-                          .map((part, k) =>
-                            k % 2 ? (
-                              <Text
-                                key={k}
-                                accessibilityRole="link"
-                                style={{
-                                  color: Palette.primaryText,
-                                  textDecorationLine: 'underline',
-                                }}
-                                onPress={() =>
-                                  navigation.navigate(
-                                    part === 'سياسة الخصوصية'
-                                      ? 'PrivacyPolicy'
-                                      : 'ReturnsPolicy',
-                                  )
-                                }>
-                                {part}
-                              </Text>
-                            ) : (
-                              part
-                            ),
-                          )
-                      : paragraph}
-                  </Text>
-                ))}
-                {inline && section.title === 'كيف تقدم الطلب؟' && contact}
-              </View>
-            ))}
+            {document.managedHtml ? (
+              <ManagedArticle html={document.managedHtml} />
+            ) : (
+              document.sections.map((section, index) => (
+                <View
+                  collapsable={false}
+                  ref={el => {
+                    anchors.current[index] = el;
+                  }}
+                  key={`${page}-${index}`}
+                  style={index === 0 && inline ? undefined : styles.section}>
+                  {!!section.title && (
+                    <Text accessibilityRole="header" style={styles.heading}>
+                      {section.title}
+                    </Text>
+                  )}
+                  {section.body.map((paragraph, paragraphIndex) => (
+                    <Text
+                      selectable
+                      key={paragraphIndex}
+                      style={styles.paragraph}>
+                      {page === 'terms'
+                        ? paragraph
+                            .split(
+                              /(سياسة الاستبدال والاسترجاع|سياسة الاسترجاع|سياسة الخصوصية)/g,
+                            )
+                            .map((part, k) =>
+                              k % 2 ? (
+                                <Text
+                                  key={k}
+                                  accessibilityRole="link"
+                                  style={{
+                                    color: Palette.primaryText,
+                                    textDecorationLine: 'underline',
+                                  }}
+                                  onPress={() =>
+                                    navigation.navigate(
+                                      part === 'سياسة الخصوصية'
+                                        ? 'PrivacyPolicy'
+                                        : 'ReturnsPolicy',
+                                    )
+                                  }>
+                                  {part}
+                                </Text>
+                              ) : (
+                                part
+                              ),
+                            )
+                        : paragraph}
+                    </Text>
+                  ))}
+                  {inline && section.title === 'كيف تقدم الطلب؟' && contact}
+                </View>
+              ))
+            )}
             {!!document.closing && (
               <Text selectable style={[styles.paragraph, styles.section]}>
                 {document.closing}
@@ -249,6 +265,21 @@ function InformationDocument({page}: {page: PublicContentPage}) {
                   </Text>
                 </Pressable>
               </>
+            )}
+            {page === 'privacy' && (
+              <Pressable
+                accessibilityRole="link"
+                style={styles.link}
+                onPress={() =>
+                  void openExternalUrlOnce(accountDeletionUrl).catch(() =>
+                    Alert.alert(
+                      'تعذّر فتح الصفحة',
+                      'اطلب حذف الحساب عبر الدعم',
+                    ),
+                  )
+                }>
+                <Text style={styles.linkText}>حذف الحساب</Text>
+              </Pressable>
             )}
             {!inline && contact}
           </View>

@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Support\NotificationImage;
-
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\StudentNotification;
+use App\Support\NotificationImage;
 use App\Support\RoknAppLink;
 use App\Support\UnicodeText;
 
@@ -37,7 +36,7 @@ final class StudentNotificationPresentationService
         return $text === '' ? $fallback : mb_substr($text, 0, 240);
     }
 
-    /** @return array{notification_type:string,course_id:?int,image_url:?string,action_label_ar:string,action_label_en:string,link:string} */
+    /** @return array{notification_type:string,course_id:?int,image_url:?string,action_label_ar:string,action_label_en:string,link:?string} */
     public function for(StudentNotification $notification): array
     {
         $course = $this->courseFor($notification);
@@ -62,20 +61,18 @@ final class StudentNotificationPresentationService
             ? $fallbackActionEn
             : (trim((string) $notification->action_label_en) ?: $fallbackActionEn);
         $explicitImage = NotificationImage::url($notification->image_url);
-        $explicitLink = ! $courseUnavailable && trim((string) $notification->link) !== ''
-            ? $notification->link
-            : null;
-        if ($courseUnavailable) {
-            $explicitLink = null;
+        $link = $this->safeLink($courseUnavailable ? null : $notification->link, $type, $courseId);
+        if ($courseUnavailable && $link === null) {
+            $link = 'rokn://home';
         }
 
         return [
             'notification_type' => $type,
             'course_id' => $courseId,
             'image_url' => $explicitImage ?: NotificationImage::url($course?->image),
-            'action_label_ar' => $actionAr,
-            'action_label_en' => $actionEn,
-            'link' => $this->safeLink($explicitLink, $type, $courseId),
+            'action_label_ar' => $link === null ? '' : $actionAr,
+            'action_label_en' => $link === null ? '' : $actionEn,
+            'link' => $link,
         ];
     }
 
@@ -127,23 +124,21 @@ final class StudentNotificationPresentationService
         };
     }
 
-    private function safeLink(?string $link, string $type, ?int $courseId): string
+    private function safeLink(?string $link, string $type, ?int $courseId): ?string
     {
         $fallback = match (true) {
             in_array($type, ['certificate_ready', 'course_completed'], true) => 'rokn://profile/certificates',
             $type === 'project_update' => 'rokn://profile',
-            default => 'rokn://home',
+            default => null,
         };
 
         if (in_array($type, ['coins_claimed', 'package_purchased', 'coin_reward', 'coin_offer', 'whatsapp_connected'], true)) {
             return 'rokn://wallet';
         }
         if ($courseId !== null && $courseId > 0) {
-            if (in_array($type, ['learning_nudge', 'continue_course', 'course_enrolled', 'institutional_grant'], true)) {
-                return RoknAppLink::course($courseId, true) ?? $fallback;
-            }
-            if (in_array($type, ['course_promotion', 'new_course', 'new_course_lesson', 'course_update'], true)) {
-                return RoknAppLink::course($courseId) ?? $fallback;
+            $courseDestination = self::courseDestination($type);
+            if ($courseDestination !== null) {
+                return RoknAppLink::course($courseId, $courseDestination === 'watch') ?? $fallback;
             }
         }
 
@@ -152,7 +147,20 @@ final class StudentNotificationPresentationService
             return $fallback;
         }
 
-        return RoknAppLink::normalize($link) ?? $fallback;
+        return RoknAppLink::normalize($link) ?? $fallback ?? 'rokn://home';
     }
 
+    public static function hasCourseDestination(string $type): bool
+    {
+        return self::courseDestination($type) !== null;
+    }
+
+    private static function courseDestination(string $type): ?string
+    {
+        return match ($type) {
+            'learning_nudge', 'continue_course', 'course_enrolled', 'institutional_grant' => 'watch',
+            'course_promotion', 'new_course', 'new_course_lesson', 'course_update' => 'details',
+            default => null,
+        };
+    }
 }

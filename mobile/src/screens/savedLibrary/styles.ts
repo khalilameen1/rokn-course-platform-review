@@ -67,7 +67,6 @@ export const savedLibraryStyles = StyleSheet.create({
     maxWidth: 230,
     minHeight: Accessibility.minTouchTarget,
     justifyContent: 'center',
-    paddingHorizontal: Spacing.md,
     borderRadius: Radius.pill,
     borderWidth: 1,
     borderColor: Palette.lineSoft,

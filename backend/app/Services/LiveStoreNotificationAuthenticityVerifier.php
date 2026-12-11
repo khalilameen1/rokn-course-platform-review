@@ -59,8 +59,8 @@ final readonly class LiveStoreNotificationAuthenticityVerifier implements StoreN
         return $claims;
     }
 
-    public function verifyAppleSignedPayload(string $signedPayload): array
+    public function verifyAppleSignedPayload(string $signedPayload, bool $notification = true): array
     {
-        return $this->storeGateway->verifyAppleSignedPayload($signedPayload);
+        return $this->storeGateway->verifyAppleSignedPayload($signedPayload, $notification);
     }
 }

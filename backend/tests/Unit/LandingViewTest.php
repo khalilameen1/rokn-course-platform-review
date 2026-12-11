@@ -167,7 +167,7 @@ final class LandingViewTest extends TestCase
             'show_how_platform_works' => true,
         ]);
         $data['designSetting']->exists = true;
-        $data['setting'] = new Setting(['seo_meta_title_ar' => 'عنوان البحث']);
+        $data['setting'] = (object) ['seo_meta_title_ar' => 'عنوان البحث', 'seo_meta_description_ar' => null, 'site_name_ar' => null];
         $data['howPlatformWorksVideoUrl'] = 'https://www.youtube.com/embed/test-video';
         $data['downloadChannels'] = ['play' => 'https://play.google.com/store/apps/details?id=com.rokn.app'];
 
@@ -197,9 +197,6 @@ final class LandingViewTest extends TestCase
                 self::assertSame(1, substr_count($html, 'images/rokn-wordmark.png'));
                 self::assertSame(1, substr_count($html, 'images/rokn-symbol.png'));
                 self::assertStringContainsString(route('landing'), $html);
-                if ($page === 'contact') {
-                    self::assertStringContainsString('href="rokn://contact"', $html);
-                }
                 if ($page === 'privacy') {
                     self::assertStringContainsString(route('account-deletion.show'), $html);
                 }
@@ -230,6 +227,10 @@ final class LandingViewTest extends TestCase
             'setting' => null,
             'designSetting' => new DesignSetting(['name_ar' => 'ركن', 'name_en' => 'Rokn']),
             'locale' => $locale,
+            'publicSettings' => [
+                'social_media' => [],
+                'support_contacts' => ['email' => null, 'phone' => null, 'whatsapp' => null],
+            ],
             'downloadChannels' => [],
             'directDiscountPercent' => 0,
             'howPlatformWorksVideoUrl' => null,

@@ -1,8 +1,12 @@
+import Check from 'lucide-react-native/icons/check';
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import ChevronUp from 'lucide-react-native/icons/chevron-up';
+import LockKeyhole from 'lucide-react-native/icons/lock-keyhole';
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import OutlineProjectCard from '../../OutlineProjectCard';
-import Svg, {Path} from 'react-native-svg';
 import {
+  formatArabicCount,
   formatArabicNumber,
   formatAuthoredDisplayText,
 } from '../../../constants/arabicFormatting';
@@ -23,40 +27,25 @@ import {
 import type {CourseLearningModule} from '../types';
 
 const LockIcon = () => (
-  <Svg width={15} height={15} viewBox="0 0 18 18">
-    <Path
-      d="M5.2 8V5.8a3.8 3.8 0 0 1 7.6 0V8m-8.5 0h9.4c.7 0 1.3.6 1.3 1.3v5c0 .8-.6 1.4-1.3 1.4H4.3c-.7 0-1.3-.6-1.3-1.3v-5C3 8.6 3.6 8 4.3 8Z"
-      fill="none"
-      stroke="rgba(255,255,255,.52)"
-      strokeWidth={1.4}
-      strokeLinecap="round"
-    />
-  </Svg>
+  <LockKeyhole size={15} color="rgba(255,255,255,.52)" strokeWidth={1.4} />
 );
 
-const IndexChevron = ({open}: {open: boolean}) => (
-  <Svg width={16} height={16} viewBox="0 0 20 20">
-    <Path
-      d={open ? 'm4 12 6-6 6 6' : 'm4 8 6 6 6-6'}
-      fill="none"
-      stroke="rgba(255,255,255,.62)"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
+const IndexChevron = ({open}: {open: boolean}) => {
+  const Chevron = open ? ChevronUp : ChevronDown;
+  return <Chevron size={16} color="rgba(255,255,255,.62)" strokeWidth={1.8} />;
+};
 
 const countLabel = (n: number, one: string, two: string, many: string) =>
   n === 0
     ? ''
-    : n === 1
-    ? one + ' واحد'
-    : n === 2
-    ? two
-    : formatArabicNumber(n) +
-      ' ' +
-      (n % 100 >= 3 && n % 100 <= 10 ? many : one);
+    : formatArabicCount(n, {
+        one: one + ' واحد',
+        two,
+        few: many,
+        many: one,
+        other: one,
+      });
+
 export const ModuleHeader = ({
   module,
   expanded,
@@ -161,22 +150,14 @@ export const ModuleStep = ({
           )}
         </View>
         {reel.isCompleted && (
-          <Svg
+          <Check
             accessible={false}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
-            width={16}
-            height={16}
-            viewBox="0 0 24 24">
-            <Path
-              d="m5 12 4 4L19 6"
-              fill="none"
-              stroke={Palette.success}
-              strokeWidth={2.2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </Svg>
+            size={16}
+            color={Palette.success}
+            strokeWidth={2.2}
+          />
         )}
         {unavailable && <LockIcon />}
       </Pressable>

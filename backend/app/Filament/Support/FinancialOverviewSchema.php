@@ -60,7 +60,7 @@ final class FinancialOverviewSchema
                         self::entry('current', 'المحصل المؤكد خلال الفترة', $grossPending ? 'بانتظار تأكيد التحصيل' : number_format($stats['total_revenue'], 2)),
                         self::entry('previous', 'الفترة السابقة المماثلة', $stats['previous_period_revenue'] === null ? 'لا توجد فترة مقارنة' : ($stats['previous_gross_unknown'] ? 'بانتظار تأكيد التحصيل' : number_format($stats['previous_period_revenue'], 2)))
                             ->helperText($period->previous()?->description()),
-                        self::entry('analytics', 'تحليلات المنتج', 'فتح التحليلات')->url(ProductAnalytics::getUrl(['filters' => ['period' => $period->key]]))->color('primary'),
+                        self::entry('analytics', 'تحليلات المنتج', 'فتح التحليلات')->url(ProductAnalytics::getUrl(['filters' => ['period' => $period->key]]))->color('primary')->visible(fn (): bool => ProductAnalytics::canAccess()),
                     ]),
                     Section::make('تحصيل باقات العملات حسب القناة')->description('لا تُجمع العملات المختلفة مع الجنيه وعمليات الاختبار لا تدخل في المبالغ المؤكدة')->schema([
                         ProductOperationsSchema::rows('channel_rows', $channelRows, [

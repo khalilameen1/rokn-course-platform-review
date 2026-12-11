@@ -1,4 +1,6 @@
 import * as WebBrowser from 'expo-web-browser';
+import {Platform} from 'react-native';
+import {startGoogleAndroidAuth} from './socialAuthGoogleAndroid';
 
 import {startAppleSocialAuth} from './socialAuthApple';
 import {startBrowserSocialAuth} from './socialAuthBrowser';
@@ -36,11 +38,7 @@ let activeStart:
     }
   | undefined;
 
-/**
- * Stable facade for UI callers. One provider window owns the process at a
- * time; an identical duplicate observer joins it, while a competing provider
- * cannot overwrite the encrypted attempt underneath the first callback.
- */
+// The active provider owns the encrypted attempt until its callback completes.
 export const signInWithSocialProvider = (
   provider: SocialProvider,
   preloadedMethods?: SocialAuthMethods,
@@ -68,6 +66,9 @@ export const signInWithSocialProvider = (
     }
     await getRequiredInstallationId();
     assertSocialAuthCanStart(options);
+    if (provider === 'google' && Platform.OS === 'android' && methods.googleAndroid) {
+      return startGoogleAndroidAuth(options);
+    }
     return provider === 'apple'
       ? startAppleSocialAuth(options)
       : startBrowserSocialAuth(provider, methods, options);

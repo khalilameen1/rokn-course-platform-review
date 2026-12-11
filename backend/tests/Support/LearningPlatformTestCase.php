@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
-use App\Http\Middleware\WebsiteVisitorCount;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
 use App\Models\Order;
@@ -48,7 +47,6 @@ abstract class LearningPlatformTestCase extends TestCase
             'updated_at' => now(),
         ]);
         Cache::flush();
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
     }
 
     protected function tearDown(): void
@@ -270,6 +268,7 @@ abstract class LearningPlatformTestCase extends TestCase
             $table->string('password')->nullable();
             $table->string('role')->default('client');
             $table->boolean('active')->default(true);
+            $table->boolean('coach_paused')->default(false);
             $table->unsignedInteger('wallet_coins')->default(0);
             $table->unsignedInteger('wallet_purchased_coins')->default(0);
             $table->unsignedInteger('wallet_reward_coins')->default(0);

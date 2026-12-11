@@ -1,3 +1,5 @@
+import {z} from 'zod';
+import omitBy from 'lodash/omitBy';
 import {reminderHours} from '../config/learningReminder';
 import {isStoredQuality} from '../config/playbackQuality';
 import playbackSpeeds from '../config/contracts/playback_speeds.json';
@@ -17,7 +19,9 @@ import {
   clearWatchHistory,
   updatePlaybackPreferences,
   updatePrivacyPreferences,
+  updateNotificationStatus,
 } from './roknApi';
+import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
 import {REMINDER_HOUR_KEY, setSmartReminderHour} from './smartReminders';
 import {WATCH_HISTORY_ENABLED_KEY} from './learningPlayerState';
 import {
@@ -54,75 +58,45 @@ export type PlaybackPreferencePatch = {
 type AccountWrite =
   | {kind: 'privacy_preferences'; patch: PendingPrivacyPreferences}
   | {kind: 'playback_preferences'; patch: PlaybackPreferencePatch}
+  | {kind: 'notifications_opt_out'}
   | {kind: 'watch_history_clear'; throughMs?: number};
+
+const notificationsOptOut = 'notifications_opt_out';
+const withNotificationStatusWrite = createKeyedAsyncQueue();
 
 const playbackCacheFields = [
   ['videoQualityPreference', 'VIDEO_QUALITY'],
   ['playbackSpeed', 'VIDEO_PLAYBACK_SPEED'],
 ] as const;
 
-const validPrivacyPatch = (value: unknown): PendingPrivacyPreferences => {
-  const candidate =
-    value && typeof value === 'object'
-      ? (value as PendingPrivacyPreferences)
-      : {};
-  const patch: PendingPrivacyPreferences = {};
-  if (typeof candidate.watchHistoryEnabled === 'boolean')
-    patch.watchHistoryEnabled = candidate.watchHistoryEnabled;
-  if (typeof candidate.marketingNotificationsEnabled === 'boolean')
-    patch.marketingNotificationsEnabled =
-      candidate.marketingNotificationsEnabled;
-  if (
-    typeof candidate.learningReminderHour === 'number' &&
-    reminderHours.includes(candidate.learningReminderHour) &&
-    typeof candidate.learningReminderTimezone === 'string' &&
-    candidate.learningReminderTimezone.trim()
-  ) {
-    patch.learningReminderHour = candidate.learningReminderHour;
-    patch.learningReminderTimezone = candidate.learningReminderTimezone.trim();
-  }
-  return patch;
-};
+const optionalBoolean = z.boolean().optional().catch(undefined);
+const privacyPatch = z.object({
+  watchHistoryEnabled: optionalBoolean,
+  marketingNotificationsEnabled: optionalBoolean,
+  learningReminderHour: z.number().refine(hour => reminderHours.includes(hour)).optional().catch(undefined),
+  learningReminderTimezone: z.string().trim().min(1).optional().catch(undefined),
+}).transform(({learningReminderHour, learningReminderTimezone, ...preferences}) => ({
+  ...omitBy(preferences, value => value === undefined),
+  ...(learningReminderHour !== undefined && learningReminderTimezone
+    ? {learningReminderHour, learningReminderTimezone} : {}),
+})).catch({});
 
-const validPlaybackPatch = (value: unknown): PlaybackPreferencePatch => {
-  const candidate =
-    value && typeof value === 'object'
-      ? (value as PlaybackPreferencePatch)
-      : {};
-  const patch: PlaybackPreferencePatch = {};
-  if (
-    typeof candidate.videoQualityPreference === 'string' &&
-    isStoredQuality(candidate.videoQualityPreference)
-  ) {
-    patch.videoQualityPreference = candidate.videoQualityPreference;
-  }
-  if (
-    typeof candidate.playbackSpeed === 'number' &&
-    playbackSpeeds.includes(candidate.playbackSpeed)
-  ) {
-    patch.playbackSpeed = candidate.playbackSpeed;
-  }
-  return patch;
-};
+const playbackPatch = z.object({
+  videoQualityPreference: z.string().refine(isStoredQuality).optional().catch(undefined),
+  playbackSpeed: z.number().refine(speed => playbackSpeeds.includes(speed)).optional().catch(undefined),
+}).transform(patch => omitBy(patch, value => value === undefined)).catch({});
 
-const decodeWrite = (value: unknown): AccountWrite | null => {
-  const write = value as Partial<AccountWrite> & {patch?: unknown};
-  if (write?.kind === 'watch_history_clear') {
-    return {
-      kind: write.kind,
-      throughMs: Number.isSafeInteger(write.throughMs) ? write.throughMs : undefined,
-    };
-  }
-  if (write?.kind === 'privacy_preferences') {
-    const patch = validPrivacyPatch(write.patch);
-    return Object.keys(patch).length ? {kind: write.kind, patch} : null;
-  }
-  if (write?.kind === 'playback_preferences') {
-    const patch = validPlaybackPatch(write.patch);
-    return Object.keys(patch).length ? {kind: write.kind, patch} : null;
-  }
-  return null;
-};
+const validPrivacyPatch = (value: unknown): PendingPrivacyPreferences => privacyPatch.parse(value);
+const validPlaybackPatch = (value: unknown): PlaybackPreferencePatch => playbackPatch.parse(value);
+
+const storedWrite = z.discriminatedUnion('kind', [
+  z.object({kind: z.literal(notificationsOptOut)}),
+  z.object({kind: z.literal('watch_history_clear'), throughMs: z.int().optional().catch(undefined)}),
+  z.object({kind: z.literal('privacy_preferences'), patch: privacyPatch}),
+  z.object({kind: z.literal('playback_preferences'), patch: playbackPatch}),
+]).refine(write => !('patch' in write) || Object.keys(write.patch).length > 0);
+
+const decodeWrite = (value: unknown): AccountWrite | null => storedWrite.safeParse(value).data ?? null;
 
 const privacyPatchOf = (write: AccountWrite) =>
   write.kind === 'privacy_preferences' ? write.patch : null;
@@ -195,6 +169,21 @@ const deliverAccountWrite =
   ): Promise<DurableOutboxDelivery<AccountWrite>> => {
     const write = item.payload;
     assertAccountSessionBoundary(boundary);
+    if (write.kind === notificationsOptOut) {
+      return withNotificationStatusWrite(
+        boundary.scope,
+        async (): Promise<DurableOutboxDelivery<AccountWrite>> => {
+          assertAccountSessionBoundary(boundary);
+          // A snapshot picked up before a newer opt-in may already be retired.
+          const current = await accountWritesOutbox.get(item.id, {boundary});
+          if (current?.generation !== item.generation) return {outcome: 'ack'};
+          if ((await updateNotificationStatus(false, boundary)) !== false)
+            return {outcome: 'keep'};
+          assertAccountSessionBoundary(boundary);
+          return {outcome: 'ack'};
+        },
+      );
+    }
     if (write.kind === 'watch_history_clear') {
       const token = extractApiToken(await getItem(AsyncKeys.USER_DATA));
       assertAccountSessionBoundary(boundary);
@@ -246,6 +235,33 @@ export const flushAccountWrites = async (
 export const flushPendingAccountWrites = async (): Promise<void> => {
   const boundary = await captureAccountSessionBoundary();
   await flushAccountWrites(boundary, {afterCurrent: true});
+};
+
+/** Opt-out can finish offline; opt-in still requires a confirmed server write. */
+export const saveAccountNotificationStatus = async (
+  enabled: boolean,
+  boundary: AccountSessionBoundary,
+): Promise<void> => {
+  await withNotificationStatusWrite(boundary.scope, async () => {
+    assertAccountSessionBoundary(boundary);
+    if (enabled) {
+      if ((await updateNotificationStatus(true, boundary)) !== true)
+        throw new Error('SETTINGS_REMOTE_WRITE_FAILED');
+      assertAccountSessionBoundary(boundary);
+      await accountWritesOutbox.remove(notificationsOptOut, {boundary});
+      return;
+    }
+    await accountWritesOutbox.enqueue(
+      notificationsOptOut,
+      {kind: notificationsOptOut},
+      {boundary},
+    );
+  });
+  assertAccountSessionBoundary(boundary);
+  if (!enabled)
+    void flushAccountWrites(boundary, {afterCurrent: true}).catch(
+      () => undefined,
+    );
 };
 
 const pendingWrite = async (

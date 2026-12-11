@@ -100,6 +100,7 @@ final class NotificationCampaignService
                         'failure_code' => 'queue_'.substr(hash('sha256', $exception::class), 0, 12),
                         'updated_at' => now(),
                     ]);
+                \App\Events\DashboardListChanged::notify('notifications');
                 report($exception);
             }
         });
@@ -146,8 +147,11 @@ final class NotificationCampaignService
                     'failure_code' => 'queue_'.substr(hash('sha256', $exception::class), 0, 12),
                     'updated_at' => now(),
                 ]);
+            \App\Events\DashboardListChanged::notify('notifications');
             throw $exception;
         }
+
+        \App\Events\DashboardListChanged::notify('notifications');
 
         return true;
     }
@@ -166,7 +170,7 @@ final class NotificationCampaignService
      */
     public function cancel(NotificationCampaign $campaign): bool
     {
-        return NotificationCampaign::query()
+        $cancelled = NotificationCampaign::query()
             ->whereKey($campaign->getKey())
             ->where(function ($cancellable): void {
                 $cancellable->where('status', NotificationCampaign::STATUS_SCHEDULED)
@@ -189,6 +193,11 @@ final class NotificationCampaignService
                 'failure_code' => 'cancelled_by_staff',
                 'updated_at' => now(),
             ]) === 1;
+        if ($cancelled) {
+            \App\Events\DashboardListChanged::notify('notifications');
+        }
+
+        return $cancelled;
     }
 
     /** Whether the dashboard should offer cancel; cancel() remains the authority. */

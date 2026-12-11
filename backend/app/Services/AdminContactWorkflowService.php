@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Auth\StudentBrokerErasureUnavailable;
+use App\Exceptions\SocialProviderUnavailableException;
 use App\Models\Contact;
 use App\Support\ContactEditorVersion;
 use Illuminate\Support\Facades\DB;
@@ -123,18 +125,24 @@ final class AdminContactWorkflowService
                 ]);
             }
 
-            $cleanup = $this->deletion->delete($matchedUser);
+            try {
+                $cleanup = $this->deletion->delete($matchedUser);
+            } catch (StudentBrokerErasureUnavailable|SocialProviderUnavailableException) {
+                throw ValidationException::withMessages([
+                    'confirm_delete' => ['تعذّر إتمام الحذف لدى مزوّد تسجيل الدخول والطلب ما زال قيد المعالجة حاول مرة أخرى لاحقًا'],
+                ]);
+            }
             $pending = (bool) (
                 $cleanup['local_cleanup_pending']
                 || $cleanup['remote_portfolio_cleanup_pending']
             );
             $metadata = (array) ($locked->resolution_metadata ?? []);
-            $metadata['outcome'] = 'manual_verified_deletion';
+            $metadata['outcome'] = Contact::MANUAL_VERIFIED_DELETION;
             $metadata['note'] = trim((string) $validated['verification_note']);
             $metadata['cleanup_pending'] = $pending;
             $locked->forceFill([
                 'read' => true,
-                'resolution_status' => Contact::RESOLUTION_CLOSED,
+                'resolution_status' => Contact::RESOLUTION_FULFILLED,
                 'resolved_at' => now(),
                 'resolved_by' => $actorId,
                 'resolved_user_id' => $matchedUser->id,

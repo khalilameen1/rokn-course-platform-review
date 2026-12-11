@@ -97,6 +97,20 @@ export const mimeTypeFor = (attachment: CourseAttachment, fileName: string) => {
   return mime.getType(fileName) || genericMime;
 };
 
+export const attachmentDisplayType = (attachment: CourseAttachment): string | undefined => {
+  if (attachment.fileType) return attachment.fileType;
+  if (!attachment.external || !attachment.sourceUrl) return undefined;
+  try {
+    const path = new URL(attachment.sourceUrl).pathname;
+    const type = mime.getType(path);
+    // A link to a host's viewer or download script does not identify the file.
+    if (!type || attachmentResponseIsHtml(type) || /php|javascript|cgi|asp/i.test(type)) return undefined;
+    return path.match(/\.([a-z\d]{1,5})$/i)?.[1];
+  } catch {
+    return undefined;
+  }
+};
+
 export const safeFileName = (attachment: CourseAttachment) => {
   const fromUrl = attachment.url.split(/[?#]/, 1)[0].split('/').pop() || '';
   let name = attachment.fileName;

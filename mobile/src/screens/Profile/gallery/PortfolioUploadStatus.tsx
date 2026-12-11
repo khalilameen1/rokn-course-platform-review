@@ -1,3 +1,4 @@
+import {ProgressBar} from 'react-native-paper';
 import React from 'react';
 import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 import {
@@ -39,9 +40,13 @@ export const PortfolioUploadStatus = ({
       {percentage === null ? (
         <ActivityIndicator color={Palette.primary} size="small" />
       ) : (
-        <View style={styles.track}>
-          <View style={[styles.fill, {width: `${percentage}%`}]} />
-        </View>
+        <ProgressBar
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+          progress={percentage / 100}
+          color={Palette.primary}
+          style={styles.track}
+        />
       )}
     </View>
   );
@@ -51,7 +56,7 @@ const styles = StyleSheet.create({
   container: {
     width: '100%',
     marginTop: Spacing.sm,
-    alignItems: 'center',
+    alignItems: 'stretch',
     gap: Spacing.xs,
   },
   label: {
@@ -66,7 +71,5 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: Palette.line,
     overflow: 'hidden',
-    alignItems: 'flex-end',
   },
-  fill: {height: '100%', backgroundColor: Palette.primary},
 });

@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Support\AccountDeletionFields;
 use App\Models\Contact;
 use App\Models\DesignSetting;
-use App\Models\Setting;
+use App\Settings\SiteSettings;
+use App\Services\PublicAppSettingsService;
+use App\Support\AccountDeletionFields;
 use App\Support\RoknLocale;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,20 +17,21 @@ use Illuminate\View\View;
 
 class AccountDeletionRequestController extends Controller
 {
-    public function show(Request $request): View
+    public function show(Request $request, PublicAppSettingsService $publicSettings): View
     {
-        $this->applyRequestedLocale($request);
+        $locale = RoknLocale::applyPublicPageLanguage($request);
 
         return view('static.account-deletion', [
-            'setting' => Setting::first(),
+            'setting' => new SiteSettings,
             'designSetting' => DesignSetting::getDefaultSettings(),
-            'locale' => app()->getLocale(),
+            'locale' => $locale,
+            'publicSettings' => $publicSettings->snapshot($locale),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $this->applyRequestedLocale($request);
+        RoknLocale::applyPublicPageLanguage($request);
         $validated = $request->validate(AccountDeletionFields::rules(), __('account-deletion.validation'));
 
         $reference = 'DEL-'.now()->format('Ymd').'-'.Str::upper(Str::random(8));
@@ -58,14 +60,5 @@ class AccountDeletionRequestController extends Controller
             ->route('account-deletion.show')
             ->with('deletion_request_submitted', true)
             ->with('deletion_reference', $reference);
-    }
-
-    private function applyRequestedLocale(Request $request): void
-    {
-        $locale = RoknLocale::normalize($request->query('lang'));
-        if ($locale !== null) {
-            $request->session()->put('locale', $locale);
-            app()->setLocale($locale);
-        }
     }
 }

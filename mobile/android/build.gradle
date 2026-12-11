@@ -22,6 +22,15 @@ buildscript {
     }
 }
 
+// The keyboard controller declares AGP 4 for standalone builds. Embedded here it uses the app's verified plugin.
+project(':react-native-keyboard-controller') {
+    buildscript.configurations.classpath.resolutionStrategy.eachDependency {
+        if (requested.group == "com.android.tools.build" && requested.name == "gradle") {
+            useVersion(com.android.Version.ANDROID_GRADLE_PLUGIN_VERSION)
+        }
+    }
+}
+
 // Dependency verification authenticates downloaded bytes; locking also fixes
 // every transitive version selected for the root and application projects.
 // Regeneration is an explicit release-maintenance operation (see

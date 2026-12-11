@@ -6,7 +6,6 @@ namespace Tests\Feature;
 
 use App\Http\Middleware\AppFrontNameSpace;
 use App\Http\Middleware\RequireAdminMfa;
-use App\Http\Middleware\WebsiteVisitorCount;
 use App\Models\Classification;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
@@ -17,6 +16,10 @@ use App\Models\Path;
 use App\Models\User;
 use App\Services\AdminLevelAuthoringService;
 use App\Services\AdminPathAuthoringService;
+use App\Models\CatalogueSearchDocument;
+use App\Services\CatalogueSearchIndex;
+use App\Services\CourseCatalogueQueryService;
+use Meilisearch\Client;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -30,7 +33,45 @@ final class CourseDiscoveryArabicTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
+    }
+
+    public function test_local_search_index_serves_substrings_and_recovers_after_index_loss(): void
+    {
+        $port = getenv('ROKN_TEST_MEILI_PORT');
+        if (! $port) {
+            $this->markTestSkipped('Requires local Meilisearch with the CONTAINS filter enabled');
+        }
+        $host = 'http://127.0.0.1:'.(int) $port;
+        config([
+            'scout.driver' => 'meilisearch',
+            'scout.prefix' => 'test_'.bin2hex(random_bytes(8)).'_',
+            'scout.meilisearch.host' => $host,
+            'scout.meilisearch.key' => null,
+        ]);
+        [$course] = $this->publishedCourse('تسعير المنتجات');
+        [$draft] = $this->publishedCourse('تصوير المنتجات');
+        $draft->update(['is_catalog_visible' => false]);
+        $client = app(Client::class);
+        $catalogue = app(CourseCatalogueQueryService::class);
+        $index = app(CatalogueSearchIndex::class);
+        $uid = (new CatalogueSearchDocument)->searchableAs();
+
+        try {
+            $index->sync($catalogue, $client);
+            foreach (['منتج', 'احمد', 'اداره'] as $word) {
+                self::assertSame([(int) $course->id], $index->matches($word, [$word], $catalogue->revision()));
+                $this->getJson('/api/v1/search/courses?'.http_build_query(['q' => $word]))
+                    ->assertOk()->assertJsonCount(1, 'data.items')
+                    ->assertJsonPath('data.items.0.course_id', $course->id);
+            }
+            $client->waitForTask($client->deleteIndex($uid)['taskUid']);
+            self::assertNull($index->matches('منتج', ['منتج'], $catalogue->revision()));
+            $index->sync($catalogue, $client);
+            self::assertSame([(int) $course->id], $index->matches('منتج', ['منتج'], $catalogue->revision()));
+        } finally {
+            $client->waitForTask($client->deleteIndex($uid)['taskUid']);
+        }
     }
 
     public function test_category_chip_and_arabic_spellings_find_the_same_public_course(): void

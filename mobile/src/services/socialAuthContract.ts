@@ -1,3 +1,4 @@
+import {callbackQueryValue} from './callbackQuery';
 import type {SocialAuthSession, SocialProvider} from './socialAuthTypes';
 
 export type SocialAuthPurpose = 'login' | 'reauth';
@@ -27,20 +28,8 @@ export const socialAuthRecord = (
     ? (value as Record<string, unknown>)
     : null;
 
-export const socialAuthQueryValue = (url: string, key: string) => {
-  const query = url.split('?')[1]?.split('#')[0] || '';
-  for (const part of query.split('&')) {
-    const [rawKey, ...rawValue] = part.split('=');
-    try {
-      if (decodeURIComponent(rawKey || '') === key) {
-        return decodeURIComponent(rawValue.join('=') || '');
-      }
-    } catch {
-      return '';
-    }
-  }
-  return '';
-};
+export const socialAuthQueryValue = (url: string, key: string) =>
+  callbackQueryValue(url, key) ?? '';
 
 export const isSocialAuthCallbackUrl = (value: string) =>
   value === 'rokn://auth' || value.startsWith('rokn://auth?');

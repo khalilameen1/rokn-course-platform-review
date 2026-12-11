@@ -80,11 +80,11 @@ jobs:
           npm install --global npm@10.9.3
           test "$(npm --version)" = "10.9.3"
       - name: Reject committed credentials and private keys
-        run: node scripts/verify-repository-secrets.js --history ${{ github.event_name != 'workflow_dispatch' && '--shared-gitleaks' || '' }}
+        run: npm run verify:secrets
       - run: node scripts/sync-learner-contracts.js --check
       - run: npm ci --include=dev
       - name: Verify the complete mobile release gate once
-        run: npm run verify:release
+        run: npm run verify:app
 
   android-native:
     if: ${{ github.event_name != 'workflow_dispatch' || !inputs.ios_only }}
@@ -288,16 +288,9 @@ jobs:
           test -n "$BUILD_CERTIFICATE_BASE64"
           test -n "$P12_PASSWORD"
           test -n "$BUILD_PROVISION_PROFILE_BASE64"
-          KEYCHAIN_PATH="$RUNNER_TEMP/rokn-signing.keychain-db"
-          KEYCHAIN_PASSWORD="$P12_PASSWORD"
           printf '%s' "$BUILD_CERTIFICATE_BASE64" | base64 --decode > "$RUNNER_TEMP/rokn-signing.p12"
           printf '%s' "$BUILD_PROVISION_PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/rokn.mobileprovision"
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security import "$RUNNER_TEMP/rokn-signing.p12" -P "$P12_PASSWORD" -T /usr/bin/codesign -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
-          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security list-keychains -d user -s "$KEYCHAIN_PATH" "$HOME/Library/Keychains/login.keychain-db"
+          bundle _4.0.20_ exec fastlane ios prepare_signing
           security cms -D -i "$RUNNER_TEMP/rokn.mobileprovision" > "$RUNNER_TEMP/rokn-profile.plist"
           node scripts/prepare-ios-appstore-signing.js "$RUNNER_TEMP"
           bundle _4.0.20_ exec ruby scripts/configure-ios-appstore-target.rb "$RUNNER_TEMP"
@@ -305,13 +298,7 @@ jobs:
         env:
           NODE_ENV: production
         run: |
-          mkdir -p "$RUNNER_TEMP/rokn-ios-export"
-          xcodebuild -workspace ios/Rokn.xcworkspace -scheme Rokn \
-            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/Rokn.xcarchive" archive
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Rokn.xcarchive" \
-            -exportPath "$RUNNER_TEMP/rokn-ios-export" \
-            -exportOptionsPlist "$RUNNER_TEMP/rokn-export-options.plist"
+          bundle _4.0.20_ exec fastlane ios archive_release
           node scripts/prepare-ios-appstore-signing.js "$RUNNER_TEMP" verify
           cp -R "$RUNNER_TEMP/Rokn.xcarchive/dSYMs" "$RUNNER_TEMP/rokn-ios-export/dSYMs"
       - name: Preserve the verified IPA and release evidence only

@@ -103,6 +103,7 @@ final class CourseExternalAttachmentLifecycleTest extends TestCase
             ...$data, 'pdf_file' => new UploadedFile($fixture->getPathname(), 'notes.txt', 'text/plain', null, true),
         ], ['Accept' => 'application/json'])->assertOk();
         self::assertSame($first->json(), $replay->json());
+        self::assertSame(1, \App\Models\AdminAuditLog::query()->forEvent('admin.courses.pdfs.store')->count());
         self::assertSame($firstPath, $pdf->fresh()->file_path);
         self::assertSame(1, CoursePdf::count());
         self::assertSame(5, (int) $course->fresh()->authoring_version);

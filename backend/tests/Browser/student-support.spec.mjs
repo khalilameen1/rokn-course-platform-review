@@ -71,6 +71,9 @@ test('contact messages and account requests use explicit native workflows on a p
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/operations/contacts');
     await page.locator('.fi-ta-search-field input').fill('contact@dashboard.example.test');
+    const reply = page.locator('a[href="mailto:contact@dashboard.example.test"]:visible');
+    await expect(reply).toHaveCount(1);
+    await expect(reply).toHaveAccessibleName('contact@dashboard.example.test');
     await page.getByRole('row').filter({ hasText: 'رسالة متصفح' }).getByRole('link', { name: 'عرض', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'رسالة تواصل', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'تحديد كمقروءة', exact: true })).toBeVisible();
@@ -81,6 +84,8 @@ test('contact messages and account requests use explicit native workflows on a p
     await page.screenshot({ path: testInfo.outputPath('contact-message-phone.png'), fullPage: true });
     await page.goto('/operations/contacts');
     await page.locator('.fi-ta-search-field input').fill('deletion@dashboard.example.test');
+    await expect(page.getByRole('row').filter({ hasText: 'طلب حذف متصفح' })).toBeVisible();
+    await expect(page.locator('a[href="mailto:deletion@dashboard.example.test"]')).toHaveCount(0);
     await page.getByRole('row').filter({ hasText: 'طلب حذف متصفح' }).getByRole('link', { name: 'عرض', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'طلب حذف حساب', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'بدء المعالجة', exact: true }).click();
@@ -98,6 +103,8 @@ test('contact messages and account requests use explicit native workflows on a p
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/operations/contacts');
     await page.locator('.fi-ta-search-field input').fill('');
+    await expect(reply).toHaveCount(2);
+    await expect(page.locator('a[href="mailto:deletion@dashboard.example.test"]')).toHaveCount(0);
     await expect(page.getByRole('row').filter({ hasText: 'طلب حذف متصفح' }).getByText('مغلق', { exact: true })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'القائمة الجانبية' }).getByRole('link', { name: 'رسائل التواصل', exact: true }).locator('.fi-sidebar-item-label')).toHaveCSS('opacity', '1');
     await page.screenshot({ path: testInfo.outputPath('contact-list-desktop.png'), fullPage: true });

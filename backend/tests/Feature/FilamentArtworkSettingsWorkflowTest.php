@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Filament\Pages\ArtworkSettings;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Models\DesignSetting;
+use App\Settings\SocialProfileSettings;
 use App\Models\Level;
 use App\Models\User;
 use App\Services\AppArtworkService;
@@ -58,8 +59,7 @@ final class FilamentArtworkSettingsWorkflowTest extends TestCase
 
     public function test_all_artwork_uploads_reach_public_settings_and_level_fallbacks_and_preserve_unrelated_links(): void
     {
-        $settings = DesignSetting::getDefaultSettings();
-        $settings->forceFill(['instagram_url' => 'https://instagram.com/rokn.app'])->save();
+        (new SocialProfileSettings)->fill(['instagram_url' => 'https://instagram.com/rokn.app'])->save();
         $before = app(PublicAppSettingsService::class)->snapshot();
         $files = [];
         foreach (array_keys(AppArtworkService::assets()) as $key) {
@@ -77,7 +77,7 @@ final class FilamentArtworkSettingsWorkflowTest extends TestCase
         foreach ([1 => 'badge_junior', 2 => 'badge_mid', 3 => 'badge_senior'] as $order => $key) {
             self::assertSame($after['artwork'][$key], (new Level(['order' => $order]))->badge_image_url);
         }
-        self::assertSame('https://instagram.com/rokn.app', DesignSetting::query()->sole()->instagram_url);
+        self::assertSame('https://instagram.com/rokn.app', (new SocialProfileSettings)->instagram_url);
         Http::assertNothingSent();
     }
 

@@ -1,16 +1,19 @@
+import ImageIcon from 'lucide-react-native/icons/image';
+import RotateCw from 'lucide-react-native/icons/rotate-cw';
+import X from 'lucide-react-native/icons/x';
 import {limitFeedbackText} from '../../services/productFeedback/contracts';
-import Svg, {Path} from 'react-native-svg';
 import React from 'react';
 import {
   ActivityIndicator,
   Modal,
   Pressable,
   Text,
-  TextInput,
   View,
 } from 'react-native';
+import {ImageZoomViewport} from '../../components/ui/ImageZoomViewport';
 import {RasterImage as Image} from '../../components/ui/RasterImage';
 
+import {CoachConversation} from '../../components/ui/CoachConversation';
 import {StatusView} from '../../components/ui/PremiumUI';
 import {Palette} from '../../constants/designSystem';
 
@@ -30,8 +33,6 @@ const CASE_STATUS: Record<string, string> = {
 };
 
 type Props = {
-  onCompose?: () => void;
-  cases: ProductFeedbackCase[];
   casesBusy: boolean;
   casesError: string;
   onChooseReplyAttachment: () => void;
@@ -42,10 +43,8 @@ type Props = {
     forceRefresh?: boolean,
   ) => void;
   onRefresh: () => void;
-  onLoadMore?: () => void;
   onRemoveReplyAttachment: () => void;
   onReplyChange: (value: string) => void;
-  onSelectCase: (id: string) => void;
   onSendReply: () => void;
   previewArtifact?: ProductFeedbackArtifact;
   previewLoadFailed: boolean;
@@ -60,12 +59,9 @@ type Props = {
   onRetryReplyRestore?: () => void;
   replyMessage: string;
   selectedCase?: ProductFeedbackCase;
-  selectedCaseId: string;
 };
 
 export const FeedbackConversation = ({
-  cases,
-  onCompose,
   casesBusy,
   casesError,
   onChooseReplyAttachment,
@@ -73,10 +69,8 @@ export const FeedbackConversation = ({
   onArtifactLoadError,
   onOpenArtifact,
   onRefresh,
-  onLoadMore,
   onRemoveReplyAttachment,
   onReplyChange,
-  onSelectCase,
   onSendReply,
   previewArtifact,
   previewLoadFailed,
@@ -91,22 +85,63 @@ export const FeedbackConversation = ({
   onRetryReplyRestore,
   replyMessage,
   selectedCase,
-  selectedCaseId,
-}: Props) => (
-  <>
-    <View style={styles.casesCard}>
-      {(selectedCase || cases.length > 0 || casesError || casesBusy) && (
+}: Props) => {
+  const renderAttachment = (file: ProductFeedbackArtifact) => (
+    <Pressable
+      accessibilityLabel={
+        file.mime.startsWith('image/') ? 'فتح الصورة المرفقة' : file.name
+      }
+      accessibilityRole="button"
+      key={file.id}
+      onPress={() => onOpenArtifact(file)}
+      style={({pressed}) => [
+        styles.timelineAttachment,
+        pressed && styles.pressed,
+      ]}>
+      {file.mime.startsWith('image/') && (
+        <Image
+          accessibilityIgnoresInvertColors
+          source={{uri: file.url}}
+          style={styles.timelineAttachmentImage}
+        />
+      )}
+      <Text style={styles.timelineAttachmentLabel}>
+        {file.mime.startsWith('image/') ? 'فتح الصورة' : file.name}
+      </Text>
+    </Pressable>
+  );
+  const originalAttachments = selectedCase?.attachments ?? [];
+  const timeline = selectedCase?.messages.map(item => ({
+    _id: item.publicId,
+    text: item.text,
+    createdAt: new Date(item.createdAt),
+    user: {_id: item.author === 'support' ? 'support' : 'user'},
+    source: item.attachments,
+  })) ?? [];
+  if (selectedCase && originalAttachments.length) {
+    timeline.unshift({
+      _id: 'attachments-' + selectedCase.publicId,
+      text: '',
+      createdAt: new Date(selectedCase.createdAt),
+      user: {_id: 'user'},
+      source: originalAttachments,
+    });
+  }
+  const attachmentDisabled = casesBusy || replyBusy || replyAttachmentBusy;
+  return (
+    <>
+      <View style={[styles.casesCard, {flex: 1}]}>
         <View style={styles.casesHeader}>
           <View style={styles.casesHeadingCopy}>
             <Text accessibilityRole="header" style={styles.caseHeading}>
               {selectedCase
                 ? CASE_STATUS[selectedCase.status] || 'قيد المتابعة'
-                : 'طلباتك'}
+                : 'البلاغ'}
             </Text>
           </View>
 
           <Pressable
-            accessibilityLabel="تحديث الطلبات"
+            accessibilityLabel="تحديث البلاغ"
             accessibilityRole="button"
             disabled={casesBusy || replyBusy}
             onPress={onRefresh}
@@ -114,343 +149,151 @@ export const FeedbackConversation = ({
             {casesBusy ? (
               <ActivityIndicator color={Palette.textMuted} />
             ) : (
-              <Svg width={20} height={20} viewBox="0 0 24 24">
-                <Path
-                  d="M20 9a8 8 0 1 0 0 6M20 4v5h-5"
-                  fill="none"
-                  stroke={Palette.textMuted}
-                  strokeWidth={1.7}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </Svg>
+              <RotateCw size={20} color={Palette.textMuted} strokeWidth={1.7} />
             )}
           </Pressable>
         </View>
-      )}
-      {!selectedCase &&
-        (casesBusy && cases.length === 0 ? (
-          <Text style={styles.caseMuted}>جارٍ تحميل الطلبات</Text>
-        ) : !cases.length && !casesError ? (
-          <View style={{paddingVertical: 24, alignItems: 'center', gap: 8}}>
-            <Text style={styles.caseMuted}>لسه مبعتّش أي طلب</Text>
-            {onCompose && <Pressable
-              accessibilityRole="button"
-              onPress={onCompose}
-              style={[styles.replyButton, {paddingHorizontal: 32}]}>
-              <Text style={styles.submitText}>رسالة جديدة</Text>
-            </Pressable>}
-          </View>
-        ) : (
-          cases.map(item => {
-            const selected = item.publicId === selectedCaseId;
-            return (
-              <Pressable
-                accessibilityLabel={`الطلب ${item.caseNumber} ${
-                  CASE_STATUS[item.status] || 'قيد المتابعة'
-                }`}
-                accessibilityRole="button"
-                disabled={replyBusy}
-                key={item.publicId}
-                onPress={() => onSelectCase(selected ? '' : item.publicId)}
-                style={({pressed}) => [
-                  styles.caseRow,
-                  selected && styles.caseRowSelected,
-                  pressed && styles.pressed,
-                ]}>
-                <View style={styles.caseCopy}>
-                  <Text numberOfLines={2} style={styles.caseSubject}>
-                    {item.message}
-                  </Text>
-                  <Text style={styles.caseNumber}>الطلب {item.caseNumber}</Text>
-                </View>
-                <Text
-                  style={[
-                    styles.caseStatus,
-                    {
-                      color:
-                        item.status === 'waiting_for_you'
-                          ? Palette.primaryTintSelected
-                          : Palette.textMuted,
-                    },
-                  ]}>
-                  {CASE_STATUS[item.status] || 'قيد المتابعة'}
-                </Text>
-              </Pressable>
-            );
-          })
-        ))}
-      {!selectedCase && onLoadMore && (
-        <Pressable
-          accessibilityRole="button"
-          disabled={casesBusy}
-          onPress={onLoadMore}
-          style={styles.caseHeaderAction}>
-          <Text style={styles.refreshCases}>طلبات أقدم</Text>
-        </Pressable>
-      )}
-      {!!casesError && (
-        <Text accessibilityRole="alert" style={styles.error}>
-          {casesError}
-        </Text>
-      )}
+        {casesBusy && !selectedCase && (
+          <Text style={styles.caseMuted}>جارٍ تحميل البلاغ</Text>
+        )}
+        {!!casesError && (
+          <Text accessibilityRole="alert" style={styles.error}>
+            {casesError}
+          </Text>
+        )}
 
-      {!!selectedCase && (
-        <View style={styles.timeline}>
-          {selectedCase.messages.map(item => (
-            <View
-              key={item.publicId}
-              style={[
-                styles.timelineMessage,
-                item.author === 'support' && styles.timelineSupport,
-              ]}>
-              <Text style={styles.timelineAuthor}>
-                {item.author === 'support' ? 'فريق الدعم' : 'أنت'}
-              </Text>
-              <Text style={styles.timelineText}>{item.text}</Text>
-              {item.attachments.map(file => (
-                <Pressable
-                  accessibilityLabel="فتح الصورة المرفقة"
-                  accessibilityRole="button"
-                  key={file.id}
-                  onPress={() => onOpenArtifact(file)}
-                  style={({pressed}) => [
-                    styles.timelineAttachment,
-                    pressed && styles.pressed,
-                  ]}>
-                  <Image
-                    accessibilityIgnoresInvertColors
-                    source={{uri: file.url}}
-                    style={styles.timelineAttachmentImage}
-                  />
-                  <Text style={styles.timelineAttachmentLabel}>فتح الصورة</Text>
-                </Pressable>
-              ))}
-            </View>
-          ))}
-          {!replyReady ? (
-            <StatusView
-              state={replyRestoreError ? 'error' : 'loading'}
-              title={
-                replyRestoreError
-                  ? 'تعذّر استعادة مسودة الرد'
-                  : 'جارٍ استعادة مسودة الرد'
-              }
-              actionLabel={replyRestoreError ? 'إعادة المحاولة' : undefined}
-              onAction={replyRestoreError ? onRetryReplyRestore : undefined}
+        {selectedCase?.supportRepliesUnavailable && (
+          <Text accessibilityRole="alert" style={styles.error}>
+            تعذّر تحميل ردود فريق الدعم دلوقتي
+          </Text>
+        )}
+        {!!selectedCase && (
+          <>
+            {!replyReady && (
+              <StatusView
+                state={replyRestoreError ? 'error' : 'loading'}
+                title={replyRestoreError ? 'تعذّر استعادة مسودة الرد' : 'جارٍ استعادة مسودة الرد'}
+                actionLabel={replyRestoreError ? 'إعادة المحاولة' : undefined}
+                onAction={replyRestoreError ? onRetryReplyRestore : undefined}
+              />
+            )}
+            {!!replyError && <Text accessibilityRole="alert" style={styles.error}>{replyError}</Text>}
+            {replyAttachmentBusy && <Text accessibilityLiveRegion="polite">جارٍ تجهيز الصورة</Text>}
+            <CoachConversation
+              key={selectedCase.publicId}
+              messages={timeline}
+              extra={files => files.map(renderAttachment)}
+              onCopy={() => true}
+              placeholder="اكتب ردك"
+              inputLabel="ردك"
+              sendLabel="إرسال الرد"
+              attachLabel="إضافة صورة إلى الرد"
+              draft={replyMessage}
+              onChange={value => onReplyChange(limitFeedbackText(value))}
+              editable={replyReady && !replyBusy}
+              canSend={replyReady && !attachmentDisabled && !!replyMessage.trim()}
+              onSend={onSendReply}
+              showComposer={replyReady}
+              onAttach={replyAttachment ? undefined : onChooseReplyAttachment}
+              canAttach={!attachmentDisabled}
+              removingDisabled={attachmentDisabled}
+              onRemove={onRemoveReplyAttachment}
+              attachments={replyAttachment ? [{
+                uri: replyAttachment.uri,
+                type: replyAttachment.type || 'image/jpeg',
+                name: replyAttachment.fileName || 'صورة الرد',
+                uploadId: replyAttachment.uri,
+              }] : []}
             />
-          ) : (
-            <>
-              <TextInput
-                accessibilityLabel="ردك"
-                editable={!replyBusy}
-                multiline
-                onChangeText={value => onReplyChange(limitFeedbackText(value))}
-                placeholder="اكتب ردك"
-                placeholderTextColor={Palette.textFaint}
-                style={styles.replyInput}
-                textAlignVertical="top"
-                value={replyMessage}
-              />
-              {replyAttachment ? (
-                <View style={styles.attachmentRow}>
-                  <Image
-                    accessibilityLabel="الصورة المرفقة بالرد"
-                    source={{uri: replyAttachment.uri}}
-                    style={styles.attachmentImage}
-                  />
-                  <View style={styles.attachmentCopy}>
-                    {replyAttachmentBusy && (
-                      <Text
-                        accessibilityLiveRegion="polite"
-                        style={styles.attachmentTitle}>
-                        جارٍ تجهيز الصورة
-                      </Text>
-                    )}
-                    <Pressable
-                      accessibilityLabel="حذف صورة الرد"
-                      accessibilityRole="button"
-                      accessibilityState={{
-                        disabled: casesBusy || replyBusy || replyAttachmentBusy,
-                      }}
-                      disabled={casesBusy || replyBusy || replyAttachmentBusy}
-                      onPress={onRemoveReplyAttachment}
-                      style={styles.removeAttachmentButton}>
-                      <Text style={styles.removeAttachment}>حذف الصورة</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              ) : (
-                <Pressable
-                  accessibilityLabel="إضافة صورة إلى الرد"
-                  accessibilityRole="button"
-                  accessibilityState={{
-                    busy: replyAttachmentBusy,
-                    disabled: casesBusy || replyBusy || replyAttachmentBusy,
-                  }}
-                  disabled={casesBusy || replyBusy || replyAttachmentBusy}
-                  onPress={onChooseReplyAttachment}
-                  style={({pressed}) => [
-                    styles.replyAttachmentButton,
-                    pressed && styles.pressed,
-                  ]}>
-                  <Text
-                    style={styles.attachmentButtonText}
-                    accessibilityLiveRegion="polite">
-                    {replyAttachmentBusy ? 'جارٍ تجهيز الصورة' : 'أضف صورة'}
-                  </Text>
-                </Pressable>
-              )}
-              {!!replyError && (
-                <Text accessibilityRole="alert" style={styles.error}>
-                  {replyError}
-                </Text>
-              )}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{
-                  busy: replyBusy || replyAttachmentBusy,
-                  disabled:
-                    casesBusy ||
-                    replyBusy ||
-                    replyAttachmentBusy ||
-                    !replyMessage.trim(),
-                }}
-                disabled={
-                  casesBusy ||
-                  replyBusy ||
-                  replyAttachmentBusy ||
-                  !replyMessage.trim()
-                }
-                onPress={onSendReply}
-                style={({pressed}) => [
-                  styles.replyButton,
-                  (casesBusy ||
-                    replyBusy ||
-                    replyAttachmentBusy ||
-                    !replyMessage.trim()) &&
-                    styles.submitDisabled,
-                  pressed && styles.pressed,
-                ]}>
-                <Text style={styles.submitText}>
-                  {replyBusy ? 'جارٍ الإرسال' : 'إرسال الرد'}
-                </Text>
-              </Pressable>
-            </>
-          )}
-        </View>
-      )}
-    </View>
+          </>
+        )}
+      </View>
 
-    <Modal
-      animationType="fade"
-      onRequestClose={onCloseArtifact}
-      transparent
-      visible={Boolean(previewArtifact)}>
-      <View
-        accessibilityViewIsModal
-        importantForAccessibility="yes"
-        style={{
-          flex: 1,
-          backgroundColor: '#07090e',
-          paddingTop: 8,
-          paddingBottom: 8,
-        }}>
+      <Modal
+        animationType="fade"
+        onRequestClose={onCloseArtifact}
+        transparent
+        visible={Boolean(previewArtifact)}>
         <View
-          style={{height: 48, alignItems: 'flex-end', paddingHorizontal: 8}}>
-          <Pressable
-            accessibilityLabel="إغلاق الصورة"
-            accessibilityRole="button"
-            onPress={onCloseArtifact}
-            style={{
-              width: 48,
-              height: 48,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}>
-            <Svg width={22} height={22} viewBox="0 0 24 24">
-              <Path
-                d="m6 6 12 12M18 6 6 18"
-                fill="none"
-                stroke="#eef2f8"
-                strokeWidth={1.8}
-                strokeLinecap="round"
-              />
-            </Svg>
-          </Pressable>
-        </View>
-        <View
+          accessibilityViewIsModal
+          importantForAccessibility="yes"
           style={{
             flex: 1,
-            justifyContent: 'center',
-            alignItems: 'center',
-            marginBottom: 48,
+            backgroundColor: '#07090e',
+            paddingTop: 8,
+            paddingBottom: 8,
           }}>
-          {previewArtifact && !previewBusy && !previewLoadFailed && (
-            <Image
-              key={previewRequestKey}
-              resizeMethod="resize"
-              accessibilityLabel={previewArtifact.name}
-              accessibilityIgnoresInvertColors
-              onError={() => onArtifactLoadError(previewArtifact.id)}
-              resizeMode="contain"
-              source={{uri: previewArtifact.url}}
-              style={{width: '100%', height: '100%'}}
-            />
-          )}
-          {previewArtifact && previewBusy && (
-            <ActivityIndicator
-              accessibilityLabel="جارٍ تحميل الصورة"
-              accessibilityLiveRegion="polite"
-              color="#FFFFFF"
-            />
-          )}
-          {previewArtifact && previewLoadFailed && !previewBusy && (
-            <View style={{alignItems: 'center', gap: 12}}>
-              <Svg width={30} height={30} viewBox="0 0 24 24">
-                <Path
-                  d="M4 4h16v16H4zM4 16l5-5 4 4 2-2 5 5M15 8h.01"
-                  fill="none"
-                  stroke="#8e9db2"
-                  strokeWidth={1.5}
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                />
-              </Svg>
-              <Text accessibilityRole="alert" style={styles.previewRetryText}>
-                تعذّر فتح الصورة
-              </Text>
-              <Pressable
-                accessibilityLabel="إعادة المحاولة"
-                accessibilityRole="button"
-                onPress={() => onOpenArtifact(previewArtifact, true)}
-                style={({pressed}) => ({
-                  width: 48,
-                  height: 48,
-                  borderRadius: 24,
-                  backgroundColor: pressed ? '#293444' : '#1c2532',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                })}>
-                <Svg
-                  accessible={false}
-                  width={22}
-                  height={22}
-                  viewBox="0 0 24 24">
-                  <Path
-                    d="M20 8a8 8 0 1 0 .2 7M20 3v5h-5"
-                    fill="none"
-                    stroke="#edf4ff"
-                    strokeWidth={1.8}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </Svg>
-              </Pressable>
-            </View>
-          )}
+          <View
+            style={{height: 48, alignItems: 'flex-end', paddingHorizontal: 8}}>
+            <Pressable
+              accessibilityLabel="إغلاق الصورة"
+              accessibilityRole="button"
+              onPress={onCloseArtifact}
+              style={{
+                width: 48,
+                height: 48,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}>
+              <X size={22} color="#eef2f8" strokeWidth={1.8} />
+            </Pressable>
+          </View>
+          <View
+            style={{
+              flex: 1,
+              justifyContent: 'center',
+              alignItems: 'center',
+              marginBottom: 48,
+            }}>
+            {previewArtifact?.mime.startsWith('image/') &&
+              !previewBusy &&
+              !previewLoadFailed && (
+                <ImageZoomViewport key={previewRequestKey}>
+                  {viewport => (
+                    <Image
+                      resizeMethod="resize"
+                      accessibilityLabel={previewArtifact.name}
+                      accessibilityIgnoresInvertColors
+                      onError={() => onArtifactLoadError(previewArtifact.id)}
+                      resizeMode="contain"
+                      source={{uri: previewArtifact.url}}
+                      style={viewport}
+                    />
+                  )}
+                </ImageZoomViewport>
+              )}
+            {previewArtifact && previewBusy && (
+              <ActivityIndicator
+                accessibilityLabel="جارٍ تحميل الصورة"
+                accessibilityLiveRegion="polite"
+                color="#FFFFFF"
+              />
+            )}
+            {previewArtifact && previewLoadFailed && !previewBusy && (
+              <View style={{alignItems: 'center', gap: 12}}>
+                <ImageIcon size={30} color="#8e9db2" strokeWidth={1.5} />
+                <Text accessibilityRole="alert" style={styles.previewRetryText}>
+                  تعذّر فتح المرفق
+                </Text>
+                <Pressable
+                  accessibilityLabel="إعادة المحاولة"
+                  accessibilityRole="button"
+                  onPress={() => onOpenArtifact(previewArtifact, true)}
+                  style={({pressed}) => ({
+                    width: 48,
+                    height: 48,
+                    borderRadius: 24,
+                    backgroundColor: pressed ? '#293444' : '#1c2532',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  })}>
+                  <RotateCw accessible={false} size={22} color="#edf4ff" strokeWidth={1.8} />
+                </Pressable>
+              </View>
+            )}
+          </View>
         </View>
-      </View>
-    </Modal>
-  </>
-);
+      </Modal>
+    </>
+  );
+};

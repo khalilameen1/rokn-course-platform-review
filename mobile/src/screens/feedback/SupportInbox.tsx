@@ -1,4 +1,8 @@
 import React, {useEffect, useState} from 'react';
+import {useNavigation} from '@react-navigation/native';
+import {Pressable, Text} from 'react-native';
+import type {RootNavigation} from '../../navigation/types';
+import {styles} from './styles';
 import * as WebBrowser from 'expo-web-browser';
 import {Container} from '../../components/containers/Containers';
 import {StatusView} from '../../components/ui/PremiumUI';
@@ -7,7 +11,10 @@ import {BrandColors} from '../../constants/brandTokens';
 import {openSupportInbox} from '../../services/supportInbox';
 
 export function SupportInbox() {
-  const [state, setState] = useState<'opening' | 'opened' | 'failed'>('opening');
+  const navigation = useNavigation<RootNavigation>();
+  const [state, setState] = useState<'opening' | 'opened' | 'failed'>(
+    'opening',
+  );
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -38,11 +45,37 @@ export function SupportInbox() {
     <Container noPadding>
       <HeaderWithBack title="تواصل معنا" />
       <StatusView
-        state={state === 'opening' ? 'loading' : state === 'failed' ? 'error' : 'empty'}
-        title={state === 'opening' ? 'جار فتح المحادثة' : state === 'failed' ? 'تعذّر فتح المحادثة' : 'محادثات الدعم'}
-        actionLabel={state === 'opening' ? undefined : state === 'failed' ? 'إعادة المحاولة' : 'فتح المحادثة'}
+        state={
+          state === 'opening'
+            ? 'loading'
+            : state === 'failed'
+            ? 'error'
+            : 'empty'
+        }
+        title={
+          state === 'opening'
+            ? 'جار فتح المحادثة'
+            : state === 'failed'
+            ? 'تعذّر فتح المحادثة'
+            : 'محادثات الدعم'
+        }
+        actionLabel={
+          state === 'opening'
+            ? undefined
+            : state === 'failed'
+            ? 'إعادة المحاولة'
+            : 'فتح المحادثة'
+        }
         onAction={() => setAttempt(n => n + 1)}
       />
+      {state !== 'opening' && (
+        <Pressable
+          accessibilityRole="button"
+          style={styles.caseHeaderAction}
+          onPress={() => navigation.push('Feedback', {openReports: true})}>
+          <Text style={styles.modeButtonText}>بلاغاتي المفتوحة</Text>
+        </Pressable>
+      )}
     </Container>
   );
 }

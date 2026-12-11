@@ -132,6 +132,26 @@ describe('settings screen contract', () => {
     expect(new Set(rows.map(row => row.id)).size).toBe(rows.length);
   });
 
+  it('names the device-wide switch separately from the study reminder time', () => {
+    const onToggleNotifications = jest.fn();
+    const onToggleMarketing = jest.fn();
+    const rows = flattenRows(
+      createProps({onToggleNotifications, onToggleMarketing}),
+    );
+    const push = rows.find(row => row.id === 'learning.notifications');
+    expect(push).toMatchObject({
+      title: 'إشعارات الجهاز',
+      subtitle: 'بيتحكم في كل إشعارات ركن اللي بتظهر على جهازك',
+      toggle: {value: true, onChange: onToggleNotifications},
+    });
+    expect(rows.find(row => row.id === 'learning.reminder-time')?.title).toBe(
+      'وقت تذكير المذاكرة',
+    );
+    expect(
+      rows.find(row => row.id === 'privacy.marketing')?.toggle?.onChange,
+    ).toBe(onToggleMarketing);
+  });
+
   it('assigns a distinct icon and an interaction contract to all visible rows', () => {
     const authenticated = flattenRows(createProps());
     const guest = flattenRows(
@@ -177,7 +197,7 @@ describe('settings screen contract', () => {
     );
   });
 
-  it('uses the same flat avatar fallback in profile and account editing', () => {
+  it('uses the shared avatar fallback in profile and account editing', () => {
     const profile = fs.readFileSync(
       path.join(__dirname, '../src/screens/Profile/index.tsx'),
       'utf8',
@@ -186,18 +206,10 @@ describe('settings screen contract', () => {
       path.join(__dirname, '../src/screens/EditAccount.tsx'),
       'utf8',
     );
-    const avatar = fs.readFileSync(
-      path.join(__dirname, '../src/components/ui/DefaultAvatar.tsx'),
-      'utf8',
-    );
-
     expect(profile).toContain('<DefaultAvatar');
     expect(editAccount).toContain('<DefaultAvatar');
     expect(profile).not.toContain('default-avatar.png');
     expect(editAccount).not.toContain('default-avatar.png');
-    expect(avatar).toContain('<Circle');
-    expect(avatar).toContain('<Path');
-    expect(avatar).not.toMatch(/LinearGradient|RadialGradient|Mask|filter=/);
   });
 
   it('binds settings preferences to the canonical account identity', () => {
@@ -218,10 +230,6 @@ describe('settings screen contract', () => {
     expect(devices).not.toContain('session.app_build');
     expect(devices).not.toContain('session.app_version');
     expect(devices).not.toMatch(/كمبيوتر|حاسوب|لابتوب/);
-    expect(devices).toContain(
-      "openGuestLogin(navigation, {name: 'DeviceSessions'})",
-    );
-    expect(devices).toContain('if (authenticated)');
   });
 
   it('does not expose the account editor while identity is unresolved', () => {

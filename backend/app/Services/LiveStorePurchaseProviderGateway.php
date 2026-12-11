@@ -9,7 +9,6 @@ use App\Data\VerifiedStorePurchase;
 use App\Exceptions\StorePurchaseVerificationException;
 use App\Models\StorePurchase;
 use Firebase\JWT\JWT;
-use Firebase\JWT\Key;
 use Google\Client as GoogleClient;
 use Google\Service\AndroidPublisher;
 use Google\Service\AndroidPublisher\ProductOfferDetails;
@@ -19,14 +18,10 @@ use GuzzleHttp\Client as HttpClient;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
-use ParagonIE\ConstantTime\Base64UrlSafe;
+use Symfony\Component\Process\Process;
 
 final class LiveStorePurchaseProviderGateway implements StorePurchaseProviderGateway
 {
-    private const APPLE_RECEIPT_SIGNER_OID = '1.2.840.113635.100.6.11.1';
-
-    private const APPLE_WWDR_INTERMEDIATE_OID = '1.2.840.113635.100.6.2.1';
-
     public function verify(
         string $provider,
         string $productId,
@@ -68,6 +63,9 @@ final class LiveStorePurchaseProviderGateway implements StorePurchaseProviderGat
         } catch (StorePurchaseVerificationException $exception) {
             throw $exception;
         } catch (\Throwable $exception) {
+            if ($exception instanceof \Google\Service\Exception && in_array($exception->getCode(), [400, 404, 410], true)) {
+                throw new StorePurchaseVerificationException('store_purchase_not_found', 'لم تكتمل عملية الشراء');
+            }
             report($exception);
             throw new StorePurchaseVerificationException(
                 'google_verification_unavailable',
@@ -391,101 +389,40 @@ final class LiveStorePurchaseProviderGateway implements StorePurchaseProviderGat
     }
 
     /** @return array<string, mixed> */
-    private function verifiedAppleClaims(string $jws): array
+    private function verifiedAppleClaims(string $jws, bool $notification = false): array
     {
-        $segments = explode('.', $jws);
-        if (count($segments) !== 3) {
-            throw new StorePurchaseVerificationException('apple_transaction_signature_invalid');
-        }
-        $header = json_decode($this->base64UrlDecode($segments[0]), true);
-        $chain = is_array($header) && is_array($header['x5c'] ?? null) ? $header['x5c'] : [];
-        if (($header['alg'] ?? null) !== 'ES256' || count($chain) < 2) {
-            throw new StorePurchaseVerificationException('apple_transaction_signature_invalid');
-        }
-
-        $certificates = array_map(function ($value): string {
-            $der = base64_decode((string) $value, true);
-            if (! is_string($der)) {
-                throw new StorePurchaseVerificationException('apple_transaction_signature_invalid');
-            }
-
-            return "-----BEGIN CERTIFICATE-----\n"
-                .chunk_split(base64_encode($der), 64, "\n")
-                ."-----END CERTIFICATE-----\n";
-        }, $chain);
-
-        $trustedRoots = (array) config('store_billing.apple.root_certificate_sha256', []);
-        $rootDer = base64_decode((string) end($chain), true);
-        $rootFingerprint = is_string($rootDer) ? hash('sha256', $rootDer) : '';
-        if ($rootFingerprint === '' || ! in_array($rootFingerprint, $trustedRoots, true)) {
-            throw new StorePurchaseVerificationException(
-                'apple_certificate_root_untrusted',
-                'تعذّر التحقق من عملية الشراء',
-                503
-            );
-        }
-
-        // Apple's ChainVerifier (app-store-server-library) accepts only the
-        // leaf/WWDR-intermediate/root chain and requires Apple's marker
-        // extensions; any other certificate under Apple Root CA G3 must not
-        // sign App Store transactions or server notifications.
-        if (
-            count($certificates) !== 3
-            || ! $this->hasExtension($certificates[0], self::APPLE_RECEIPT_SIGNER_OID)
-            || ! $this->hasExtension($certificates[1], self::APPLE_WWDR_INTERMEDIATE_OID)
-        ) {
-            throw new StorePurchaseVerificationException('apple_transaction_signature_invalid');
-        }
-
-        foreach ($certificates as $index => $certificate) {
-            $certificateDetails = openssl_x509_parse($certificate);
-            $now = time();
-            if (
-                ! is_array($certificateDetails)
-                || (int) ($certificateDetails['validFrom_time_t'] ?? PHP_INT_MAX) > $now
-                || (int) ($certificateDetails['validTo_time_t'] ?? 0) < $now
-            ) {
-                throw new StorePurchaseVerificationException('apple_certificate_expired_or_not_yet_valid');
-            }
-
-            $issuer = $certificates[$index + 1] ?? $certificate;
-            $issuerKey = openssl_pkey_get_public($issuer);
-            if ($issuerKey === false || openssl_x509_verify($certificate, $issuerKey) !== 1) {
-                throw new StorePurchaseVerificationException('apple_transaction_signature_invalid');
-            }
-        }
-
+        $verifier = new Process([
+            (string) config('store_billing.apple.node_binary', 'node'),
+            base_path('scripts/verify-app-store-jws.cjs'),
+        ]);
+        $verifier->setTimeout(8);
+        $verifier->setInput(json_encode([
+            'jws' => $jws,
+            'kind' => $notification ? 'notification' : 'transaction',
+            'bundleId' => config('store_billing.apple.bundle_id'),
+            'appId' => (int) config('learner_contracts.app_release.apple_store_id'),
+            'pins' => config('store_billing.apple.root_certificate_sha256', []),
+        ], JSON_THROW_ON_ERROR));
         try {
-            $claims = (array) JWT::decode($jws, new Key($certificates[0], 'ES256'));
-        } catch (\Throwable $exception) {
-            report($exception);
-            throw new StorePurchaseVerificationException('apple_transaction_signature_invalid');
+            $verifier->mustRun();
+            $result = json_decode($verifier->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+        } catch (\Throwable) {
+            throw new StorePurchaseVerificationException('apple_verification_unavailable', httpStatus: 503);
         }
-
-        return $claims;
+        if (is_array($result['claims'] ?? null)) {
+            return $result['claims'];
+        }
+        $code = $result['error'] ?? 'apple_verification_unavailable';
+        throw new StorePurchaseVerificationException($code, httpStatus: match ($code) {
+            'apple_certificate_root_untrusted', 'apple_verification_unavailable', 'apple_verification_not_configured' => 503,
+            'apple_notification_bundle_mismatch' => 401,
+            default => 422,
+        });
     }
 
     /** @return array<string, mixed> */
-    public function verifyAppleSignedPayload(string $jws): array
+    public function verifyAppleSignedPayload(string $jws, bool $notification = true): array
     {
-        return $this->verifiedAppleClaims($jws);
-    }
-
-    private function hasExtension(string $certificate, string $oid): bool
-    {
-        $details = openssl_x509_parse($certificate, false);
-
-        return is_array($details)
-            && is_array($details['extensions'] ?? null)
-            && array_key_exists($oid, $details['extensions']);
-    }
-
-    private function base64UrlDecode(string $value): string
-    {
-        try {
-            return Base64UrlSafe::decode($value, true);
-        } catch (\RangeException) {
-            throw new StorePurchaseVerificationException('apple_transaction_signature_invalid');
-        }
+        return $this->verifiedAppleClaims($jws, $notification);
     }
 }

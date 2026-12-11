@@ -6,7 +6,6 @@ namespace App\Filament\Pages;
 
 use App\Services\DeviceLoginService;
 use App\Services\PackageChannelPricingService;
-use App\Services\PublicAppSettingsService;
 
 use App\Auth\AdminPermissionMatrix;
 use App\Filament\Forms\AppSettingsSchema;
@@ -56,8 +55,8 @@ final class AppSettings extends Page
 
     private function fillStoredSettings(): void
     {
-        ['settings' => $settings, 'design' => $design] = app(AdminAppSettingsReadService::class)->snapshot();
-        $this->editorVersion = AppSettingsEditorVersion::for($settings, $design);
+        ['settings' => $settings, 'preferences' => $preferences] = app(AdminAppSettingsReadService::class)->snapshot();
+        $this->editorVersion = AppSettingsEditorVersion::for($settings, $preferences);
         $data = ['direct_checkout_discount_percent' => PackageChannelPricingService::DEFAULT_DIRECT_DISCOUNT, 'device_login_policy' => DeviceLoginService::POLICY_MULTIPLE,
             'ai_global_daily_request_limit' => config('openrouter.global_daily_request_limit', 5000),
             'ai_global_daily_token_budget' => config('openrouter.global_daily_token_budget', 2100000),
@@ -66,8 +65,8 @@ final class AppSettings extends Page
         foreach (AppSettingsSchema::SETTINGS as $field) {
             $data[$field] = $settings->getAttribute($field) ?? ($data[$field] ?? null);
         }
-        foreach (PublicAppSettingsService::socialFields() as $field) {
-            $data[$field] = $design->getAttribute($field);
+        foreach ($preferences as $field => $value) {
+            $data[$field] = $value;
         }
         foreach (AppSettingsSchema::SECRETS as $field) {
             $data[$field] = null;

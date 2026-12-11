@@ -145,6 +145,30 @@ describe('course attachment operation ownership', () => {
     jest.useRealTimers();
   });
 
+  it('offers the external source if Android cannot enqueue an inspected external download', async () => {
+    inspectMetadata.mockResolvedValue({statusCode: 200, contentType: 'application/pdf', url: 'https://cdn.example/file.pdf'});
+    enqueue.mockRejectedValue(new Error('Download manager unavailable'));
+    const sourceUrl = 'https://cdn.example/file.pdf';
+    await openCourseAttachment(attachment({external: true, temporary: true, sourceUrl, expiresAt: '2099-01-01T00:00:00Z'}));
+    expect(Alert.alert).toHaveBeenCalledWith('تعذّر التنزيل المباشر', expect.any(String),
+      expect.arrayContaining([expect.objectContaining({text: 'فتح المصدر'})]));
+  });
+
+  it('reuses the descriptor renewed on this tap if Android discards an old file', async () => {
+    const endpoint = '/api/v1/courses/31/pdfs/22';
+    jest.mocked(publicRequest.get).mockResolvedValue({data: {data: {
+      id: 22, title: 'درس', platform: 'mobile', source_type: 'upload', download_only: true,
+      download_url: 'https://cdn.example/fresh.pdf', download_refresh_endpoint: endpoint,
+      download_url_is_temporary: true, download_url_expires_at: '2099-01-01T00:00:00Z',
+    }}});
+    enqueue.mockRejectedValueOnce(Object.assign(new Error('discarded'), {code: 'DOWNLOAD_RETRY_REQUIRES_REFRESH'}))
+      .mockResolvedValueOnce({id: 31, status: 'started'});
+    const result = await openCourseAttachment(attachment({id: '22', downloadRefreshEndpoint: endpoint}));
+    expect(result.downloaded).toBe(true);
+    expect(enqueue).toHaveBeenCalledTimes(2);
+    expect(publicRequest.get).toHaveBeenCalledTimes(1);
+  });
+
   it('invalidates a tap awaiting account capture without blocking a fresh tap after quiescence', async () => {
     const capture =
       deferred<Awaited<ReturnType<typeof captureAccountSessionBoundary>>>();

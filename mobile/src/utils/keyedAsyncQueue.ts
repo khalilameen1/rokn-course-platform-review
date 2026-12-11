@@ -33,6 +33,7 @@ export function createKeyedAsyncQueue() {
   return Object.assign(run, {
     // Snapshot the already queued work without reserving a slot for a read.
     // Later operations and other keys do not extend this barrier.
+    waitForAllPending: () => Promise.all(Array.from(queues.values(), queue => queue.tail)),
     waitForPending: (key: string): Promise<void> =>
       queues.get(key)?.tail ?? Promise.resolve(),
   });

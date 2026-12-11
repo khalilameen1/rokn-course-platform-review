@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Auth\StudentIdentityBroker;
+use App\Models\Setting;
 use App\Support\SocialEndpoint;
 
 use App\Exceptions\SocialProviderUnavailableException;
@@ -46,6 +48,15 @@ final class SocialAuthProviderRegistry
             ->values();
     }
 
+    /** @param Collection<int, string> $available */
+    public function recommended(Collection $available, ?Setting $settings): ?string
+    {
+        $preferred = strtolower(trim((string) ($settings?->recommended_social_provider
+            ?: config('social_auth.recommended_provider', 'google'))));
+
+        return $available->contains($preferred) ? $preferred : $available->first();
+    }
+
     /** @return Collection<int, string> */
     public function browserDeclared(): Collection
     {
@@ -70,8 +81,19 @@ final class SocialAuthProviderRegistry
             ->values();
     }
 
+    public function googleAndroidAvailable(): bool
+    {
+        return $this->declared()->contains('google')
+            && $this->nonBlank(config('services.google.client_id'))
+            && $this->isReady('google');
+    }
+
     public function isReady(string $provider): bool
     {
+        if (app(StudentIdentityBroker::class)->available($provider)) {
+            return true;
+        }
+
         return match ($provider) {
             'google' => $this->nonBlank(config('services.google.client_id'))
                 && $this->nonBlank(config('services.google.client_secret')),
@@ -132,7 +154,7 @@ final class SocialAuthProviderRegistry
      * Resolve a provider credential into the one identity shape consumed by
      * account linking. Provider-specific response formats stop here.
      *
-     * @return array{id: string, identity_issued_at: ?int, name: ?string, email: ?string, email_verified: bool, picture: ?string}
+     * @return array{id: string, identity_issued_at: ?int, name: ?string, email: ?string, email_verified: bool, picture: ?string, broker_subject?: string, broker_session?: string, apple_grant?: array}
      */
     public function verifyIdentity(
         string $provider,
@@ -145,7 +167,9 @@ final class SocialAuthProviderRegistry
             throw new SocialProviderUnavailableException('Social provider is not configured.');
         }
 
-        $identity = match ($provider) {
+        $identity = str_starts_with($credential, 'kc:')
+            ? app(StudentIdentityBroker::class)->identity($provider, $credential, $expectedNonceHash)
+            : match ($provider) {
             'facebook' => $this->facebook->verify($credential),
             'google' => $this->google->verify($credential, $expectedNonceHash),
             'tiktok' => $this->tiktok->verify($credential),
@@ -168,6 +192,8 @@ final class SocialAuthProviderRegistry
             'email_verified' => (bool) ($identity['email_verified'] ?? false),
             'picture' => isset($identity['picture']) ? (string) $identity['picture'] : null,
             ...($provider === 'apple' ? ['apple_grant' => $identity['apple_grant']] : []),
+            ...(isset($identity['broker_subject']) ? ['broker_subject' => $identity['broker_subject']] : []),
+            ...(isset($identity['broker_session']) ? ['broker_session' => $identity['broker_session']] : []),
         ];
     }
 

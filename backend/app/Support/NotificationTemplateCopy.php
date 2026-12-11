@@ -13,7 +13,7 @@ final class NotificationTemplateCopy
     public const LINK_MAX = 2000;
 
     /** Fields required for the action the student will see. */
-    public static function requiredActions(bool $active, bool $welcome, mixed $link, mixed $action): array
+    public static function requiredActions(bool $active, bool $welcome, mixed $link, mixed $action, bool $courseDestination): array
     {
         if (! $active) {
             return [];
@@ -23,6 +23,9 @@ final class NotificationTemplateCopy
                 'action_label_ar' => 'اكتب نص الزر الظاهر للزائر',
                 'secondary_action_label_ar' => 'اكتب نص الزر الظاهر للزائر',
             ];
+        }
+        if ($courseDestination) {
+            return [];
         }
 
         return array_filter([

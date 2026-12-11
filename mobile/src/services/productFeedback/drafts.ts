@@ -1,9 +1,4 @@
-import screenKeyPolicy from '../../config/contracts/feedback_screen_key.json';
-import {
-  FEEDBACK_MESSAGE_LIMIT,
-  feedbackLength,
-  limitFeedbackText,
-} from './contracts';
+import {limitFeedbackText} from './contracts';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   accountScopedStorageKey,
@@ -19,18 +14,12 @@ import {
 } from '../learnerDraftFiles';
 import {
   isUuid,
-  isProductFeedbackCategory,
   type FeedbackAttachment,
-  type ProductFeedbackDraft,
   type ProductFeedbackReplyDraft,
 } from './contracts';
 import {createKeyedAsyncQueue} from '../../utils/keyedAsyncQueue';
 
-const DRAFT_KEY = learnerDraftStorage.feedbackDraft.namespace;
-
 const REPLY_DRAFT_PREFIX = `${learnerDraftStorage.feedbackReply.namespace}:`;
-
-const DRAFT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 // One serialized lane for every feedback draft key (shared keyed queue).
 const draftOperations = createKeyedAsyncQueue();
@@ -46,7 +35,7 @@ const replyDraftKey = (publicId: string, boundary: AccountSessionBoundary) => {
 /** The old screenshot remains recoverable until its replacement is durable. */
 const replaceFeedbackDraft = async (
   key: string,
-  draft: ProductFeedbackDraft | ProductFeedbackReplyDraft | null,
+  draft: ProductFeedbackReplyDraft | null,
   boundary: AccountSessionBoundary,
   discardedAttachments: FeedbackAttachment[] = [],
 ) => {
@@ -194,97 +183,5 @@ export const clearAcceptedProductFeedbackReplyDraft = async (
     await replaceFeedbackDraft(key, null, boundary, discardedAttachments);
     assertAccountSessionBoundary(boundary);
     return true;
-  });
-};
-
-export const loadProductFeedbackDraft = async (
-  ownerBoundary?: AccountSessionBoundary,
-): Promise<ProductFeedbackDraft | null> => {
-  const boundary = await feedbackAccountBoundary(ownerBoundary);
-  const key = await accountScopedStorageKey(DRAFT_KEY, boundary);
-  return withDraftLock(async () => {
-    assertAccountSessionBoundary(boundary);
-    const raw = await AsyncStorage.getItem(key);
-    assertAccountSessionBoundary(boundary);
-    if (!raw) return null;
-    let parsed: Partial<ProductFeedbackDraft> | null = null;
-    try {
-      parsed = JSON.parse(raw) as Partial<ProductFeedbackDraft>;
-    } catch {}
-    const valid =
-      parsed &&
-      isProductFeedbackCategory(parsed.category) &&
-      typeof parsed.message === 'string' &&
-      feedbackLength(parsed.message) <= FEEDBACK_MESSAGE_LIMIT &&
-      typeof parsed.includeDiagnostics === 'boolean' &&
-      (parsed.sourceScreen === undefined ||
-        (typeof parsed.sourceScreen === 'string' &&
-          parsed.sourceScreen.length <= screenKeyPolicy.max_length)) &&
-      isUuid(parsed.clientRequestId) &&
-      Number.isFinite(parsed.updatedAt) &&
-      Number(parsed.updatedAt) <= Date.now() + 5 * 60 * 1000 &&
-      Date.now() - Number(parsed.updatedAt) <= DRAFT_TTL_MS;
-    if (valid) {
-      const value = parsed as ProductFeedbackDraft;
-      const readable =
-        !value.attachment ||
-        (await learnerDraftFileIsReadable(value.attachment));
-      assertAccountSessionBoundary(boundary);
-      if (readable) return value;
-      const repaired = {...value, attachment: undefined};
-      await AsyncStorage.setItem(key, JSON.stringify(repaired));
-      assertAccountSessionBoundary(boundary);
-      await removeLearnerDraftFile(value.attachment);
-      assertAccountSessionBoundary(boundary);
-      return repaired;
-    }
-    await AsyncStorage.removeItem(key);
-    assertAccountSessionBoundary(boundary);
-    await removeLearnerDraftFile(parsed?.attachment);
-    assertAccountSessionBoundary(boundary);
-    return null;
-  });
-};
-
-export const saveProductFeedbackDraft = async (
-  draft: ProductFeedbackDraft,
-  ownerBoundary?: AccountSessionBoundary,
-  discardedAttachments: FeedbackAttachment[] = [],
-): Promise<void> => {
-  const boundary = await feedbackAccountBoundary(ownerBoundary);
-  const key = await accountScopedStorageKey(DRAFT_KEY, boundary);
-  await withDraftLock(async () => {
-    assertAccountSessionBoundary(boundary);
-    if (
-      !isProductFeedbackCategory(draft.category) ||
-      !isUuid(draft.clientRequestId) ||
-      typeof draft.includeDiagnostics !== 'boolean' ||
-      (draft.sourceScreen !== undefined &&
-        (typeof draft.sourceScreen !== 'string' ||
-          draft.sourceScreen.length > screenKeyPolicy.max_length)) ||
-      typeof draft.message !== 'string' ||
-      !Number.isFinite(draft.updatedAt) ||
-      feedbackLength(draft.message) > FEEDBACK_MESSAGE_LIMIT
-    ) {
-      throw new Error('INVALID_FEEDBACK_DRAFT');
-    }
-    if (!draft.message.trim() && !draft.attachment) {
-      await replaceFeedbackDraft(key, null, boundary, discardedAttachments);
-      assertAccountSessionBoundary(boundary);
-      return;
-    }
-    await replaceFeedbackDraft(key, draft, boundary, discardedAttachments);
-    assertAccountSessionBoundary(boundary);
-  });
-};
-
-export const clearProductFeedbackDraft = async (
-  ownerBoundary?: AccountSessionBoundary,
-): Promise<void> => {
-  const boundary = await feedbackAccountBoundary(ownerBoundary);
-  const key = await accountScopedStorageKey(DRAFT_KEY, boundary);
-  await withDraftLock(async () => {
-    assertAccountSessionBoundary(boundary);
-    await replaceFeedbackDraft(key, null, boundary);
   });
 };

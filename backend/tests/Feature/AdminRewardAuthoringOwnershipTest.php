@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Settings\SiteSettings;
 use App\Http\Controllers\Admin\CoinEarningMethodController;
 use App\Models\CoinEarningMethod;
 use App\Models\RewardRule;
@@ -139,12 +140,12 @@ final class AdminRewardAuthoringOwnershipTest extends TestCase
     public function test_settings_writer_rejects_stale_forms_and_preserves_unrelated_fields(): void
     {
         $settings = Setting::query()->firstOrFail();
-        $settings->forceFill(['support_whatsapp_url' => 'https://wa.me/201000000000'])->save();
+        (new SiteSettings)->fill(['support_whatsapp_url' => 'https://wa.me/201000000000'])->save();
         $stale = RewardConfigurationVersion::settings($settings);
         $writer = app(AdminRewardAuthoringService::class);
         $writer->updateSettings(['rewards_help_ar' => 'خصمك يظهر قبل الدفع'], $stale);
         self::assertSame('خصمك يظهر قبل الدفع', $settings->fresh()->rewards_help_ar);
-        self::assertSame('https://wa.me/201000000000', $settings->fresh()->support_whatsapp_url);
+        self::assertSame('https://wa.me/201000000000', (new SiteSettings)->support_whatsapp_url);
         try {
             $writer->updateSettings(['rewards_help_ar' => 'قديم'], $stale);
             self::fail('A stale settings form must not replace the committed copy.');

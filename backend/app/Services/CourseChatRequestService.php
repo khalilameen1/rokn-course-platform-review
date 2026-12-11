@@ -32,6 +32,10 @@ final class CourseChatRequestService
             return ['state' => 'not_found'];
         }
 
+        if ($user->coach_paused) {
+            return ['state' => 'student_coach_paused'];
+        }
+
         $enrollment = $access->activeChatEnrollmentFor((int) $user->id, (int) $course->id);
         $terms = $enrollment ? $this->accessPlans->termsForEnrollment($enrollment) : null;
         $contract = $this->attachmentContract($terms);

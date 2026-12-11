@@ -17,7 +17,9 @@ type Props = {
   projectCount?: number;
   courseCode?: string;
   courseCodeEnabled?: boolean;
-  grantActivated?: boolean;
+  grantOutcome?: 'activated' | 'already_enrolled';
+  grantNotice?: string;
+  onClearGrantNotice?: () => void;
   dialogStep: DialogStep;
   notice: string;
   onClose: () => void;
@@ -45,7 +47,9 @@ export function CoursePurchaseDialog(props: Props) {
       onStart={props.onSuccessStart}
       hasProjects={(props.projectCount || 0) > 0}
       success={props.dialogStep === 'success'}
-      grantActivated={props.grantActivated}
+      grantOutcome={props.grantOutcome}
+      grantNotice={props.grantNotice}
+      onClearGrantNotice={props.onClearGrantNotice}
       externalBusy={props.codeBusy}
       externalNotice={props.notice}
       accessCodeEntry={

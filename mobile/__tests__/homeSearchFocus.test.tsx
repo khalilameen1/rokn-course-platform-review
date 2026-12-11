@@ -38,7 +38,6 @@ jest.mock('../src/screens/home/useHomeCatalogue', () => ({
     loading: false,
     error: '',
     handleScroll: jest.fn(),
-    loadedSearchQuery: '',
     serverSession: false,
   }),
 }));
@@ -52,7 +51,12 @@ jest.mock('../src/screens/home/HomeCatalogueFeed', () => () => null);
 jest.mock('../src/screens/home/HomeOverlays', () => ({
   HomeOverlays: () => null,
 }));
-jest.mock('../src/components/search/SearchAssist', () => () => null);
+jest.mock('../src/components/search/SearchAssist', () => {
+  const {createElement} = require('react');
+  const {Text} = require('react-native');
+  return ({visible}: {visible: boolean}) =>
+    visible ? createElement(Text, null, 'اقتراحات البحث') : null;
+});
 jest.mock('../src/assets/SVG', () => ({
   ArrowRight: () => null,
   SearchIcon: () => null,
@@ -122,8 +126,7 @@ describe('Home search focus', () => {
       input.props.onChangeText('التصميم');
     });
     await act(async () => {
-      renderer!.root.findByType(TextInput).props.onBlur();
-      jest.advanceTimersByTime(120);
+      renderer!.root.findByType(TextInput).props.onBlur?.();
     });
 
     const refocusedInput = renderer!.root.findByType(TextInput);
@@ -135,5 +138,6 @@ describe('Home search focus', () => {
         .props.onPress(),
     );
     expect(renderer!.root.findAllByType(TextInput)).toHaveLength(0);
+    expect(JSON.stringify(renderer!.toJSON())).not.toContain('اقتراحات البحث');
   });
 });

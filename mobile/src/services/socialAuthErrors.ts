@@ -91,6 +91,9 @@ export const socialAuthMessage = (code: string): string => {
   if (code === 'SOCIAL_ACCOUNT_CONFLICT') {
     return 'الحساب مرتبط بطريقة دخول أخرى\nتواصل مع الدعم';
   }
+  if (code === 'STAFF_SIGN_IN_REQUIRED') {
+    return 'لو بتدخل بحساب فريق ركن استخدم لوحة التحكم';
+  }
   if (code === 'SOCIAL_IDENTITY_VERIFICATION_FAILED') {
     return `تعذّر التحقق من الحساب\n${learnerCopy.retry}`;
   }

@@ -1,6 +1,6 @@
 {
-  "pending": "بانتظار المراجعة",
-  "approved": "معتمد",
-  "rejected": "مرفوض",
+  "pending": "مسودة",
+  "approved": "منشور",
+  "rejected": "غير منشور",
   "suspended": "موقوف"
 }

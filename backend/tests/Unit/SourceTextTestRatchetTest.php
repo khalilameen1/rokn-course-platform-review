@@ -8,17 +8,8 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 
-/**
- * Tests that read application source and assert on substrings break on
- * refactors and prove nothing about behaviour. Existing ones are a baseline
- * (the PHPStan/ESLint baseline-file ratchet): they may be converted and
- * removed from this list, but no new test file may start doing it.
- */
 final class SourceTextTestRatchetTest extends TestCase
 {
-    /** @var list<string> */
-    private const BASELINE = [];
-
     public function test_no_new_test_asserts_on_application_source_text(): void
     {
         $root = dirname(__DIR__, 2);
@@ -31,7 +22,7 @@ final class SourceTextTestRatchetTest extends TestCase
                 continue;
             }
             $relative = 'tests/'.str_replace('\\', '/', substr($file->getPathname(), strlen($root.'/tests') + 1));
-            if ($relative === 'tests/Unit/SourceTextTestRatchetTest.php' || in_array($relative, self::BASELINE, true)) {
+            if ($relative === 'tests/Unit/SourceTextTestRatchetTest.php') {
                 continue;
             }
             $contents = (string) file_get_contents($file->getPathname());

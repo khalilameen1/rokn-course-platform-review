@@ -20,7 +20,7 @@ final readonly class AdminCoursePreviewService
     /** @return array<string, mixed> */
     public function prepare(Course $course, ?string $requestedPlan): array
     {
-        $course = $this->revisionResolver->activeDraftFor($course) ?: $course;
+        $course = $this->revisionResolver->authoringCourseFor($course);
         $previewCourse = $this->courseReads->detailedCourseForAdminPreview((int) $course->id);
         $offers = $this->plans->publicPlans($previewCourse);
         $planOptions = $offers->map(fn ($plan): array => $this->plans->publicPayload($plan))

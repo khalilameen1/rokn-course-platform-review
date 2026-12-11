@@ -43,7 +43,7 @@ before compilation through `--ios-sources-check`.
 The checked-in Pod and Ruby locks are generated together by the root
 `refresh-ios-lock.yml` workflow on maintained macOS, Ruby, Bundler, CocoaPods,
 and Xcode versions; do not edit either lock by hand. To reproduce the full
-installed-source gate locally on macOS:
+installed-source gate locally on macOS, configure the [ORT reader](../README.md#native-license-inventory) first:
 
 ```sh
 npm ci --include=dev
@@ -51,6 +51,7 @@ bundle install
 cd ios
 bundle exec pod install
 cd ..
+npm run notices:pods:resolve
 npm run verify:ios-lock
 npm run notices:native:generate
 npm run licenses:native:check

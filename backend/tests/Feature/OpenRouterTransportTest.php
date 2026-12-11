@@ -464,11 +464,7 @@ final class OpenRouterTransportTest extends TestCase
         $answer = "شرح\u{FEFF} الدرس";
         $frame = json_encode(['choices' => [['delta' => ['content' => $answer]]]], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $last = array_pop($preamble) ?? '';
-        foreach ($preamble as $fragment) {
-            $decoder->append($fragment);
-        }
-        $decoder->append($last.'data: '.$frame."\r\n\r\n");
-        $decoder->append("data: [DONE]\r\n\r\n");
+        $this->sendFragments($decoder, [...$preamble, $last.'data: '.$frame."\r\n\r\n", "data: [DONE]\r\n\r\n"]);
 
         self::assertSame($answer, $decoder->finish()['choices'][0]['message']['content']);
         self::assertSame([$answer], $partials);
@@ -478,11 +474,22 @@ final class OpenRouterTransportTest extends TestCase
     public function test_keepalive_and_multiline_event_deliver_one_answer(): void
     {
         $decoder = new OpenRouterEventStream(static function (): void {}, 'test/model');
-        $decoder->append(": keepalive\n\nevent: message\ndata: {\"choices\":\n");
-        $decoder->append("data: [{\"delta\":{\"content\":\"شرح الدرس\"}}]}\n\ndata: [DONE]\n\n");
+        $this->sendFragments($decoder, [
+            ": keepalive\n\nevent: message\ndata: {\"choices\":\n",
+            "data: [{\"delta\":{\"content\":\"شرح الدرس\"}}]}\n\ndata: [DONE]\n\n",
+        ]);
 
         self::assertSame('شرح الدرس', $decoder->finish()['choices'][0]['message']['content']);
         self::assertTrue($decoder->completed());
+    }
+
+    private function sendFragments(OpenRouterEventStream $decoder, array $fragments): void
+    {
+        $http = new \Symfony\Component\HttpClient\MockHttpClient(
+            new \Symfony\Component\HttpClient\Response\MockResponse($fragments, ['response_headers' => ['content-type: text/event-stream']])
+        );
+        $send = new \App\Services\OpenRouterStreamTransport($decoder, $http);
+        $send(new \GuzzleHttp\Psr7\Request('POST', 'https://example.test/completions'), ['connect_timeout' => 1, 'timeout' => 5])->wait();
     }
 
     public function test_json_detection_does_not_treat_answer_text_or_incomplete_data_as_rejection(): void

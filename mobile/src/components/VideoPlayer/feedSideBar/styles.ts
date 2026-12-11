@@ -77,10 +77,6 @@ export const feedSideBarStyles = StyleSheet.create({
     marginTop: 14,
     marginBottom: 20,
   },
-  progressFill: {
-    height: '100%',
-    backgroundColor: Palette.textMuted,
-  },
   saveSheetContent: {
     paddingHorizontal: 18,
     paddingBottom: 38,

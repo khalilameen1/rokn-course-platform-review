@@ -1,8 +1,8 @@
+@inject('certificateKeys', 'App\Services\CertificateTextTemplateService')
 @php
-    // Keep the saved authoring key: a unified design must not rewrite course settings.
     $savedTemplateKey = trim((string) $course?->certificate_text_template_key);
-    $selectedTemplateKey = old('certificate_text_template_key', $savedTemplateKey !== ''
-        ? $savedTemplateKey : config('certificate.default_text_template_key', 'completion'));
+    $selectedTemplateKey = $certificateKeys->isApprovedKey($savedTemplateKey)
+        ? $savedTemplateKey : config('certificate.default_text_template_key', 'completion');
 @endphp
 
 <div class="form-group-modern" id="course-certificate-template">

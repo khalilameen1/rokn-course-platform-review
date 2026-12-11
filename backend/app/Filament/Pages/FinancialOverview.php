@@ -86,10 +86,10 @@ final class FinancialOverview extends Page
     protected function getHeaderActions(): array
     {
         return [ActionGroup::make([
-            Action::make('operations')->label('حالة النشر')->url(ProductOperations::getUrl()),
-            Action::make('playback')->label('الوسائط')->url(PlaybackOperations::getUrl()),
-            Action::make('projects')->label('المشاريع')->url(ProjectSubmissionResource::getUrl()),
-            Action::make('payments')->label('المدفوعات المعلقة')->url(OrderResource::getUrl()),
+            Action::make('operations')->label('حالة النشر')->url(ProductOperations::getUrl())->visible(fn (): bool => ProductOperations::canAccess()),
+            Action::make('playback')->label('الوسائط')->url(PlaybackOperations::getUrl())->visible(fn (): bool => PlaybackOperations::canAccess()),
+            Action::make('projects')->label('المشاريع')->url(ProjectSubmissionResource::getUrl())->visible(fn (): bool => ProjectSubmissionResource::canAccess()),
+            Action::make('payments')->label('المدفوعات المعلقة')->url(OrderResource::getUrl())->visible(fn (): bool => OrderResource::canAccess()),
         ])->label('متابعة التشغيل')->button()];
     }
 }

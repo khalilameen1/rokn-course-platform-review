@@ -1,15 +1,11 @@
 import React from 'react';
-import {Pressable, Text} from 'react-native';
+import {Text} from 'react-native';
+import {Chip, TouchableRipple} from 'react-native-paper';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {useSavedLibrary} from '../src/screens/savedLibrary/useSavedLibrary';
 import type {SavedLesson} from '../src/services/roknApi';
 
 let mockLibrary: ReturnType<typeof useSavedLibrary>;
-jest.mock('react-native', () =>
-  Object.create(jest.requireActual('react-native'), {
-    Pressable: {value: 'Pressable'},
-  }),
-);
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
   useNavigation: () => ({navigate: jest.fn()}),
@@ -67,12 +63,11 @@ describe('saved folder navigation during scoped reads', () => {
       });
       try {
         const chips = renderer.root
-          .findAllByType(Pressable)
-          .filter(
-            item =>
-              typeof item.props.accessibilityState?.selected === 'boolean',
-          );
+          .findAllByType(Chip)
+          .map(chip => chip.findByType(TouchableRipple));
         expect(chips).toHaveLength(2);
+        expect(chips[0].props.accessibilityLabel).toBe('الكل');
+        expect(chips[1].props.accessibilityLabel).toContain('٢١');
         act(() => chips[0].props.onPress());
         expect(mockLibrary.selectFolder).toHaveBeenCalledWith('all');
         expect(chips[1].props.accessibilityState.selected).toBe(true);

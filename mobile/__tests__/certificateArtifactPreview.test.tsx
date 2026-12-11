@@ -162,4 +162,27 @@ describe('server-issued certificate artwork', () => {
     await loaded(2800, 1900);
     expect(text()).toEqual([]);
   });
+
+  it('offers the verification action only after the issued image fails', async () => {
+    const verify = jest.fn();
+    await act(async () => {
+      renderer = TestRenderer.create(
+        <CertificateArtifactPreview
+          certificateUrl={firstUrl}
+          courseTitle="مونتاج الريلز"
+          onOpenVerification={verify}
+        />,
+      );
+    });
+    expect(text()).not.toContain('افتح رابط التحقق');
+    await act(async () => image().props.onError());
+    expect(text()).toContain('افتح رابط التحقق');
+    const verification = renderer.root.findAll(
+      node =>
+        node.props.accessibilityRole === 'button' &&
+        node.props.onPress === verify,
+    )[0];
+    await act(async () => verification.props.onPress());
+    expect(verify).toHaveBeenCalledTimes(1);
+  });
 });

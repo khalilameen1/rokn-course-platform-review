@@ -95,6 +95,16 @@ describe('production notification language boundary', () => {
     expect(notification.link).toBeUndefined();
   });
 
+  it.each([
+    ['new_course_lesson', 'rokn://course/12'],
+    ['course_update', 'rokn://course/12'],
+    ['learning_nudge', 'rokn://course/12/watch'],
+    ['new_course_lesson', 'rokn://course/12/lesson/34'],
+    ['continue_course', 'rokn://course/12'],
+  ])('preserves the explicit destination for %s at %s', (type, link) => {
+    expect(mapNotification({notification_type: type, link}).link).toBe(link);
+  });
+
   it('keeps a ready certificate pointed at the certificates tab', () => {
     const notification = mapNotification({
       id: 'certificate-12',
@@ -107,7 +117,7 @@ describe('production notification language boundary', () => {
     expect(notification.actionLabel).toBe('افتح الشهادة');
   });
 
-  it('understands current backend event names and upgrades a learning nudge to the player', () => {
+  it('understands current backend event names and keeps the learning nudge player link', () => {
     const reward = mapNotification({
       id: 'welcome',
       notification_type: 'coins_claimed',

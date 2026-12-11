@@ -216,7 +216,7 @@ export const useWalletTasks = (
         await applyTaskStart(task, boundary, visit, started);
       } catch (error: unknown) {
         if (!ownsTaskBoundary(boundary)) return;
-        if (errorCode(error) === 'task_unavailable') {
+        if (['task_unavailable', 'not_found'].includes(errorCode(error) ?? '')) {
           // The campaign can end while its card remains on screen. Reconcile
           // that terminal answer behind any older read already in progress.
           void refreshAfterCurrent();
@@ -246,7 +246,7 @@ export const useWalletTasks = (
         await applyTaskStart(task, boundary, visit, resumed);
       } catch (error: unknown) {
         if (!ownsTaskBoundary(boundary)) return;
-        if (errorCode(error) === 'task_unavailable') {
+        if (['task_unavailable', 'not_found'].includes(errorCode(error) ?? '')) {
           void refreshAfterCurrent();
         }
         setOpeningNeedsRetry(task.id, true);
@@ -276,10 +276,6 @@ export const useWalletTasks = (
         await claimCoinTask(task, boundary);
         if (!ownsTaskBoundary(boundary)) return;
         updateTask(task.id, {status: 'claimed'});
-        // The mutation response is not the full financial breakdown. Reload
-        // the server snapshot instead of adding a local delta that can be
-        // applied twice after a foreground refresh.
-        await refreshAfterCurrent();
       } catch (error: unknown) {
         if (!ownsTaskBoundary(boundary)) return;
         void refreshAfterCurrent();

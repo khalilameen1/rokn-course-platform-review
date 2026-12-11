@@ -40,9 +40,7 @@ jest.mock('../src/constants/api', () => ({
   publicRequest: {get: jest.fn(), post: jest.fn()},
 }));
 import {
-  loadProductFeedbackDraft,
   loadProductFeedbackReplyDraft,
-  saveProductFeedbackDraft,
   saveProductFeedbackReplyDraft,
 } from '../src/services/productFeedback';
 
@@ -151,23 +149,6 @@ const restorations = [
         boundary,
       ),
     load: () => listPortfolioMediaUploads('42', boundary),
-  },
-  {
-    name: 'support message',
-    key: '@rokn/product-feedback-draft/v1:user-a',
-    save: () =>
-      saveProductFeedbackDraft(
-        {
-          category: 'problem',
-          message: 'Saved support message',
-          clientRequestId: requestId,
-          includeDiagnostics: false,
-          attachment: readableFile,
-          updatedAt: Date.now(),
-        },
-        boundary,
-      ),
-    load: () => loadProductFeedbackDraft(boundary),
   },
   {
     name: 'support reply',
@@ -316,7 +297,7 @@ describe('draft restoration preserves durable work under uncertain I/O', () => {
     ).resolves.toEqual(draft);
   });
 
-  it.each([restorations[2], restorations[5]])(
+  it.each(restorations.filter(item => item.name === 'portfolio editor'))(
     'keeps $name after a failed missing-file repair write',
     async restoration => {
       await restoration.save();

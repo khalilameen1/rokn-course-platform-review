@@ -49,13 +49,23 @@ trait RendersAdminPages
         return new DOMXPath($document);
     }
 
-    private function assertNoInlineStyleAttributes(string $html, string $page): void
+    private function assertWorkspaceStyleAttributes(DOMXPath $xpath, string $page): void
     {
-        self::assertSame(
-            0,
-            $this->dom($html)->query('//*[@style]')->length,
-            "{$page} renders inline style attributes"
-        );
+        $roots = '//*[@id="courseStudio" or @id="courseForm" or @id="loginForm"]';
+        foreach ($xpath->query($roots.'/descendant-or-self::*[@style]') as $element) {
+            $style = $element->getAttribute('style');
+            $location = $page.' '.$element->getNodePath().' '.$style;
+
+            if ($element->getAttribute('wire:partial') === 'action-modals') {
+                self::assertSame('height: 0', $style, $location);
+            } elseif ($element->hasAttribute('wire:ignore.self') && $xpath->query('./textarea[@x-load]', $element)->length === 1) {
+                self::assertMatchesRegularExpression('/\Aheight: [0-9]+(?:\.[0-9]+)?rem\z/', $style, $location);
+            } else {
+                // Filament writes responsive column sizes directly on its grid elements.
+                self::assertMatchesRegularExpression('/(?:^|\s)fi-grid(?:-col)?(?:\s|$)/', $element->getAttribute('class'), $location);
+                self::assertMatchesRegularExpression('/\A(?:\s*--(?:cols|col-(?:span|start|order))-[\w-]+:[^;]+;?\s*)+\z/', $style, $location);
+            }
+        }
     }
 
     private function styleBlockCount(string $html): int

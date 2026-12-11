@@ -5,7 +5,6 @@
         const panel = document.getElementById('studioCourseAttachments');
         const graphNode = document.getElementById('coursePdfAuthoringGraph');
         const list = document.getElementById('studioCoursePdfList');
-        const empty = document.getElementById('studioCoursePdfEmpty');
         const editor = document.getElementById('studioCoursePdfEditor');
         const form = document.getElementById('coursePdfForm');
         if (!panel || !graphNode || !list || !editor || !form) return;
@@ -61,10 +60,12 @@
         const discardPendingSave = () => {
             if (!pendingSave) return false;
             const outcome = pendingSave.confirmed ? 'حُفظ المرفق ثم تغيّر في نسخة أحدث' : 'لم نتأكد من حفظ المحاولة';
-            if (window.confirm(`${outcome}\nفتح أحدث نسخة سيزيل البيانات والملف المختار من هذا النموذج\nهل تريد المتابعة؟`)) {
+            const attempt = pendingSave;
+            void core.confirmAction(outcome, 'فتح أحدث نسخة سيزيل البيانات والملف المختار من هذا النموذج', 'تجاهل التعديلات').then(discard => {
+                if (!discard || attempt !== pendingSave) return;
                 clearPendingSave();
                 window.location.reload();
-            }
+            });
             return true;
         };
         window.addEventListener('beforeunload', event => {
@@ -88,105 +89,63 @@
             && typeof pdf?.toggle_url === 'string' && pdf.toggle_url !== ''
             && typeof pdf?.delete_url === 'string' && pdf.delete_url !== '';
 
-        const setAttachmentContext = pdf => {
-            form.elements.source_type.value = sourceType(pdf);
-            form.elements.platform.value = platform(pdf);
-            form.elements.external_url.value = sourceType(pdf) === 'external' ? pdf.external_url || '' : '';
+        const fieldState = () => window.Livewire.find(form.querySelector('[data-attachment-fields]').getAttribute('wire:id'));
+
+        const refreshTable = async () => {
+            const table = window.Livewire.find(list.getAttribute('wire:id'));
+            if (!table) throw core.invalid();
+            try {
+                if (!await table.$call('refreshForRevision', core.authoringVersion)) throw core.invalid();
+            } catch (_) {
+                throw core.invalid();
+            }
+        };
+
+        const openPanel = () => window.dispatchEvent(new CustomEvent('open-modal', {detail: {id: panel.id}}));
+        window.addEventListener('close-modal', event => {
+            if (event.detail?.id !== panel.id) return;
+            if (form.getAttribute('aria-busy') === 'true' || discardPendingSave()) {
+                event.stopImmediatePropagation();
+                return;
+            }
+            editor.hidden = true;
+            core.showFeedback(feedback);
+        }, true);
+        const closeEditor = () => {
+            form.dispatchEvent(new Event('rokn:attachment-context'));
+            editor.hidden = true;
+            editingId = null;
+            core.showFeedback(feedback);
+        };
+        window.addEventListener('studio-edit-attachment', async ({detail}) => {
+            if (keepPendingEditor() || form.getAttribute('aria-busy') === 'true') return;
+            const pdf = detail.id === null ? null : pdfs.get(Number(detail.id));
+            if (pdf === undefined) return;
+            editingId = pdf ? Number(pdf.id) : null;
+            form.action = pdf?.update_url || createUrl;
+            core.setFormMethod(form, pdf ? 'PATCH' : 'POST');
+            form.elements.authoring_request_id.value = pdf ? '' : core.uuid();
+            form.elements.authoring_version.value = String(core.authoringVersion);
+            const state = pdf || {source_type: 'upload', platform: 'mobile', is_active: true,
+                order: Math.max(0, ...Array.from(pdfs.values(), item => Number(item.order) || 0)) + 1};
+            fieldState().$set('data', state, false);
+            await window.Alpine.nextTick();
             form.dataset.hasUploadedFile = pdf && sourceType(pdf) === 'upload' ? '1' : '0';
             form.dispatchEvent(new Event('rokn:attachment-context'));
-        };
-        const setActive = active => {
-            if (!activeInput) return;
-            activeInput.checked = active;
-            activeInput.dispatchEvent(new Event('change'));
-        };
-
-        const render = (ordered, saved) => {
-            const canonical = ordered.slice().sort((left, right) => Number(left.order) - Number(right.order));
-            const nodes = new Map(Array.from(list.children, node => [node.dataset.pdfId, node]));
-            if (saved) {
-                const template = document.createElement('template');
-                template.innerHTML = saved.row_html || '';
-                const node = template.content.firstElementChild;
-                if (!node?.matches('article.studio-attachment') || node.dataset.pdfId !== String(saved.id)) throw core.invalid();
-                nodes.set(node.dataset.pdfId, node);
-            }
-            const rows = canonical.map(pdf => nodes.get(String(pdf.id)));
-            if (rows.some(node => !node)) throw core.invalid();
-            pdfs.clear();
-            canonical.forEach(pdf => pdfs.set(Number(pdf.id), pdf));
-            list.replaceChildren(...rows);
-            empty.hidden = canonical.length > 0;
-        };
-
-        const openPanel = () => {
-            panel.hidden = false;
-            panel.scrollIntoView({behavior: 'smooth', block: 'start'});
-        };
-        const closePanel = () => {
-            if (form.getAttribute('aria-busy') === 'true') return;
-            if (discardPendingSave()) return;
-            editor.hidden = true;
-            panel.hidden = true;
-            core.showFeedback(feedback);
-        };
-        const resetCreate = () => {
-            form.reset();
-            form.action = createUrl;
-            core.setFormMethod(form, 'POST');
-            editingId = null;
-            form.elements.authoring_request_id.value = core.uuid();
-            form.elements.authoring_version.value = String(core.authoringVersion);
-            form.elements.order.value = String(Math.max(0, ...Array.from(pdfs.values()).map(pdf => Number(pdf.order) || 0)) + 1);
-            setActive(true);
-            setAttachmentContext(null);
-            if (submitLabel) submitLabel.textContent = 'حفظ المرفق';
-            deleteButton.hidden = true;
-            core.showFeedback(feedback);
-        };
-        const openCreate = () => {
-            if (keepPendingEditor()) return;
-            openPanel();
-            resetCreate();
+            activeInput?.dispatchEvent(new Event('change'));
             editor.hidden = false;
-            form.elements.title?.focus();
-        };
-        const openEdit = id => {
-            if (keepPendingEditor()) return;
-            const pdf = pdfs.get(Number(id));
-            if (!pdf) return;
-            openPanel();
-            form.reset();
-            editingId = Number(pdf.id);
-            form.action = pdf.update_url;
-            core.setFormMethod(form, 'PATCH');
-            form.elements.authoring_version.value = String(core.authoringVersion);
-            form.elements.title.value = pdf.title || '';
-            form.elements.title_en.value = pdf.title_en || '';
-            form.elements.description.value = pdf.description || '';
-            form.elements.description_en.value = pdf.description_en || '';
-            form.elements.order.value = String(pdf.order);
-            setActive(Boolean(pdf.is_active));
-            setAttachmentContext(pdf);
-            if (submitLabel) submitLabel.textContent = 'حفظ التغييرات';
-            deleteButton.hidden = false;
+            deleteButton.hidden = !pdf;
+            if (submitLabel) submitLabel.textContent = pdf ? 'حفظ التغييرات' : 'حفظ المرفق';
             core.showFeedback(feedback);
-            editor.hidden = false;
             form.elements.title?.focus();
-        };
+        });
 
         document.addEventListener('click', event => {
             if (event.target.closest('[data-studio-attachments-open]')) return openPanel();
-            if (event.target.closest('[data-studio-attachments-close]')) return closePanel();
-            if (event.target.closest('[data-studio-pdf-add]')) return openCreate();
             if (event.target.closest('[data-studio-pdf-cancel]')) {
-                if (discardPendingSave()) return;
-                editor.hidden = true;
-                core.showFeedback(feedback);
+                if (!discardPendingSave()) closeEditor();
                 return;
             }
-            const edit = event.target.closest('[data-studio-pdf-edit]');
-            if (edit) return openEdit(edit.dataset.studioPdfEdit);
             const toggle = event.target.closest('[data-studio-pdf-toggle]');
             if (toggle) {
                 if (keepPendingEditor()) return;
@@ -204,8 +163,12 @@
                     if (!validPdf(response.pdf) || Number(response.pdf.id) !== id || response.pdf.is_active === current.is_active) throw core.invalid();
                     core.syncVersion(nextVersion);
                     pdfs.set(id, response.pdf);
-                    render(Array.from(pdfs.values()), response.pdf);
-                    if (editingId === id) setActive(Boolean(response.pdf.is_active));
+                    await refreshTable();
+                    if (editingId === id) {
+                        fieldState().$set('data.is_active', Boolean(response.pdf.is_active), false);
+                        await window.Alpine.nextTick();
+                        activeInput?.dispatchEvent(new Event('change'));
+                    }
                     core.notify(response.message || 'تم تحديث ظهور المرفق');
                 }, {reloadOnError: true});
             }
@@ -301,8 +264,7 @@
                 }
                 if (response.receipt_authoring_version && Number(response.authoring_version) > Number(response.receipt_authoring_version)) {
                     clearPendingSave();
-                    resetCreate();
-                    editor.hidden = true;
+                    closeEditor();
                     return core.reconcile(core.invalid('تم حفظ المرفق\nنعرض أحدث نسخة من الكورس'));
                 }
                 if (!validPdf(response.pdf)
@@ -316,19 +278,21 @@
                 const nextVersion = core.requireMutation(response, expectedVersion, !duplicateCreate);
                 core.syncVersion(nextVersion);
                 pdfs.set(Number(response.pdf.id), response.pdf);
-                render(Array.from(pdfs.values()), response.pdf);
+                await refreshTable();
                 clearPendingSave();
-                resetCreate();
-                editor.hidden = true;
+                closeEditor();
                 core.notify(response.message || 'تم حفظ المرفق');
             }, {feedback, form, recoverableConflictCodes: ['attachment_save_retry_available']}).finally(syncPendingSave);
         });
 
-        deleteButton.addEventListener('click', () => {
+        deleteButton.addEventListener('click', async () => {
             if (keepPendingEditor()) return;
             const id = editingId;
             const pdf = pdfs.get(Number(id));
-            if (!pdf || !window.confirm('حذف هذا المرفق من الكورس؟')) return;
+            const version = core.authoringVersion;
+            if (!pdf || !await core.confirmAction('حذف ' + pdf.title, 'لن يجد الطالب هذا الملف ضمن مرفقات الكورس', 'حذف المرفق')) return;
+            if (editingId !== id || core.authoringVersion !== version) return;
+
             void core.mutate(async () => {
                 const expectedVersion = core.authoringVersion;
                 const response = await core.deleteAtVersion(pdf.delete_url, form, expectedVersion);
@@ -336,43 +300,35 @@
                 if (!response?.pdf?.deleted || Number(response.pdf.id) !== Number(id)) throw core.invalid();
                 core.syncVersion(nextVersion);
                 pdfs.delete(Number(id));
-                render(Array.from(pdfs.values()));
-                resetCreate();
-                editor.hidden = true;
+                await refreshTable();
+                closeEditor();
                 core.notify(response.message || 'تم حذف المرفق');
             }, {feedback, form});
         });
 
-        if (window.Sortable) {
-            new Sortable(list, {
-                handle: '.studio-attachment__drag',
-                draggable: '.studio-attachment',
-                animation: 160,
-                ghostClass: 'is-dragging',
-                onEnd: event => {
-                    if (event.oldIndex === event.newIndex) return;
-                    if (keepPendingEditor()) return render(Array.from(pdfs.values()));
-                    const order = Array.from(list.querySelectorAll(':scope > .studio-attachment')).map(node => Number(node.dataset.pdfId));
-                    void core.mutate(async () => {
-                        const expectedVersion = core.authoringVersion;
-                        const response = await core.request(graph.reorder_url, {
-                            method: 'POST',
-                            headers: core.mutationHeaders(form, {'Content-Type': 'application/json'}),
-                            body: JSON.stringify({order, authoring_version: expectedVersion}),
-                        });
-                        const nextVersion = core.requireMutation(response, expectedVersion);
-                        if (!Array.isArray(response.pdfs)
-                            || response.pdfs.length !== order.length
-                            || response.pdfs.some(pdf => !validPdf(pdf))
-                            || response.pdfs.some((pdf, index) => Number(pdf.id) !== order[index])) throw core.invalid();
-                        core.syncVersion(nextVersion);
-                        render(response.pdfs);
-                        const editing = pdfs.get(Number(editingId));
-                        if (editing) form.elements.order.value = String(editing.order);
-                        core.notify(response.message || 'تم حفظ ترتيب المرفقات');
-                    }, {reloadOnError: true});
-                },
-            });
-        }
+        window.addEventListener('studio-attachments-reorder', event => {
+            if (Number(event.detail?.courseId) !== Number(core.studio.dataset.courseId)) return;
+            const order = event.detail.order.map(Number);
+            void core.mutate(async () => {
+                if (keepPendingEditor()) return refreshTable();
+                const expectedVersion = core.authoringVersion;
+                const response = await core.request(graph.reorder_url, {
+                    method: 'POST',
+                    headers: core.mutationHeaders(form, {'Content-Type': 'application/json'}),
+                    body: JSON.stringify({order, authoring_version: expectedVersion}),
+                });
+                const nextVersion = core.requireMutation(response, expectedVersion);
+                if (!Array.isArray(response.pdfs)
+                    || response.pdfs.length !== order.length
+                    || response.pdfs.some((pdf, index) => !validPdf(pdf) || Number(pdf.id) !== order[index])) throw core.invalid();
+                core.syncVersion(nextVersion);
+                pdfs.clear();
+                response.pdfs.forEach(pdf => pdfs.set(Number(pdf.id), pdf));
+                const editing = pdfs.get(Number(editingId));
+                if (editing) fieldState().$set('data.order', editing.order, false);
+                await refreshTable();
+                core.notify(response.message || 'تم حفظ ترتيب المرفقات');
+            }, {reloadOnError: true});
+        });
     });
 })(window, document);

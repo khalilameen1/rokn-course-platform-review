@@ -14,12 +14,6 @@ use Throwable;
 /** Incremental SSE decoding shared by live HTTP fragments and buffered responses. */
 final class OpenRouterEventStream
 {
-    private const UTF8_BOM = "\xEF\xBB\xBF";
-
-    private bool $atStreamStart = true;
-
-    private string $buffer = '';
-
     private string $content = '';
 
     private string $providerRequestId = '';
@@ -48,36 +42,29 @@ final class OpenRouterEventStream
         $this->lastEmittedAt = hrtime(true);
     }
 
-    public function append(string $chunk): void
+    public function accept(ServerSentEvent $event): void
     {
         $this->receivedFragments = true;
         if ($this->completed) {
             return;
         }
-        $this->buffer .= $chunk;
-        if ($this->atStreamStart) {
-            // WHATWG event streams may start with one BOM, split across transport writes.
-            if (strlen($this->buffer) < 3 && str_starts_with(self::UTF8_BOM, $this->buffer)) {
-                return;
-            }
-            if (str_starts_with($this->buffer, self::UTF8_BOM)) {
-                $this->buffer = substr($this->buffer, 3);
-            }
-            $this->atStreamStart = false;
+        $this->completed = $this->consumeSseEvent($event);
+        if (! $this->completed) {
+            $this->emitPartial();
         }
-        // Some gateways return a JSON rejection after opening an SSE response.
-        // Only a complete, explicit error envelope is authoritative here.
-        if (str_starts_with(ltrim($this->buffer), '{')) {
-            $this->rejectJsonError($this->buffer);
+    }
 
-            return;
-        }
-        foreach ($this->takeCompleteSseEvents() as $event) {
-            if ($this->consumeSseEvent($event)) {
-                $this->completed = true;
+    /** An already buffered HTTP response has no transport chunks to await. */
+    public function readBuffered(string $body): void
+    {
+        foreach (preg_split('/(?:\r\n){2,}|\n{2,}|\r{2,}/', $body) as $frame) {
+            if ($frame !== '') {
+                $this->rejectJsonError($frame);
+                $this->accept(new ServerSentEvent($frame));
+            }
+            if ($this->completed) {
                 break;
             }
-            $this->emitPartial();
         }
     }
 
@@ -98,17 +85,18 @@ final class OpenRouterEventStream
         } catch (JsonException) {
             return; // An incomplete chunk is not a provider rejection.
         }
-        if (! is_array($frame) || array_key_exists('choices', $frame)) {
-            return;
+        if (self::isErrorEnvelope($frame)) {
+            $this->throwProviderError($frame['error']);
         }
-        $error = $frame['error'] ?? null;
-        if (! is_array($error)
-            || ! (is_string($error['code'] ?? null) || is_int($error['code'] ?? null))
-            || trim((string) $error['code']) === ''
-            || ! is_string($error['message'] ?? null)) {
-            return;
-        }
-        $this->throwProviderError($error);
+    }
+
+    public static function isErrorEnvelope(mixed $frame): bool
+    {
+        $error = is_array($frame) ? ($frame['error'] ?? null) : null;
+
+        return is_array($error) && ! array_key_exists('choices', $frame)
+            && (is_string($error['code'] ?? null) || is_int($error['code'] ?? null))
+            && trim((string) $error['code']) !== '' && is_string($error['message'] ?? null);
     }
 
     public function captureGenerationId(string $generationId): void
@@ -134,10 +122,6 @@ final class OpenRouterEventStream
     public function finish(): array
     {
         try {
-            if (! $this->completed && trim($this->buffer) !== '') {
-                $this->completed = $this->consumeSseEvent($this->buffer);
-                $this->buffer = '';
-            }
             if (! $this->completed && ! filled($this->finishReason)) {
                 throw new AiProviderUnavailableException(
                     false,
@@ -169,25 +153,11 @@ final class OpenRouterEventStream
         }
     }
 
-    /** @return list<string> */
-    private function takeCompleteSseEvents(): array
+    private function consumeSseEvent(ServerSentEvent $event): bool
     {
-        $events = [];
-        while (preg_match('/\r\n\r\n|\n\n|\r\r/', $this->buffer, $match, PREG_OFFSET_CAPTURE)) {
-            $delimiter = (string) $match[0][0];
-            $offset = (int) $match[0][1];
-            $events[] = substr($this->buffer, 0, $offset);
-            $this->buffer = substr($this->buffer, $offset + strlen($delimiter));
-        }
-
-        return $events;
-    }
-
-    private function consumeSseEvent(string $event): bool
-    {
-        $payload = (new ServerSentEvent($event))->getData();
+        $payload = $event->getData();
         // Ignore keepalives but let an explicitly empty provider payload fail JSON decoding.
-        if ($payload === '' && ! preg_match('/(?:^|[\r\n])data:/', $event)) {
+        if ($payload === '' && ! preg_match('/(?:^|[\r\n])data:/', $event->getContent())) {
             return false;
         }
 

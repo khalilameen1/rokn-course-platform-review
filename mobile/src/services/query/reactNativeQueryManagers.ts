@@ -1,6 +1,9 @@
 import NetInfo, {type NetInfoState} from '@react-native-community/netinfo';
 import {focusManager, onlineManager} from '@tanstack/react-query';
 import {AppState, Platform, type AppStateStatus} from 'react-native';
+let playbackConnection: 'wifi' | 'cellular' | 'ethernet' | 'unknown' = 'unknown';
+export const currentNetworkType = () => playbackConnection;
+
 const isOnline = (
   state: Pick<NetInfoState, 'isConnected' | 'isInternetReachable'>,
 ) =>
@@ -29,6 +32,10 @@ export const installReactNativeQueryManagers = () => {
     return () => subscription.remove();
   });
   onlineManager.setEventListener(setOnline =>
-    NetInfo.addEventListener(state => setOnline(isOnline(state))),
+    NetInfo.addEventListener(state => {
+      const {type} = state;
+      playbackConnection = type === 'wifi' || type === 'cellular' || type === 'ethernet' ? type : 'unknown';
+      setOnline(isOnline(state));
+    }),
   );
 };

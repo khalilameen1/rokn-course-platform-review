@@ -1,0 +1,50 @@
+{
+  "@jsamr/counter-style@2.0.2": {
+    "gitHead": "bbbe8493ee314826d663a9145454df143cdcb1c6",
+    "integrity": "sha512-2mXudGVtSzVxWEA7B9jZLKjoXUeUFYDDtFrQoC0IFX9/Dszz4t1vZOmafi3JSw/FxD+udMQ+4TAFR8Qs0J3URQ==",
+    "license": "MIT",
+    "path": "scripts/licenses/upstream/jsamr-react-native-li-7149c20-LICENSE",
+    "sha256": "7149c207e3083f63e19352bcd98f86e61eee9a05a036c783f2085177d7044391",
+    "sourceUrl": "https://github.com/jsamr/react-native-li/blob/bbbe8493ee314826d663a9145454df143cdcb1c6/LICENSE"
+  },
+  "@jsamr/react-native-li@2.3.1": {
+    "gitHead": "859a03d8eb590fe2dbedb755a419cd3ab725d93b",
+    "integrity": "sha512-Qbo4NEj48SQ4k8FZJHFE2fgZDKTWaUGmVxcIQh3msg5JezLdTMMHuRRDYctfdHI6L0FZGObmEv3haWbIvmol8w==",
+    "license": "MIT",
+    "path": "scripts/licenses/upstream/jsamr-react-native-li-7149c20-LICENSE",
+    "sha256": "7149c207e3083f63e19352bcd98f86e61eee9a05a036c783f2085177d7044391",
+    "sourceUrl": "https://github.com/jsamr/react-native-li/blob/859a03d8eb590fe2dbedb755a419cd3ab725d93b/LICENSE"
+  },
+  "@native-html/css-processor@1.11.0": {
+    "gitHead": "5c28f79833124837308a704e360d5a909213e19b",
+    "integrity": "sha512-NnhBEbJX5M2gBGltPKOetiLlKhNf3OHdRafc8//e2ZQxXN8JaSW/Hy8cm94pnIckQxwaMKxrtaNT3x4ZcffoNQ==",
+    "license": "MIT",
+    "path": "scripts/licenses/upstream/native-html-core-f40b432-LICENSE",
+    "sha256": "f40b43225fa8e7a335bf1febd367adf1060722eab42eca6828603e6db89fe09c",
+    "sourceUrl": "https://github.com/native-html/core/blob/5c28f79833124837308a704e360d5a909213e19b/LICENSE"
+  },
+  "@native-html/transient-render-engine@11.2.3": {
+    "gitHead": "4c37d2915feb8c071d060b08d54f5ef5fd9c9afc",
+    "integrity": "sha512-zXwgA3gPUEmFs3I3syfnvDvS6WiUHXEE6jY09OBzK+trq7wkweOSFWIoyXiGkbXrozGYG0KY90YgPyr8Tg8Uyg==",
+    "license": "MIT",
+    "path": "scripts/licenses/upstream/native-html-core-f40b432-LICENSE",
+    "sha256": "f40b43225fa8e7a335bf1febd367adf1060722eab42eca6828603e6db89fe09c",
+    "sourceUrl": "https://github.com/native-html/core/blob/4c37d2915feb8c071d060b08d54f5ef5fd9c9afc/LICENSE"
+  },
+  "@react-native/virtualized-lists@0.72.8": {
+    "gitHead": "f3e7572a101932875ae9e40ca2d1db67f04dca00",
+    "integrity": "sha512-J3Q4Bkuo99k7mu+jPS9gSUSgq+lLRSI/+ahXNwV92XgJ/8UgOTxu2LPwhJnBk/sQKxq7E8WkZBnBiozukQMqrw==",
+    "license": "MIT",
+    "path": "scripts/licenses/upstream/facebook-react-native-cf9b178-LICENSE",
+    "sha256": "cf9b17822d1fcd4ff32ccbe14183386fb3adf6f2ff92dc184130823f7fc28173",
+    "sourceUrl": "https://github.com/facebook/react-native/blob/f3e7572a101932875ae9e40ca2d1db67f04dca00/packages/react-native/LICENSE"
+  },
+  "react-native-render-html@6.3.4": {
+    "gitHead": "1a429f4ef7d9677884cb914d5ee93183a7c4367d",
+    "integrity": "sha512-H2jSMzZjidE+Wo3qCWPUMU1nm98Vs2SGCvQCz/i6xf0P3Y9uVtG/b0sDbG/cYFir2mSYBYCIlS1Dv0WC1LjYig==",
+    "license": "BSD-2-Clause",
+    "path": "scripts/licenses/upstream/meliorence-react-native-render-html-4dfc860-LICENSE",
+    "sha256": "4dfc8608608246db041f26d4d51a28f218b5c3d517acfd5b622f0a7e22be73a8",
+    "sourceUrl": "https://github.com/meliorence/react-native-render-html/blob/1a429f4ef7d9677884cb914d5ee93183a7c4367d/LICENSE"
+  }
+}

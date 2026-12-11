@@ -78,6 +78,22 @@ final class MediaReconciliationService
         ];
     }
 
+    /** @return array{message: string, healthy: bool} */
+    public function probeForOperator(Lesson $lesson): array
+    {
+        $this->reconcileLesson($lesson, true, true);
+        $current = $lesson->fresh('mediaState');
+        $playable = $current?->hasReadyMediaState() === true;
+        $healthy = $playable && $current?->mediaState?->integrity_status === 'healthy';
+
+        return [
+            'healthy' => $healthy,
+            'message' => ! $playable
+                ? 'الفيديو غير متاح للمشاهدة الآن'
+                : ($healthy ? 'الفيديو جاهز للتشغيل' : 'الفيديو يعمل لكن توجد تفاصيل تحتاج مراجعة'),
+        ];
+    }
+
     /** Reconcile one freshly uploaded lesson without rescanning every video. */
     public function reconcileLesson(
         Lesson $lesson,

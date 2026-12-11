@@ -1,88 +1,12 @@
 {
   "schemaVersion": 2,
-  "generatedFrom": "Podfile.lock exact roots, CocoaPods SPEC CHECKSUMS, Pods/Manifest.lock, and installed source bytes",
+  "generatedFrom": "Retained installed source records matched by exact Pod version, source and SPEC CHECKSUM. Local slider source bound to its installed npm package and lock integrity. Manifest digest is the expected normalized Podfile.lock digest.",
   "podfileChecksum": "bc486f7163589e6fd01f35b3c3bd18386b55b0b9",
   "cocoapodsVersion": "1.16.2",
-  "manifestSha256": "b704279d0b22b2103d252122707705fe21cfe400a768ee2114121d23c1a39884",
-  "installedSourceCount": 135,
-  "dependencyCount": 137,
+  "manifestSha256": "848a44cf78918c2cc10738ad0e454e19ad21eaf336e029b6377a70d54f2a05d3",
+  "installedSourceCount": 125,
+  "dependencyCount": 127,
   "dependencies": [
-    {
-      "name": "AppAuth",
-      "version": "2.1.0",
-      "coordinate": "AppAuth@2.1.0",
-      "specChecksum": "3a08d0739dfbebc98104f5baa69d23201122bfd9",
-      "firstPartyGenerated": false,
-      "sourceKind": "cocoapods-trunk",
-      "externalSource": null,
-      "sourceReference": "https://cdn.cocoapods.org/Specs/b/b/9/AppAuth/2.1.0/AppAuth.podspec.json",
-      "specSha256": "97536d444e91c218069d9dd6cfa358f1fb4a9ae59860b8767c75257264e574f9",
-      "selectedLicenses": [
-        "Apache-2.0"
-      ],
-      "licenseMetadata": {
-        "type": "Apache License, Version 2.0",
-        "file": null
-      },
-      "homepage": "https://openid.github.io/AppAuth-iOS",
-      "source": {
-        "git": "https://github.com/openid/AppAuth-iOS.git",
-        "tag": "2.1.0"
-      },
-      "owningNpmPackage": null,
-      "exactLicenseSelection": null,
-      "legalDocumentSha256s": [
-        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b"
-      ],
-      "reviewedAbsence": null,
-      "installedLegalDocumentSha256s": [
-        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b"
-      ],
-      "installedSource": {
-        "kind": "pod-sandbox-source-tree",
-        "fileCount": 69,
-        "sourceLocation": "Pods/AppAuth",
-        "treeSha256": "90a796b829b23e323b46c13766986258e96845ee1eaa0bd14afe4c590603109e"
-      }
-    },
-    {
-      "name": "AppCheckCore",
-      "version": "11.3.2",
-      "coordinate": "AppCheckCore@11.3.2",
-      "specChecksum": "be8fce5469f68d7f6a29aa94b25f097409ff7fdc",
-      "firstPartyGenerated": false,
-      "sourceKind": "cocoapods-trunk",
-      "externalSource": null,
-      "sourceReference": "https://cdn.cocoapods.org/Specs/3/b/6/AppCheckCore/11.3.2/AppCheckCore.podspec.json",
-      "specSha256": "d8dd5914188ff511369274585e98d861483319eb7ce887c909461fffa7b12940",
-      "selectedLicenses": [
-        "Apache-2.0"
-      ],
-      "licenseMetadata": {
-        "type": "Apache-2.0",
-        "file": "LICENSE"
-      },
-      "homepage": "https://firebase.google.com",
-      "source": {
-        "git": "https://github.com/google/app-check.git",
-        "tag": "CocoaPods-11.3.2"
-      },
-      "owningNpmPackage": null,
-      "exactLicenseSelection": null,
-      "legalDocumentSha256s": [
-        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b"
-      ],
-      "reviewedAbsence": null,
-      "installedLegalDocumentSha256s": [
-        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b"
-      ],
-      "installedSource": {
-        "kind": "pod-sandbox-source-tree",
-        "fileCount": 85,
-        "sourceLocation": "Pods/AppCheckCore",
-        "treeSha256": "baf69cb55d123be7733fcc56c58e19da7724428387e4831b81174dd1df73d128"
-      }
-    },
     {
       "name": "BVLinearGradient",
       "version": "2.8.3",
@@ -303,48 +227,6 @@
         "npmCoordinate": "expo@55.0.32",
         "npmIntegrity": "sha512-w0Y4tstI6+s67Icsrw8/EHnqLPJEtYAikQq2UlWLN0cSEWmQOD5KuxSwmJmNf+4m5aUuWKExwr4B9pw8vLnpHQ==",
         "sourceLocation": "npm:expo@55.0.32"
-      }
-    },
-    {
-      "name": "ExpoAdapterGoogleSignIn",
-      "version": "16.1.2",
-      "coordinate": "ExpoAdapterGoogleSignIn@16.1.2",
-      "specChecksum": "3332ac2d96d803350f53f84047244b35e2efc994",
-      "firstPartyGenerated": false,
-      "sourceKind": "external",
-      "externalSource": {
-        "path": "../node_modules/@react-native-google-signin/google-signin/expo/ios"
-      },
-      "sourceReference": {
-        "path": "../node_modules/@react-native-google-signin/google-signin/expo/ios"
-      },
-      "specSha256": "2cca3e2cf29c730a23813d43dd3a914c3ceda4788cd1e39eae4d4f358e729375",
-      "selectedLicenses": [
-        "MIT"
-      ],
-      "licenseMetadata": {
-        "type": null,
-        "file": null
-      },
-      "owningNpmPackage": {
-        "coordinate": "@react-native-google-signin/google-signin@16.1.2",
-        "license": "MIT"
-      },
-      "upstreamLegalDocument": null,
-      "exactLicenseSelection": null,
-      "legalDocumentSha256s": [
-        "8f08c824b2bb54eda2b6ee6053d2eeed46877b3b7b2ef3f60fc2b9fa580f54b2",
-        "f1a3c53ad33fb021326fcb7764df848688bd93f1a4d9e415d9d4ff01f4ca1b32"
-      ],
-      "reviewedAbsence": null,
-      "installedLegalDocumentSha256s": [
-        "f1a3c53ad33fb021326fcb7764df848688bd93f1a4d9e415d9d4ff01f4ca1b32"
-      ],
-      "installedSource": {
-        "kind": "npm-lock-sri",
-        "npmCoordinate": "@react-native-google-signin/google-signin@16.1.2",
-        "npmIntegrity": "sha512-1hf4pRmpnS5t0dHtqU72Q1FmWzsCZR2Sm3uVQbbfMKeNPl5TKjpAsP6F8QTZ9L+Q6Cnn9tL9BXpDCb1nyutdCQ==",
-        "sourceLocation": "npm:@react-native-google-signin/google-signin@16.1.2"
       }
     },
     {
@@ -1168,244 +1050,6 @@
       }
     },
     {
-      "name": "GTMAppAuth",
-      "version": "5.0.0",
-      "coordinate": "GTMAppAuth@5.0.0",
-      "specChecksum": "9566e1a3451fd6967b58188fa15286fb6ae7914f",
-      "firstPartyGenerated": false,
-      "sourceKind": "cocoapods-trunk",
-      "externalSource": null,
-      "sourceReference": "https://cdn.cocoapods.org/Specs/2/c/c/GTMAppAuth/5.0.0/GTMAppAuth.podspec.json",
-      "specSha256": "cd3acdced9b41f604b7809817587489cfdceaf3e900301bde0187d3f0937d682",
-      "selectedLicenses": [
-        "Apache-2.0"
-      ],
-      "licenseMetadata": {
-        "type": "Apache",
-        "file": "LICENSE"
-      },
-      "homepage": "https://github.com/google/GTMAppAuth",
-      "source": {
-        "git": "https://github.com/google/GTMAppAuth.git",
-        "tag": "5.0.0"
-      },
-      "owningNpmPackage": null,
-      "exactLicenseSelection": {
-        "license": "Apache-2.0",
-        "reason": "The exact GTMAppAuth 5.0.0 podspec abbreviates its license as 'Apache'; the tagged LICENSE contains the reviewed Apache License 2.0 terms."
-      },
-      "legalDocumentSha256s": [
-        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b"
-      ],
-      "reviewedAbsence": null,
-      "installedLegalDocumentSha256s": [
-        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b"
-      ],
-      "installedSource": {
-        "kind": "pod-sandbox-source-tree",
-        "fileCount": 10,
-        "sourceLocation": "Pods/GTMAppAuth",
-        "treeSha256": "0dd74df4d21fc1c1a21bbbf504df36a4591eaca29d1c0f9aa77448e09370510b"
-      }
-    },
-    {
-      "name": "GTMSessionFetcher",
-      "version": "3.5.0",
-      "coordinate": "GTMSessionFetcher@3.5.0",
-      "specChecksum": "5aea5ba6bd522a239e236100971f10cb71b96ab6",
-      "firstPartyGenerated": false,
-      "sourceKind": "cocoapods-trunk",
-      "externalSource": null,
-      "sourceReference": "https://cdn.cocoapods.org/Specs/c/e/3/GTMSessionFetcher/3.5.0/GTMSessionFetcher.podspec.json",
-      "specSha256": "b31045e7ac33570d99b3cf01a8a27926726201070b6c19909f9a9bdb6de89db5",
-      "selectedLicenses": [
-        "Apache-2.0"
-      ],
-      "licenseMetadata": {
-        "type": "Apache",
-        "file": "LICENSE"
-      },
-      "homepage": "https://github.com/google/gtm-session-fetcher",
-      "source": {
-        "git": "https://github.com/google/gtm-session-fetcher.git",
-        "tag": "v3.5.0"
-      },
-      "owningNpmPackage": null,
-      "exactLicenseSelection": {
-        "license": "Apache-2.0",
-        "reason": "The exact GTMSessionFetcher 3.5.0 podspec abbreviates its license as 'Apache'; the installed LICENSE contains the reviewed Apache License 2.0 terms."
-      },
-      "legalDocumentSha256s": [
-        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b"
-      ],
-      "reviewedAbsence": null,
-      "installedLegalDocumentSha256s": [
-        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b"
-      ],
-      "installedSource": {
-        "kind": "pod-sandbox-source-tree",
-        "fileCount": 12,
-        "sourceLocation": "Pods/GTMSessionFetcher",
-        "treeSha256": "0a72b5d5a43044ec2151a51bd6e87225380d0074e89fbf5966a22b2334caa30a"
-      }
-    },
-    {
-      "name": "GoogleSignIn",
-      "version": "9.2.0",
-      "coordinate": "GoogleSignIn@9.2.0",
-      "specChecksum": "476a90b19668644a619caf79bd373f9f75a783ac",
-      "firstPartyGenerated": false,
-      "sourceKind": "cocoapods-trunk",
-      "externalSource": null,
-      "sourceReference": "https://cdn.cocoapods.org/Specs/d/4/0/GoogleSignIn/9.2.0/GoogleSignIn.podspec.json",
-      "specSha256": "2d230020d87ac7b529f1b6c8a7b4562acf8144bd7ae8841fdb740afd71fc179b",
-      "selectedLicenses": [
-        "Apache-2.0"
-      ],
-      "licenseMetadata": {
-        "type": "Apache",
-        "file": "LICENSE"
-      },
-      "homepage": "https://developers.google.com/identity/sign-in/ios/",
-      "source": {
-        "git": "https://github.com/google/GoogleSignIn-iOS.git",
-        "tag": "9.2.0"
-      },
-      "owningNpmPackage": null,
-      "exactLicenseSelection": {
-        "license": "Apache-2.0",
-        "reason": "The exact GoogleSignIn 9.2.0 podspec abbreviates its license as 'Apache'; the tagged LICENSE contains the reviewed Apache License 2.0 terms."
-      },
-      "legalDocumentSha256s": [
-        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b"
-      ],
-      "reviewedAbsence": null,
-      "installedLegalDocumentSha256s": [
-        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b"
-      ],
-      "installedSource": {
-        "kind": "pod-sandbox-source-tree",
-        "fileCount": 112,
-        "sourceLocation": "Pods/GoogleSignIn",
-        "treeSha256": "8d70c5438cf959891faeb7fa38fe580761774ab0adbd6e7fc78179ec05d25d97"
-      }
-    },
-    {
-      "name": "GoogleUtilities",
-      "version": "8.1.5",
-      "coordinate": "GoogleUtilities@8.1.5",
-      "specChecksum": "7dc09b3fa9ecb5c2298b952313d14628b61b9da3",
-      "firstPartyGenerated": false,
-      "sourceKind": "cocoapods-trunk",
-      "externalSource": null,
-      "sourceReference": "https://cdn.cocoapods.org/Specs/0/8/4/GoogleUtilities/8.1.5/GoogleUtilities.podspec.json",
-      "specSha256": "13d2a60aa8ef3f7e78a05bf9b5e7f74749f3a0ee6533b145c30e873c65a23ebc",
-      "selectedLicenses": [
-        "Apache-2.0"
-      ],
-      "licenseMetadata": {
-        "type": "Apache-2.0",
-        "file": "LICENSE"
-      },
-      "homepage": "https://github.com/google/GoogleUtilities",
-      "source": {
-        "git": "https://github.com/google/GoogleUtilities.git",
-        "tag": "CocoaPods-8.1.5"
-      },
-      "owningNpmPackage": null,
-      "exactLicenseSelection": null,
-      "legalDocumentSha256s": [
-        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b",
-        "d740c03bf4a62abc785a93c7ad5ef6c266124b979f7bb75e2eb80dad836d8f77"
-      ],
-      "reviewedAbsence": null,
-      "installedLegalDocumentSha256s": [
-        "d740c03bf4a62abc785a93c7ad5ef6c266124b979f7bb75e2eb80dad836d8f77"
-      ],
-      "installedSource": {
-        "kind": "pod-sandbox-source-tree",
-        "fileCount": 18,
-        "sourceLocation": "Pods/GoogleUtilities",
-        "treeSha256": "0c81fcb15d14e27848ff242ee84cea1ce3972a850c4c3e7eff6e22944832a5f6"
-      }
-    },
-    {
-      "name": "PromisesObjC",
-      "version": "2.4.1",
-      "coordinate": "PromisesObjC@2.4.1",
-      "specChecksum": "752c3227f599e3467650e47ea36f433eeb10c273",
-      "firstPartyGenerated": false,
-      "sourceKind": "cocoapods-trunk",
-      "externalSource": null,
-      "sourceReference": "https://cdn.cocoapods.org/Specs/0/b/5/PromisesObjC/2.4.1/PromisesObjC.podspec.json",
-      "specSha256": "4dea22040db52e0b720b16795ac72dbea72bdaa31828f00bf9960cb1d0c9978d",
-      "selectedLicenses": [
-        "Apache-2.0"
-      ],
-      "licenseMetadata": {
-        "type": "Apache-2.0",
-        "file": "LICENSE"
-      },
-      "homepage": "https://github.com/google/promises",
-      "source": {
-        "git": "https://github.com/google/promises.git",
-        "tag": "2.4.1"
-      },
-      "owningNpmPackage": null,
-      "exactLicenseSelection": null,
-      "legalDocumentSha256s": [
-        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b"
-      ],
-      "reviewedAbsence": null,
-      "installedLegalDocumentSha256s": [
-        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b"
-      ],
-      "installedSource": {
-        "kind": "pod-sandbox-source-tree",
-        "fileCount": 43,
-        "sourceLocation": "Pods/PromisesObjC",
-        "treeSha256": "38eae6b85f89bcb3c8ea96499ebd8b7654813cdecc01c2d2bdba36dcdf1916a0"
-      }
-    },
-    {
-      "name": "PromisesSwift",
-      "version": "2.4.1",
-      "coordinate": "PromisesSwift@2.4.1",
-      "specChecksum": "217dea0fd5d2ad65222a109c48698add13cc1c5b",
-      "firstPartyGenerated": false,
-      "sourceKind": "cocoapods-trunk",
-      "externalSource": null,
-      "sourceReference": "https://cdn.cocoapods.org/Specs/e/d/4/PromisesSwift/2.4.1/PromisesSwift.podspec.json",
-      "specSha256": "3713c3c00a6ac9a1bc7b6db5ea80d8052218bb48cc3de4e9c4a668713bcfcc3d",
-      "selectedLicenses": [
-        "Apache-2.0"
-      ],
-      "licenseMetadata": {
-        "type": "Apache-2.0",
-        "file": "LICENSE"
-      },
-      "homepage": "https://github.com/google/promises",
-      "source": {
-        "git": "https://github.com/google/promises.git",
-        "tag": "2.4.1"
-      },
-      "owningNpmPackage": null,
-      "exactLicenseSelection": null,
-      "legalDocumentSha256s": [
-        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b"
-      ],
-      "reviewedAbsence": null,
-      "installedLegalDocumentSha256s": [
-        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b"
-      ],
-      "installedSource": {
-        "kind": "pod-sandbox-source-tree",
-        "fileCount": 22,
-        "sourceLocation": "Pods/PromisesSwift",
-        "treeSha256": "7d3592cf3787f8b6a61809a951cc54a6080b80c213d2cbfe356e68f29bc2544b"
-      }
-    },
-    {
       "name": "RCT-Folly",
       "version": "2024.11.18.00",
       "coordinate": "RCT-Folly@2024.11.18.00",
@@ -1909,48 +1553,6 @@
         "npmCoordinate": "react-native-gesture-handler@2.30.0",
         "npmIntegrity": "sha512-5YsnKHGa0X9C8lb5oCnKm0fLUPM6CRduvUUw2Bav4RIj/C3HcFh4RIUnF8wgG6JQWCL1//gRx4v+LVWgcIQdGA==",
         "sourceLocation": "npm:react-native-gesture-handler@2.30.0"
-      }
-    },
-    {
-      "name": "RNGoogleSignin",
-      "version": "16.1.2",
-      "coordinate": "RNGoogleSignin@16.1.2",
-      "specChecksum": "ca05a4eb8b125c8a7bf93e1679f008faa0e5090c",
-      "firstPartyGenerated": false,
-      "sourceKind": "external",
-      "externalSource": {
-        "path": "../node_modules/@react-native-google-signin/google-signin"
-      },
-      "sourceReference": {
-        "path": "../node_modules/@react-native-google-signin/google-signin"
-      },
-      "specSha256": "50e4c8ec91bb448f4cb5d7dd291b0baea940607a5d3cb6230a96958cb9bb6493",
-      "selectedLicenses": [
-        "MIT"
-      ],
-      "licenseMetadata": {
-        "type": null,
-        "file": null
-      },
-      "owningNpmPackage": {
-        "coordinate": "@react-native-google-signin/google-signin@16.1.2",
-        "license": "MIT"
-      },
-      "upstreamLegalDocument": null,
-      "exactLicenseSelection": null,
-      "legalDocumentSha256s": [
-        "8f08c824b2bb54eda2b6ee6053d2eeed46877b3b7b2ef3f60fc2b9fa580f54b2",
-        "f1a3c53ad33fb021326fcb7764df848688bd93f1a4d9e415d9d4ff01f4ca1b32"
-      ],
-      "reviewedAbsence": null,
-      "installedLegalDocumentSha256s": [
-        "f1a3c53ad33fb021326fcb7764df848688bd93f1a4d9e415d9d4ff01f4ca1b32"
-      ],
-      "installedSource": {
-        "kind": "npm-lock-sri",
-        "npmCoordinate": "@react-native-google-signin/google-signin@16.1.2",
-        "npmIntegrity": "sha512-1hf4pRmpnS5t0dHtqU72Q1FmWzsCZR2Sm3uVQbbfMKeNPl5TKjpAsP6F8QTZ9L+Q6Cnn9tL9BXpDCb1nyutdCQ==",
-        "sourceLocation": "npm:@react-native-google-signin/google-signin@16.1.2"
       }
     },
     {
@@ -4868,44 +4470,6 @@
       }
     },
     {
-      "name": "RecaptchaInterop",
-      "version": "101.0.0",
-      "coordinate": "RecaptchaInterop@101.0.0",
-      "specChecksum": "11e0b637842dfb48308d242afc3f448062325aba",
-      "firstPartyGenerated": false,
-      "sourceKind": "cocoapods-trunk",
-      "externalSource": null,
-      "sourceReference": "https://cdn.cocoapods.org/Specs/c/1/1/RecaptchaInterop/101.0.0/RecaptchaInterop.podspec.json",
-      "specSha256": "85a30bf8eea0b8ebcf70558cc470b0bef50f891f8f4113acc55d224f079c1797",
-      "selectedLicenses": [
-        "Apache-2.0"
-      ],
-      "licenseMetadata": {
-        "type": "Apache-2.0",
-        "file": "LICENSE"
-      },
-      "homepage": "https://cloud.google.com/recaptcha-enterprise",
-      "source": {
-        "git": "https://github.com/google/interop-ios-for-google-sdks.git",
-        "tag": "CocoaPods-101.0.0"
-      },
-      "owningNpmPackage": null,
-      "exactLicenseSelection": null,
-      "legalDocumentSha256s": [
-        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b"
-      ],
-      "reviewedAbsence": null,
-      "installedLegalDocumentSha256s": [
-        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b"
-      ],
-      "installedSource": {
-        "kind": "pod-sandbox-source-tree",
-        "fileCount": 7,
-        "sourceLocation": "Pods/RecaptchaInterop",
-        "treeSha256": "fe81d56e7570c16086d2e53adfbcaf66168599294593202eb1f8e67dc08efc5c"
-      }
-    },
-    {
       "name": "SDWebImage",
       "version": "5.21.7",
       "coordinate": "SDWebImage@5.21.7",
@@ -5735,6 +5299,53 @@
       }
     },
     {
+      "name": "react-native-slider",
+      "version": "5.2.2",
+      "coordinate": "react-native-slider@5.2.2",
+      "specChecksum": "b6da628037c5138e48aee0874710e8752429d8ba",
+      "firstPartyGenerated": false,
+      "sourceKind": "external",
+      "externalSource": {
+        "path": "../node_modules/@react-native-community/slider"
+      },
+      "sourceReference": {
+        "path": "../node_modules/@react-native-community/slider"
+      },
+      "specSha256": "00404ab49188226c3d20c5909f2b4ba1147e0ab2922f3364d1d7cb8d9b0e5db4",
+      "selectedLicenses": [
+        "MIT"
+      ],
+      "licenseMetadata": {
+        "type": null,
+        "file": null
+      },
+      "owningNpmPackage": {
+        "coordinate": "@react-native-community/slider@5.2.2",
+        "license": "MIT"
+      },
+      "upstreamLegalDocument": {
+        "npmCoordinate": "@react-native-community/slider@5.2.2",
+        "gitHead": "76629d1f4051d31fab8495f71912c08e5e8c7cdf",
+        "integrity": "sha512-KdWURcFqHZ/nvQwt9S7P2PHBREl83GZeflWZU1VpR/qJ+lF/mdiOBZshJQztE2hBDgW5iBIrRb3RY9uAie5k/w==",
+        "path": "scripts/licenses/upstream/callstack-react-native-slider-LICENSE.md",
+        "sha256": "7d060af61ae5e95c26d620ce2d40fec91ff3175824e516905e8a61b4d94b07af",
+        "sourceUrl": "https://github.com/callstack/react-native-slider/blob/76629d1f4051d31fab8495f71912c08e5e8c7cdf/LICENSE.md"
+      },
+      "exactLicenseSelection": null,
+      "legalDocumentSha256s": [
+        "7d060af61ae5e95c26d620ce2d40fec91ff3175824e516905e8a61b4d94b07af",
+        "8f08c824b2bb54eda2b6ee6053d2eeed46877b3b7b2ef3f60fc2b9fa580f54b2"
+      ],
+      "reviewedAbsence": null,
+      "installedLegalDocumentSha256s": [],
+      "installedSource": {
+        "kind": "npm-lock-sri",
+        "npmCoordinate": "@react-native-community/slider@5.2.2",
+        "npmIntegrity": "sha512-KdWURcFqHZ/nvQwt9S7P2PHBREl83GZeflWZU1VpR/qJ+lF/mdiOBZshJQztE2hBDgW5iBIrRb3RY9uAie5k/w==",
+        "sourceLocation": "npm:@react-native-community/slider@5.2.2"
+      }
+    },
+    {
       "name": "react-native-video",
       "version": "6.18.0",
       "coordinate": "react-native-video@6.18.0",
@@ -5887,38 +5498,6 @@
         {
           "source": "canonical:Apache-2.0",
           "path": "node_modules/baseline-browser-mapping/LICENSE.txt"
-        },
-        {
-          "source": "installed-pod:AppAuth@2.1.0",
-          "path": "LICENSE"
-        },
-        {
-          "source": "installed-pod:AppCheckCore@11.3.2",
-          "path": "LICENSE"
-        },
-        {
-          "source": "installed-pod:GTMAppAuth@5.0.0",
-          "path": "LICENSE"
-        },
-        {
-          "source": "installed-pod:GTMSessionFetcher@3.5.0",
-          "path": "LICENSE"
-        },
-        {
-          "source": "installed-pod:GoogleSignIn@9.2.0",
-          "path": "LICENSE"
-        },
-        {
-          "source": "installed-pod:PromisesObjC@2.4.1",
-          "path": "LICENSE"
-        },
-        {
-          "source": "installed-pod:PromisesSwift@2.4.1",
-          "path": "LICENSE"
-        },
-        {
-          "source": "installed-pod:RecaptchaInterop@101.0.0",
-          "path": "LICENSE"
         }
       ]
     },
@@ -6077,6 +5656,16 @@
         {
           "source": "canonical:Boost-1.0",
           "path": "scripts/licenses/canonical/Boost-1.0.txt"
+        }
+      ]
+    },
+    {
+      "sha256": "7d060af61ae5e95c26d620ce2d40fec91ff3175824e516905e8a61b4d94b07af",
+      "text": "MIT License\n\nCopyright (c) 2019 react-native-community\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+      "sources": [
+        {
+          "source": "upstream:https://github.com/callstack/react-native-slider/blob/76629d1f4051d31fab8495f71912c08e5e8c7cdf/LICENSE.md",
+          "path": "scripts/licenses/upstream/callstack-react-native-slider-LICENSE.md"
         }
       ]
     },
@@ -6537,16 +6126,6 @@
       ]
     },
     {
-      "sha256": "d740c03bf4a62abc785a93c7ad5ef6c266124b979f7bb75e2eb80dad836d8f77",
-      "text": "Apache License\n                           Version 2.0, January 2004\n                        http://www.apache.org/licenses/\n\n   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION\n\n   1. Definitions.\n\n      \"License\" shall mean the terms and conditions for use, reproduction,\n      and distribution as defined by Sections 1 through 9 of this document.\n\n      \"Licensor\" shall mean the copyright owner or entity authorized by\n      the copyright owner that is granting the License.\n\n      \"Legal Entity\" shall mean the union of the acting entity and all\n      other entities that control, are controlled by, or are under common\n      control with that entity. For the purposes of this definition,\n      \"control\" means (i) the power, direct or indirect, to cause the\n      direction or management of such entity, whether by contract or\n      otherwise, or (ii) ownership of fifty percent (50%) or more of the\n      outstanding shares, or (iii) beneficial ownership of such entity.\n\n      \"You\" (or \"Your\") shall mean an individual or Legal Entity\n      exercising permissions granted by this License.\n\n      \"Source\" form shall mean the preferred form for making modifications,\n      including but not limited to software source code, documentation\n      source, and configuration files.\n\n      \"Object\" form shall mean any form resulting from mechanical\n      transformation or translation of a Source form, including but\n      not limited to compiled object code, generated documentation,\n      and conversions to other media types.\n\n      \"Work\" shall mean the work of authorship, whether in Source or\n      Object form, made available under the License, as indicated by a\n      copyright notice that is included in or attached to the work\n      (an example is provided in the Appendix below).\n\n      \"Derivative Works\" shall mean any work, whether in Source or Object\n      form, that is based on (or derived from) the Work and for which the\n      editorial revisions, annotations, elaborations, or other modifications\n      represent, as a whole, an original work of authorship. For the purposes\n      of this License, Derivative Works shall not include works that remain\n      separable from, or merely link (or bind by name) to the interfaces of,\n      the Work and Derivative Works thereof.\n\n      \"Contribution\" shall mean any work of authorship, including\n      the original version of the Work and any modifications or additions\n      to that Work or Derivative Works thereof, that is intentionally\n      submitted to Licensor for inclusion in the Work by the copyright owner\n      or by an individual or Legal Entity authorized to submit on behalf of\n      the copyright owner. For the purposes of this definition, \"submitted\"\n      means any form of electronic, verbal, or written communication sent\n      to the Licensor or its representatives, including but not limited to\n      communication on electronic mailing lists, source code control systems,\n      and issue tracking systems that are managed by, or on behalf of, the\n      Licensor for the purpose of discussing and improving the Work, but\n      excluding communication that is conspicuously marked or otherwise\n      designated in writing by the copyright owner as \"Not a Contribution.\"\n\n      \"Contributor\" shall mean Licensor and any individual or Legal Entity\n      on behalf of whom a Contribution has been received by Licensor and\n      subsequently incorporated within the Work.\n\n   2. Grant of Copyright License. Subject to the terms and conditions of\n      this License, each Contributor hereby grants to You a perpetual,\n      worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n      copyright license to reproduce, prepare Derivative Works of,\n      publicly display, publicly perform, sublicense, and distribute the\n      Work and such Derivative Works in Source or Object form.\n\n   3. Grant of Patent License. Subject to the terms and conditions of\n      this License, each Contributor hereby grants to You a perpetual,\n      worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n      (except as stated in this section) patent license to make, have made,\n      use, offer to sell, sell, import, and otherwise transfer the Work,\n      where such license applies only to those patent claims licensable\n      by such Contributor that are necessarily infringed by their\n      Contribution(s) alone or by combination of their Contribution(s)\n      with the Work to which such Contribution(s) was submitted. If You\n      institute patent litigation against any entity (including a\n      cross-claim or counterclaim in a lawsuit) alleging that the Work\n      or a Contribution incorporated within the Work constitutes direct\n      or contributory patent infringement, then any patent licenses\n      granted to You under this License for that Work shall terminate\n      as of the date such litigation is filed.\n\n   4. Redistribution. You may reproduce and distribute copies of the\n      Work or Derivative Works thereof in any medium, with or without\n      modifications, and in Source or Object form, provided that You\n      meet the following conditions:\n\n      (a) You must give any other recipients of the Work or\n          Derivative Works a copy of this License; and\n\n      (b) You must cause any modified files to carry prominent notices\n          stating that You changed the files; and\n\n      (c) You must retain, in the Source form of any Derivative Works\n          that You distribute, all copyright, patent, trademark, and\n          attribution notices from the Source form of the Work,\n          excluding those notices that do not pertain to any part of\n          the Derivative Works; and\n\n      (d) If the Work includes a \"NOTICE\" text file as part of its\n          distribution, then any Derivative Works that You distribute must\n          include a readable copy of the attribution notices contained\n          within such NOTICE file, excluding those notices that do not\n          pertain to any part of the Derivative Works, in at least one\n          of the following places: within a NOTICE text file distributed\n          as part of the Derivative Works; within the Source form or\n          documentation, if provided along with the Derivative Works; or,\n          within a display generated by the Derivative Works, if and\n          wherever such third-party notices normally appear. The contents\n          of the NOTICE file are for informational purposes only and\n          do not modify the License. You may add Your own attribution\n          notices within Derivative Works that You distribute, alongside\n          or as an addendum to the NOTICE text from the Work, provided\n          that such additional attribution notices cannot be construed\n          as modifying the License.\n\n      You may add Your own copyright statement to Your modifications and\n      may provide additional or different license terms and conditions\n      for use, reproduction, or distribution of Your modifications, or\n      for any such Derivative Works as a whole, provided Your use,\n      reproduction, and distribution of the Work otherwise complies with\n      the conditions stated in this License.\n\n   5. Submission of Contributions. Unless You explicitly state otherwise,\n      any Contribution intentionally submitted for inclusion in the Work\n      by You to the Licensor shall be under the terms and conditions of\n      this License, without any additional terms or conditions.\n      Notwithstanding the above, nothing herein shall supersede or modify\n      the terms of any separate license agreement you may have executed\n      with Licensor regarding such Contributions.\n\n   6. Trademarks. This License does not grant permission to use the trade\n      names, trademarks, service marks, or product names of the Licensor,\n      except as required for reasonable and customary use in describing the\n      origin of the Work and reproducing the content of the NOTICE file.\n\n   7. Disclaimer of Warranty. Unless required by applicable law or\n      agreed to in writing, Licensor provides the Work (and each\n      Contributor provides its Contributions) on an \"AS IS\" BASIS,\n      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or\n      implied, including, without limitation, any warranties or conditions\n      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A\n      PARTICULAR PURPOSE. You are solely responsible for determining the\n      appropriateness of using or redistributing the Work and assume any\n      risks associated with Your exercise of permissions under this License.\n\n   8. Limitation of Liability. In no event and under no legal theory,\n      whether in tort (including negligence), contract, or otherwise,\n      unless required by applicable law (such as deliberate and grossly\n      negligent acts) or agreed to in writing, shall any Contributor be\n      liable to You for damages, including any direct, indirect, special,\n      incidental, or consequential damages of any character arising as a\n      result of this License or out of the use or inability to use the\n      Work (including but not limited to damages for loss of goodwill,\n      work stoppage, computer failure or malfunction, or any and all\n      other commercial damages or losses), even if such Contributor\n      has been advised of the possibility of such damages.\n\n   9. Accepting Warranty or Additional Liability. While redistributing\n      the Work or Derivative Works thereof, You may choose to offer,\n      and charge a fee for, acceptance of support, warranty, indemnity,\n      or other liability obligations and/or rights consistent with this\n      License. However, in accepting such obligations, You may act only\n      on Your own behalf and on Your sole responsibility, not on behalf\n      of any other Contributor, and only if You agree to indemnify,\n      defend, and hold each Contributor harmless for any liability\n      incurred by, or claims asserted against, such Contributor by reason\n      of your accepting any such warranty or additional liability.\n\n   END OF TERMS AND CONDITIONS\n\n   APPENDIX: How to apply the Apache License to your work.\n\n      To apply the Apache License to your work, attach the following\n      boilerplate notice, with the fields enclosed by brackets \"[]\"\n      replaced with your own identifying information. (Don't include\n      the brackets!)  The text should be enclosed in the appropriate\n      comment syntax for the file format. We also recommend that a\n      file or class name and description of purpose be included on the\n      same \"printed page\" as the copyright notice for easier\n      identification within third-party archives.\n\n   Copyright [yyyy] [name of copyright owner]\n\n   Licensed under the Apache License, Version 2.0 (the \"License\");\n   you may not use this file except in compliance with the License.\n   You may obtain a copy of the License at\n\n       http://www.apache.org/licenses/LICENSE-2.0\n\n   Unless required by applicable law or agreed to in writing, software\n   distributed under the License is distributed on an \"AS IS\" BASIS,\n   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n   See the License for the specific language governing permissions and\n   limitations under the License.\n\n================================================================================\n\nCopyright (c) 2017 Landon J. Fuller <landon@landonf.org>\nAll rights reserved.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of\nthis software and associated documentation files (the \"Software\"), to deal in\nthe Software without restriction, including without limitation the rights to\nuse, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of\nthe Software, and to permit persons to whom the Software is furnished to do so,\nsubject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS\nFOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR\nCOPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER\nIN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN\nCONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
-      "sources": [
-        {
-          "source": "installed-pod:GoogleUtilities@8.1.5",
-          "path": "LICENSE"
-        }
-      ]
-    },
-    {
       "sha256": "ed1bbb0f45e47aad55abcfadbce9fb60beec13a755cb6d048ced5189ce917a46",
       "text": "MIT License\n\nCopyright (c) 2024 nobody\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
       "sources": [
@@ -6556,24 +6135,6 @@
         },
         {
           "source": "npm:react-native-worklets@0.7.4",
-          "path": "LICENSE"
-        }
-      ]
-    },
-    {
-      "sha256": "f1a3c53ad33fb021326fcb7764df848688bd93f1a4d9e415d9d4ff01f4ca1b32",
-      "text": "The MIT License (MIT)\n\nCopyright (c) 2015 Apptailor\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
-      "sources": [
-        {
-          "source": "installed-pod:ExpoAdapterGoogleSignIn@16.1.2",
-          "path": "LICENSE"
-        },
-        {
-          "source": "installed-pod:RNGoogleSignin@16.1.2",
-          "path": "LICENSE"
-        },
-        {
-          "source": "npm:@react-native-google-signin/google-signin@16.1.2",
           "path": "LICENSE"
         }
       ]

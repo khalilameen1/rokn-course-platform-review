@@ -81,7 +81,19 @@ export const responseConfig = async (config: InternalAxiosRequestConfig) => {
 
   config.headers.set('Accept-Language', 'ar');
   attachRequestIdentity(config);
-  if (method === 'post' && !config.headers.has('X-Rokn-Trainer-Flow')) {
+  const path = String(config.url || '').split('?')[0];
+  const trainerRequest =
+    method === 'post' &&
+    /(?:^|\/)(?:courses\/[^/]+\/chat(?:\/attachments)?|projects\/[^/]+\/submissions(?:\/uploads)?|project-submissions\/[^/]+\/(?:report|review)\/retry|project-feedback-threads\/[^/]+\/(?:messages|attachments))\/?$/.test(
+      path,
+    );
+  const readingUploadSlots =
+    method === 'get' &&
+    /(?:^|\/)projects\/[^/]+\/submissions\/uploads\/?$/.test(path);
+  if (
+    (trainerRequest || readingUploadSlots) &&
+    !config.headers.has('X-Rokn-Trainer-Flow')
+  ) {
     config.headers.set('X-Rokn-Trainer-Flow', 'on-demand');
   }
   config.headers.set('X-Rokn-Platform', Platform.OS);
@@ -92,7 +104,8 @@ export const responseConfig = async (config: InternalAxiosRequestConfig) => {
   }
   config.headers.set('X-Rokn-App-Version', appConfig.expo.version);
   const build = appBuildNumber();
-  if (build !== undefined) config.headers.set('X-Rokn-App-Build', String(build));
+  if (build !== undefined)
+    config.headers.set('X-Rokn-App-Build', String(build));
   else config.headers.delete('X-Rokn-App-Build');
 
   let apiToken = requestConfig.roknSessionToken;

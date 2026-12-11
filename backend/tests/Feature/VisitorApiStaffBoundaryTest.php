@@ -14,6 +14,13 @@ final class VisitorApiStaffBoundaryTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_catalogue_get_does_not_create_visitor_rows(): void
+    {
+        $this->withHeaders(['X-Rokn-Platform' => 'android', 'User-Agent' => 'okhttp'])
+            ->getJson('/api/v1/courses/list')->assertOk();
+        $this->assertDatabaseCount('visitors', 0);
+    }
+
     public function test_operations_reader_uses_the_api_guard_without_a_dashboard_cookie(): void
     {
         $owner = User::query()->forceCreate(['role' => 'admin', 'active' => true]);
@@ -24,8 +31,8 @@ final class VisitorApiStaffBoundaryTest extends TestCase
         $role->givePermissionTo('operations.read');
         $service->assign($owner, $operator->id, [$role->id]);
         $this->assertGuest('web');
-        $this->actingAs($operator, 'api')->getJson('/api/v1/visitors/recent')->assertOk()->assertJsonPath('success', true);
-        $this->getJson('/api/v1/visitors/stats')->assertOk()->assertJsonPath('data.total_visitors', 0);
+        $this->withToken($operator->generateApiToken())->getJson('/api/v1/visitors/recent')->assertOk()->assertJsonPath('success', true);
+        $this->getJson('/api/v1/visitors/stats')->assertOk()->assertJsonPath('data.total_visitors', 0)->assertJsonPath('data.historical_only', true);
         $this->assertGuest('web');
     }
 

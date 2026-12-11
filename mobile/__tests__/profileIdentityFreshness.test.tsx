@@ -1,3 +1,4 @@
+jest.mock('../src/navigation/rootNavigation', () => ({}));
 import React from 'react';
 import {Text, View} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';

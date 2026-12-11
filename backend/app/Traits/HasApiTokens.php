@@ -7,10 +7,20 @@ namespace App\Traits;
 use App\Models\ApiToken;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\HasApiTokens as SanctumTokens;
 
 trait HasApiTokens
 {
+    use SanctumTokens;
+
+    /** @return HasMany<ApiToken, $this> */
+    public function tokens(): HasMany
+    {
+        return $this->apiTokens();
+    }
+
     /** @return HasMany<ApiToken, $this> */
     public function apiTokens(): HasMany
     {
@@ -20,7 +30,8 @@ trait HasApiTokens
     public function generateApiToken(
         ?string $verifiedSocialProvider = null,
         ?string $verifiedSocialProviderUserId = null,
-        array $session = []
+        array $session = [],
+        ?string $brokerSession = null
     ): string {
         $verifiedSocialProvider = strtolower(trim((string) $verifiedSocialProvider));
         $verifiedSocialProviderUserId = trim((string) $verifiedSocialProviderUserId);
@@ -29,40 +40,32 @@ trait HasApiTokens
             $verifiedSocialProviderUserId = null;
         }
 
-        for ($attempt = 0; $attempt < 5; $attempt++) {
-            $plainToken = bin2hex(random_bytes(40));
+        return retry(5, fn (): string => DB::transaction(function () use ($verifiedSocialProvider, $verifiedSocialProviderUserId, $session, $brokerSession): string {
+            $issued = $this->createToken('app', ['*'], now()->addDays(
+                (int) config('multiple-tokens-auth.token.life_length', 60)
+            ));
+            $attributes = [
+                'issued_at' => now(),
+                'session_id' => (string) Str::uuid(),
+                'broker_session' => $brokerSession,
+                'device_id' => $this->sessionDeviceId($session),
+                'platform' => $this->sessionPlatform($session),
+                'device_class' => $this->sessionDeviceClass($session),
+                'app_version' => $this->sessionValue($session['app_version'] ?? '', 32) ?: null,
+                'app_build' => $this->sessionValue($session['app_build'] ?? '', 16) ?: null,
+                // A linked account can be verified through more than one
+                // provider. Bind the identity used for this login to this
+                // bearer instead of reading a mutable provider from users.
+                'auth_provider' => $verifiedSocialProvider,
+                'auth_provider_user_id' => $verifiedSocialProviderUserId,
+                'last_used_at' => now(),
+            ];
+            $issued->accessToken->forceFill($attributes)->save();
 
-            try {
-                $attributes = [
-                    'token' => hash('sha256', $plainToken),
-                    'issued_at' => now(),
-                    'expired_at' => now()->addDays(
-                        (int) config('multiple-tokens-auth.token.life_length', 60)
-                    ),
-                    'session_id' => (string) Str::uuid(),
-                    'device_id' => $this->sessionDeviceId($session),
-                    'platform' => $this->sessionPlatform($session),
-                    'device_class' => $this->sessionDeviceClass($session),
-                    'app_version' => $this->sessionValue($session['app_version'] ?? '', 32) ?: null,
-                    'app_build' => $this->sessionValue($session['app_build'] ?? '', 16) ?: null,
-                    // A linked account can be verified through more than one
-                    // provider. Bind the identity used for this login to this
-                    // bearer instead of reading a mutable provider from users.
-                    'auth_provider' => $verifiedSocialProvider,
-                    'auth_provider_user_id' => $verifiedSocialProviderUserId,
-                    'last_used_at' => now(),
-                ];
-                $this->apiTokens()->create($attributes);
-
-                return $plainToken;
-            } catch (QueryException $exception) {
-                if ($attempt === 4) {
-                    throw $exception;
-                }
-            }
-        }
-
-        throw new \RuntimeException('Unable to issue a unique API token.');
+            // Session rotation addresses this row by the bearer hash. Sanctum
+            // also accepts its unprefixed token, preserving that contract.
+            return Str::after($issued->plainTextToken, '|');
+        }), 0, static fn (\Throwable $exception): bool => $exception instanceof QueryException);
     }
 
     public function purgeApiTokens(): void

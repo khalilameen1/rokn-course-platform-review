@@ -4,14 +4,15 @@
         @continue($language === 'en' && ! ($enableEnglish ?? false))
         @php($name = 'name_'.$language)
         @php($description = 'description_'.$language)
-        <label for="{{ $name }}">{{ $label }}</label>
+        <x-filament-forms::field-wrapper :id="$name" :label="$label" :required="$language === 'ar'">
         <x-filament::input.wrapper :valid="!$errors->has($name)">
             <x-filament::input :id="$name" :name="$name" type="text" :required="$language === 'ar'"
                 :value="old($name, $course->{$name} ?? '')" />
         </x-filament::input.wrapper>
+        </x-filament-forms::field-wrapper>
         @error($name)<p role="alert">{{ $message }}</p>@enderror
         <label for="{{ $description }}">{{ $language === 'ar' ? 'وصف الكورس' : 'وصف الكورس بالإنجليزية' }}</label>
-        <textarea id="{{ $description }}" name="{{ $description }}" class="form-control-modern" rows="4">{{ old($description, $course->{$description} ?? '') }}</textarea>
+        <x-filament::input.wrapper><textarea id="{{ $description }}" name="{{ $description }}" class="fi-input" rows="4">{{ old($description, $course->{$description} ?? '') }}</textarea></x-filament::input.wrapper>
         @error($description)<p role="alert">{{ $message }}</p>@enderror
     @endforeach
     @foreach(['ar' => 'كلمات البحث العربية', 'en' => 'كلمات البحث الإنجليزية'] as $language => $label)

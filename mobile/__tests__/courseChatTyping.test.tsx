@@ -1,3 +1,4 @@
+import {layoutCoachChat, copyCoachReply} from './helpers/coachChatLayout';
 import React from 'react';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {TextInput} from 'react-native';
@@ -21,7 +22,6 @@ it('keeps history untouched during typing and copies the updated reply on reques
   }));
   const noop = jest.fn();
   const props = {
-    courseId: '52',
     answerPending: false,
     assistantPresence: 'ready' as const,
     attachmentLimit: 0,
@@ -49,31 +49,28 @@ it('keeps history untouched during typing and copies the updated reply on reques
       />
     );
   }
-  await act(async () => {
-    tree = renderer.create(view(''));
-  });
-  expect(reads.size).toBe(20);
-  reads.clear();
-  let input = '';
-  for (const char of 'وضح أكتر') {
-    input += char;
-    await act(async () => tree.update(view(input)));
-    expect(tree.root.findByType(TextInput).props.value).toBe(input);
-    expect(reads.size).toBe(0);
-  }
-  const updated = messages.map((message, i) =>
-    i === 1 ? {...message, text: 'الرد الجديد'} : message,
-  );
-  await act(async () => tree.update(view(input, updated)));
-  const buttons = (label: string) =>
-    tree.root.findAll(
-      node =>
-        node.props.accessibilityLabel === label &&
-        typeof node.props.onPress === 'function',
+  try {
+    await act(async () => {
+      tree = renderer.create(view(''));
+    });
+    layoutCoachChat(tree);
+    expect(reads.size).toBe(20);
+    reads.clear();
+    let input = '';
+    for (const char of 'وضح أكتر') {
+      input += char;
+      await act(async () => tree.update(view(input)));
+      expect(tree.root.findByType(TextInput).props.value).toBe(input);
+      expect(reads.size).toBe(0);
+    }
+    const updated = messages.map((message, i) =>
+      i === 1 ? {...message, text: 'الرد الجديد'} : message,
     );
-  expect(buttons('نسخ الرسالة')).toHaveLength(0);
-  await act(async () => buttons('إجراءات الرد')[0].props.onPress());
-  await act(async () => buttons('نسخ الرسالة')[0].props.onPress());
-  expect(Clipboard.setString).toHaveBeenCalledWith('الرد الجديد');
-  await act(async () => tree.unmount());
+    await act(async () => tree.update(view(input, updated)));
+    expect(copyCoachReply(tree, 'الرد الجديد')).toBe(true);
+    expect(Clipboard.setString).toHaveBeenCalledWith('الرد الجديد');
+  } finally {
+    await act(async () => tree?.unmount());
+    await new Promise<void>(resolve => setImmediate(resolve));
+  }
 });

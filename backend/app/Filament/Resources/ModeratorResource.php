@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
-use App\Support\StaffPasswordPolicy;
 use App\Auth\AdminPermissionMatrix;
 use App\Models\User;
 use App\Rules\BcryptPasswordLength;
 use App\Support\BusinessClock;
+use App\Support\DatabaseCapabilities;
+use App\Support\StaffPasswordPolicy;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -50,6 +51,12 @@ final class ModeratorResource extends DomainResource
         if ($action === 'create' && ! self::canManageCredentials()) {
             return Response::deny();
         }
+        if ($action === 'update' && $record instanceof User) {
+            $actor = auth('web')->user();
+
+            return $actor instanceof User && app(AdminPermissionMatrix::class)->canManageContentStaff($actor, $record)
+                ? Response::allow() : Response::deny();
+        }
 
         return in_array($action, ['viewAny', 'view', 'create', 'update'], true) ? parent::getAuthorizationResponse($action, $record) : Response::deny();
     }
@@ -70,7 +77,8 @@ final class ModeratorResource extends DomainResource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->where('role', 'moderator');
+        return parent::getEloquentQuery()->where('role', 'moderator')
+            ->when(DatabaseCapabilities::hasTable('staff_members'), fn (Builder $query): Builder => $query->with(['staffMember.roles.permissions', 'staffMember.permissions']));
     }
 
     public static function draftFields(): array
@@ -105,9 +113,10 @@ final class ModeratorResource extends DomainResource
     public static function table(Table $table): Table
     {
         return $table->columns([
-            TextColumn::make('name_ar')->label('المسؤول')->searchable(['name_ar', 'name_en', 'email'])->wrap()
+            TextColumn::make('name_ar')->label('المسؤول')->searchable(['name_ar', 'name_en'])->wrap()
                 ->description(fn (User $record): string => '#'.$record->id.' · '.($record->active ? 'نشط' : 'موقوف')),
-            TextColumn::make('email')->label('بريد تسجيل الدخول')->copyable()->extraAttributes(['dir' => 'ltr'])->visibleFrom('md'),
+            TextColumn::make('email')->label('بريد تسجيل الدخول')->copyable()->searchable(fn (): bool => self::canManageCredentials())
+                ->visible(fn (): bool => self::canManageCredentials())->extraAttributes(['dir' => 'ltr'])->visibleFrom('md'),
             TextColumn::make('last_dashboard_login_at')->label('آخر دخول بتوقيت القاهرة')->dateTime('Y-m-d H:i')->timezone(BusinessClock::timezoneName())->placeholder('لم يدخل بعد')->visibleFrom('md'),
         ])->recordActions([EditAction::make()])->defaultSort('id', 'desc')->poll('30s')->defaultPaginationPageOption(25)
             ->emptyStateHeading('لم تُضف حسابات محتوى بعد')->emptyStateDescription('');

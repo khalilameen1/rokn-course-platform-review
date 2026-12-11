@@ -11,7 +11,11 @@ import {
 } from 'react-native';
 import CourseCarousel from '../../components/view/CourseCarousel';
 import CoursesSection from '../../components/view/CoursesSection';
-import {ResponsiveFrame, StatusView} from '../../components/ui/PremiumUI';
+import {
+  ResponsiveFrame,
+  SectionHeading,
+  StatusView,
+} from '../../components/ui/PremiumUI';
 import {CatalogueSkeleton} from '../../components/ui/Skeleton';
 import {
   Accessibility,
@@ -38,6 +42,7 @@ type HomeCatalogueFeedProps = {
   staleNotice: string;
   onLoadMore: () => void;
   onOpenCourse: (course: Course) => void;
+  onOpenRow: (title: string, classificationId: string) => void;
   onRefresh: () => void | Promise<void>;
 };
 
@@ -74,6 +79,7 @@ const HomeCatalogueFeed = memo<HomeCatalogueFeedProps>(
     staleNotice,
     onLoadMore,
     onOpenCourse,
+    onOpenRow,
     onRefresh,
   }) => (
     <>
@@ -113,14 +119,26 @@ const HomeCatalogueFeed = memo<HomeCatalogueFeedProps>(
 
       {!loading && !error && !hasSearchQuery ? (
         <>
-          {sections.map(section => (
-            <CoursesSection
-              data={section.data}
-              key={section.id}
-              onCoursePress={onOpenCourse}
-              title={section.title}
-            />
-          ))}
+          {sections.map(section =>
+            section.data.length ? (
+              <CoursesSection
+                data={section.data}
+                key={section.id}
+                onCoursePress={onOpenCourse}
+                title={section.title}
+              />
+            ) : (
+              <ResponsiveFrame key={section.id}>
+                <SectionHeading
+                  title={section.title}
+                  actionLabel="عرض الكورسات"
+                  onAction={() =>
+                    onOpenRow(section.title, section.classificationId)
+                  }
+                />
+              </ResponsiveFrame>
+            ),
+          )}
         </>
       ) : null}
 

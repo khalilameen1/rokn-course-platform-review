@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Filament\Resources\ClassificationResource\Pages\EditClassification;
+use App\Filament\Resources\ClassificationResource\Pages\ListClassifications;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Models\Classification;
 use App\Models\Course;
@@ -94,15 +95,8 @@ final class CourseStagedClassificationMergeTest extends TestCase
         $this->actingAs($administrator, 'web');
 
         Filament::setCurrentPanel(Filament::getPanel('operations'));
-        $edit = Livewire::test(EditClassification::class, ['record' => $row->id]);
-        $this->put(route('admin.classifications.update', $row), [
-            'name_ar' => $row->name_ar,
-            'name_en' => $row->name_en,
-            'show_on_home' => '1',
-            'home_order' => (int) $row->home_order,
-            'course_ids' => [],
-            'editor_version' => (string) $edit->get('editorVersion'),
-        ])->assertRedirect(route('admin.classifications.index'));
+        Livewire::test(EditClassification::class, ['record' => $row->id])
+            ->fillForm(['course_ids' => []])->call('save')->assertHasNoFormErrors();
 
         self::assertFalse($canonical->fresh()->classifications()->whereKey($row->id)->exists());
         self::assertTrue(
@@ -111,9 +105,7 @@ final class CourseStagedClassificationMergeTest extends TestCase
         );
 
         if ($deleteRow) {
-            $this->delete(route('admin.classifications.destroy', $row))
-                ->assertRedirect(route('admin.classifications.index'))
-                ->assertSessionMissing('error');
+            Livewire::test(ListClassifications::class)->callTableAction('remove', $row)->assertNotified('تم الحذف');
             $this->assertDatabaseMissing('classifications', ['id' => $row->id]);
         }
 

@@ -16,16 +16,17 @@ class HomeController extends Controller
 {
     public function index(ReportPeriodRequest $request, AdminPermissionMatrix $permissions): RedirectResponse
     {
+        $filters = $request->validated();
+        if (isset($filters['period']) && FinancialOverview::canAccess()) {
+            return redirect(FinancialOverview::getUrl(['filters' => ['period' => $filters['period']]]));
+        }
+
         if (! $permissions->isAdministrator($request->user())) {
             return redirect(ContentWorkspace::canAccess()
                 ? ContentWorkspace::getUrl(['page' => max(1, (int) $request->query('page', 1))])
                 : Dashboard::getUrl());
         }
 
-        $filters = $request->validated();
-
-        return redirect(isset($filters['period'])
-            ? FinancialOverview::getUrl(['filters' => ['period' => $filters['period']]])
-            : Dashboard::getUrl());
+        return redirect(Dashboard::getUrl());
     }
 }

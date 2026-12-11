@@ -1,6 +1,6 @@
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
-import Svg, {Path} from 'react-native-svg';
 import {RasterImage as Image} from '../../../components/ui/RasterImage';
 import {
   Palette,
@@ -57,21 +57,7 @@ export const PortfolioDraftMediaList = ({
               disabled={disabled}
               onPress={() => onRemove(file)}
               style={[styles.remove, disabled && styles.disabled]}>
-              <Svg
-                accessible={false}
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-                width={18}
-                height={18}
-                viewBox="0 0 24 24">
-                <Path
-                  d="m6 6 12 12M6 18 18 6"
-                  fill="none"
-                  stroke={Palette.text}
-                  strokeWidth={1.8}
-                  strokeLinecap="round"
-                />
-              </Svg>
+              <X accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" size={18} color={Palette.text} strokeWidth={1.8} />
             </Pressable>
             <Text numberOfLines={1} style={styles.name}>
               {name}

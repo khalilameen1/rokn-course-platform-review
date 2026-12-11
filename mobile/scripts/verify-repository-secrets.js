@@ -38,18 +38,14 @@ function sensitivePathRule(relativePath) {
   return null;
 }
 
+const providerPatterns = Object.entries(require('../../tools/security/provider-patterns.json'));
+
 const contentRules = [
   [
     'private_key_material',
     /-----BEGIN(?: RSA| EC| OPENSSH| DSA| ENCRYPTED)? PRIVATE KEY-----/,
   ],
-  ['aws_access_key', /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
-  [
-    'github_access_token',
-    /\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/,
-  ],
-  ['slack_access_token', /\bxox[baprs]-[A-Za-z0-9-]{20,}\b/],
-  ['stripe_live_secret', /\b(?:sk|rk)_live_[A-Za-z0-9]{16,}\b/],
+  ...providerPatterns.map(([rule, pattern]) => [rule, new RegExp('\\b' + pattern + '\\b')]),
   [
     'firebase_legacy_server_key',
     /\bAAAA[A-Za-z0-9_-]{7,}:[A-Za-z0-9_-]{20,}\b/,
@@ -66,13 +62,7 @@ const historyContentPatterns = [
     'private_key_material',
     '-----BEGIN( RSA| EC| OPENSSH| DSA| ENCRYPTED)? PRIVATE KEY-----',
   ],
-  ['aws_access_key', '(AKIA|ASIA)[0-9A-Z]{16}'],
-  [
-    'github_access_token',
-    '(gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})',
-  ],
-  ['slack_access_token', 'xox[baprs]-[A-Za-z0-9-]{20,}'],
-  ['stripe_live_secret', '(sk|rk)_live_[A-Za-z0-9]{16,}'],
+  ...providerPatterns,
   ['firebase_legacy_server_key', 'AAAA[A-Za-z0-9_-]{7,}:[A-Za-z0-9_-]{20,}'],
   ['google_api_key', 'AIza[0-9A-Za-z_-]{35}'],
   [
@@ -578,7 +568,7 @@ function historyContentIssues(root, commits, sharedGitleaks = false) {
     }
 
     for (const [rule, pattern] of historyContentPatterns) {
-      if (sharedGitleaks && ['aws_access_key', 'github_access_token', 'stripe_live_secret', 'slack_access_token'].includes(rule)) continue;
+      if (sharedGitleaks && providerPatterns.some(([id]) => id === rule)) continue;
       for (let offset = 0; offset < ids.length; offset += 50) {
         const blobChunk = ids.slice(offset, offset + 50);
         const result = spawnSync(

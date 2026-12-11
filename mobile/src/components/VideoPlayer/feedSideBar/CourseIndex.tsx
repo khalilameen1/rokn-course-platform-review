@@ -1,12 +1,17 @@
+import {ProgressBar} from 'react-native-paper';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Text, View} from 'react-native';
-import {BottomSheetSectionList, type BottomSheetSectionListMethods} from '@gorhom/bottom-sheet';
+import {
+  BottomSheetSectionList,
+  type BottomSheetSectionListMethods,
+} from '@gorhom/bottom-sheet';
 import type {CourseLearningData} from '../types';
 import {
   courseLearningProgress,
   orderedModuleSteps,
   courseOutlineSteps,
 } from '../courseLearning/sequence';
+import {Palette} from '../../../constants/designSystem';
 import {formatArabicNumber} from '../../../constants/arabicFormatting';
 import {ModuleHeader, ModuleStep} from './CourseIndexModule';
 import {feedSideBarStyles as styles} from './styles';
@@ -78,13 +83,24 @@ export default function CourseIndex({
   const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attempts = useRef(0);
   const positioned = useRef('');
-  const sectionIndex = sections.findIndex(section => section.key === currentModule);
-  const itemIndex = sections[sectionIndex]?.data.findIndex(item => stepKey(item) === currentFeedKey) ?? -1;
+  const sectionIndex = sections.findIndex(
+    section => section.key === currentModule,
+  );
+  const itemIndex =
+    sections[sectionIndex]?.data.findIndex(
+      item => stepKey(item) === currentFeedKey,
+    ) ?? -1;
   const reveal = React.useCallback(() => {
-    if (!list.current || itemIndex < 0 || positioned.current === currentFeedKey) return;
+    if (!list.current || itemIndex < 0 || positioned.current === currentFeedKey)
+      return;
     positioned.current = currentFeedKey;
     // RN counts the section header as its first virtual cell.
-    list.current.scrollToLocation({sectionIndex, itemIndex: itemIndex + 1, viewPosition: 0.5, animated: false});
+    list.current.scrollToLocation({
+      sectionIndex,
+      itemIndex: itemIndex + 1,
+      viewPosition: 0.5,
+      animated: false,
+    });
   }, [currentFeedKey, itemIndex, sectionIndex]);
 
   useEffect(() => {
@@ -112,11 +128,21 @@ export default function CourseIndex({
         positioned.current = currentFeedKey;
         if (retry.current) clearTimeout(retry.current);
       }}
-      onScrollToIndexFailed={({index, averageItemLength}: {index: number; averageItemLength: number}) => {
+      onScrollToIndexFailed={({
+        index,
+        averageItemLength,
+      }: {
+        index: number;
+        averageItemLength: number;
+      }) => {
         if (++attempts.current > 5) return;
         positioned.current = '';
         const responder = list.current?.getScrollResponder();
-        if (responder && 'scrollTo' in responder && typeof responder.scrollTo === 'function') {
+        if (
+          responder &&
+          'scrollTo' in responder &&
+          typeof responder.scrollTo === 'function'
+        ) {
           responder.scrollTo({y: index * averageItemLength, animated: false});
         }
         if (retry.current) clearTimeout(retry.current);
@@ -147,19 +173,15 @@ export default function CourseIndex({
               </Text>
             </View>
           </View>
-          <View style={styles.progressTrack}>
-            <View
-              style={[
-                styles.progressFill,
-                {
-                  width: `${Math.min(
-                    100,
-                    (progress.completed / Math.max(1, progress.total)) * 100,
-                  )}%`,
-                },
-              ]}
-            />
-          </View>
+          <ProgressBar
+            accessibilityLabel="تقدم الكورس"
+            progress={Math.min(
+              1,
+              progress.completed / Math.max(1, progress.total),
+            )}
+            color={Palette.textMuted}
+            style={styles.progressTrack}
+          />
         </>
       }
       renderSectionHeader={({section}: {section: Section}) => (

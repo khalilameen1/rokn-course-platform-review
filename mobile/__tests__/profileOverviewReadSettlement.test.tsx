@@ -1,3 +1,4 @@
+jest.mock('../src/navigation/rootNavigation', () => ({}));
 import React from 'react';
 import {Text, View} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
@@ -265,7 +266,7 @@ describe('profile identity and reviewed portfolio settle independently', () => {
     await act(async () => reviewed.resolve(portfolio('pending')));
     await settle();
     expect(overview.portfolioSharingNotice).toBe(
-      'أعمالك قيد المراجعة\nسيظهر رابط المشاركة بعد الموافقة',
+      '',
     );
     expect(overview.canSharePortfolio).toBe(false);
   });

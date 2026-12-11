@@ -36,6 +36,11 @@ final class ContactResource extends ReadResource
 
     protected static string $legacyListRoute = 'admin.contacts.index';
 
+    public static function getNavigationBadge(): ?string
+    {
+        return app(\App\Services\AdminSidebarDataService::class)->contactsBadge(auth('web')->user());
+    }
+
     public static function allows(string $action, string $method = 'POST'): bool
     {
         return app(AdminPermissionMatrix::class)->allows(auth('web')->user(), 'admin.contacts.'.$action, $method);
@@ -44,7 +49,7 @@ final class ContactResource extends ReadResource
     public static function status(Contact $record): string
     {
         return $record->isAccountDeletionRequest()
-            ? ($record->isResolved() ? 'مغلق' : ($record->isProcessing() ? 'قيد المعالجة' : 'طلب جديد'))
+            ? ($record->isFulfilled() ? 'مكتمل' : ($record->isResolved() ? 'مغلق' : ($record->isProcessing() ? 'قيد المعالجة' : 'طلب جديد')))
             : ($record->read ? 'مقروءة' : 'غير مقروءة');
     }
 
@@ -53,21 +58,42 @@ final class ContactResource extends ReadResource
         return parent::getEloquentQuery()->with(['resolver', 'resolvedUser']);
     }
 
+    private static function callUrl(Contact $record): ?string
+    {
+        if ($record->isAccountDeletionRequest()) {
+            return null;
+        }
+
+        $number = \App\Support\PhoneNumber::e164((string) $record->phone, allowEgyptianLocal: true);
+
+        return $number === null ? null : 'tel:'.$number;
+    }
+
+    public static function replyUrl(Contact $record): ?string
+    {
+        return $record->isAccountDeletionRequest() ? null : 'mailto:'.$record->email;
+    }
+
     public static function table(Table $table): Table
     {
         return $table->columns([
-            TextColumn::make('name')->label('المرسل')->searchable()->wrap()->description(fn (Contact $record): string => $record->email),
+            TextColumn::make('name')->label('المرسل')->searchable()->wrap()
+                ->url(fn (string $state, Contact $record): string => self::getUrl('view', ['record' => $record]))
+                ->description(fn (Contact $record) => view('filament.contacts.sender-email', ['contact' => $record, 'replyUrl' => self::replyUrl($record)])),
             TextColumn::make('kind')->label('النوع')->state(fn (Contact $record): string => $record->isAccountDeletionRequest() ? 'حذف حساب' : 'رسالة'),
             TextColumn::make('state')->label('الحالة')->badge()->state(fn (Contact $record): string => self::status($record)),
-            TextColumn::make('email')->label('البريد')->searchable()->visibleFrom('md')->copyable()->extraAttributes(['dir' => 'ltr']),
-            TextColumn::make('phone')->label('الهاتف')->searchable()->visibleFrom('md')->extraAttributes(['dir' => 'ltr']),
+            TextColumn::make('email')->label('البريد')->searchable()->visibleFrom('md')
+                ->url(fn (Contact $record): ?string => self::replyUrl($record))
+                ->copyable(fn (Contact $record): bool => self::replyUrl($record) === null)->extraAttributes(['dir' => 'ltr']),
+            TextColumn::make('phone')->label('الهاتف')->url(fn (Contact $record): ?string => self::callUrl($record))->searchable()->visibleFrom('md')->extraAttributes(['dir' => 'ltr']),
             TextColumn::make('created_at')->label('التاريخ')->dateTime('Y-m-d H:i')->timezone(BusinessClock::timezoneName())->sortable()->visibleFrom('md'),
         ])->defaultSort(fn (Builder $query): Builder => $query->orderBy('read')->orderByDesc('id'))->defaultPaginationPageOption(30)->paginated([10, 30, 50, 100])->poll('30s')
             ->filters([TernaryFilter::make('read')->label('مقروءة'),
                 SelectFilter::make('resolution_status')->label('معالجة طلب الحذف')->options([
                     Contact::RESOLUTION_PENDING => 'جديد', Contact::RESOLUTION_PROCESSING => 'قيد المعالجة',
                     Contact::RESOLUTION_CLOSED => 'مغلق', Contact::RESOLUTION_FULFILLED => 'مكتمل',
-                ]),
+                ])->query(fn (Builder $query, array $data): Builder => filled($data['value'] ?? null)
+                    ? $query->withResolution($data['value']) : $query),
             ])->recordActions([ViewAction::make()])->emptyStateHeading('لا توجد رسائل')->emptyStateDescription('');
     }
 
@@ -78,7 +104,7 @@ final class ContactResource extends ReadResource
                 TextEntry::make('name')->label('الاسم')->placeholder('—'),
                 TextEntry::make('state')->label('الحالة')->state(fn (Contact $record): string => self::status($record))->badge(),
                 TextEntry::make('email')->label('البريد')->copyable()->extraAttributes(['dir' => 'ltr']),
-                TextEntry::make('phone')->label('الهاتف')->copyable()->extraAttributes(['dir' => 'ltr']),
+                TextEntry::make('phone')->label('الهاتف')->url(fn (Contact $record): ?string => self::callUrl($record))->copyable(fn (Contact $record): bool => self::callUrl($record) === null)->extraAttributes(['dir' => 'ltr']),
                 TextEntry::make('created_at')->label('وقت الإرسال')->dateTime('Y-m-d H:i')->timezone(BusinessClock::timezoneName()),
                 TextEntry::make('message')->label('المحتوى')->columnSpanFull(),
             ])->columnSpanFull(),
@@ -89,7 +115,7 @@ final class ContactResource extends ReadResource
             ])->columnSpanFull(),
             Section::make('نتيجة المعالجة')->visible(fn (Contact $record): bool => $record->isResolved())->columns(2)->schema([
                 TextEntry::make('outcome')->label('النتيجة')->state(fn (Contact $record): string => [
-                    ...Contact::CLOSURE_OUTCOMES, 'manual_verified_deletion' => 'حُذف الحساب بعد التحقق من صاحبه',
+                    ...Contact::CLOSURE_OUTCOMES, Contact::MANUAL_VERIFIED_DELETION => 'حُذف الحساب بعد التحقق من صاحبه',
                 ][data_get($record->getAttribute('resolution_metadata'), 'outcome')] ?? 'مغلق بعد المراجعة'),
                 TextEntry::make('resolver.name')->label('أغلق الطلب')->placeholder('مسؤول غير متاح'),
                 TextEntry::make('resolved_at')->label('وقت الإغلاق')->dateTime('Y-m-d H:i')->timezone(BusinessClock::timezoneName()),

@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Symfony\Component\Process\Process;
+
 /*
  * Verify the immutable reconciled migration baseline, then prove that the
  * forward-only tail can be applied to a disposable database. This is a CI
@@ -42,6 +44,8 @@ try {
         );
         exit(0);
     }
+
+    require_once $root.DIRECTORY_SEPARATOR.'vendor'.DIRECTORY_SEPARATOR.'autoload.php';
 
     verifyBaselineAndTail(
         $root,
@@ -472,46 +476,10 @@ function copyMigrations(array $files, string $destination): void
 /** @return array{int,string,string} */
 function runProcess(array $command, string $workingDirectory, array $environment): array
 {
-    $stdoutPath = tempnam(sys_get_temp_dir(), 'rokn-gate-out-');
-    $stderrPath = tempnam(sys_get_temp_dir(), 'rokn-gate-err-');
-    if ($stdoutPath === false || $stderrPath === false) {
-        if (is_string($stdoutPath)) {
-            @unlink($stdoutPath);
-        }
-        if (is_string($stderrPath)) {
-            @unlink($stderrPath);
-        }
-        throw new RuntimeException('Could not allocate process output files.');
-    }
+    $process = new Process($command, $workingDirectory, $environment, timeout: null);
+    $exitCode = $process->run();
 
-    $descriptors = [
-        1 => ['file', $stdoutPath, 'wb'],
-        2 => ['file', $stderrPath, 'wb'],
-    ];
-    $inherited = getenv();
-    if (! is_array($inherited)) {
-        $inherited = [];
-    }
-    $process = proc_open(
-        $command,
-        $descriptors,
-        $pipes,
-        $workingDirectory,
-        array_replace($inherited, $environment)
-    );
-    if (! is_resource($process)) {
-        @unlink($stdoutPath);
-        @unlink($stderrPath);
-        throw new RuntimeException('Could not start process: '.implode(' ', $command));
-    }
-
-    $exitCode = proc_close($process);
-    $stdout = (string) file_get_contents($stdoutPath);
-    $stderr = (string) file_get_contents($stderrPath);
-    @unlink($stdoutPath);
-    @unlink($stderrPath);
-
-    return [$exitCode, $stdout, $stderr];
+    return [$exitCode, $process->getOutput(), $process->getErrorOutput()];
 }
 
 /** @param list<string> $expected */

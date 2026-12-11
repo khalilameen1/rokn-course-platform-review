@@ -36,6 +36,9 @@ class Kernel extends ConsoleKernel
         }
         $schedule->call(fn () => app(\App\Services\ChatwootSupport::class)->queueDeletedContacts())
             ->name('support:erase-chatwoot-contacts')->everyFiveMinutes()->onOneServer()->withoutOverlapping(10);
+        if (config('scout.driver') === 'meilisearch') {
+            $schedule->command('courses:index-catalogue')->everyFiveMinutes()->onOneServer()->withoutOverlapping(60);
+        }
         if (filled(config('services.posthog.host')) && filled(config('services.posthog.project_token'))) {
             $schedule->job(new SendPostHogJourneys, 'operations')->everyMinute()->onOneServer();
         }
@@ -199,7 +202,5 @@ class Kernel extends ConsoleKernel
     protected function commands()
     {
         $this->load(__DIR__.'/Commands');
-
-        require base_path('routes/console.php');
     }
 }

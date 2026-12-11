@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'default' => 'rokn',
     /**
      * ------------------------------------------------------------------------
      * Credentials / Service Account

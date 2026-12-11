@@ -138,6 +138,17 @@ describe('course assistant waiting experience', () => {
     );
   });
 
+  it('shows maintenance when the cached switch still permits chat', async () => {
+    jest.mocked(isProductFeatureEnabled).mockResolvedValue(true);
+    jest.mocked(publicRequest.post).mockRejectedValueOnce(
+      new ApiError({status: 503, data: {code: 'feature_temporarily_unavailable'}}),
+    );
+    const reply = await askCourseAssistant({course, clientRequestId: 'question', message: 'اشرح الخطوة'});
+    expect(reply).toMatchObject({turnStatus: 'failed', canRetry: false, code: 'feature_temporarily_unavailable'});
+    expect(reply.text).toContain('للصيانة');
+    expect(publicRequest.get).not.toHaveBeenCalled();
+  });
+
   it('keeps a throttled question available for manual retry', async () => {
     const clientRequestId = 'b1644f1f-21ff-4a52-bfc3-cf98fd87a388';
     jest.mocked(isProductFeatureEnabled).mockResolvedValue(true);

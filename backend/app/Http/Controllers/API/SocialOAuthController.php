@@ -6,6 +6,7 @@ namespace App\Http\Controllers\API;
 
 use App\Auth\OAuthHttpClient;
 use App\Auth\SocialLoginCredentials;
+use App\Auth\StudentIdentityBroker;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\API\ClientDeviceInput;
 use App\Http\Responses\SocialLoginResponse;
@@ -43,6 +44,21 @@ final class SocialOAuthController extends Controller
         private readonly DeviceLoginService $devices
     ) {}
 
+    public function startGoogleAndroid(Request $request): JsonResponse
+    {
+        abort_unless($this->socialProviders->googleAndroidAvailable(), 404);
+        $validated = $request->validate([
+            'code_challenge' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{43}$/D'],
+        ]);
+
+        return $this->responses->success(
+            $this->attempts->beginGoogleAndroid($validated['code_challenge']) + [
+                'client_id' => config('services.google.client_id'),
+            ],
+            ''
+        );
+    }
+
     public function start(Request $request, string $socialProvider): RedirectResponse
     {
         $provider = $this->provider($socialProvider);
@@ -63,8 +79,10 @@ final class SocialOAuthController extends Controller
             ]);
         }
 
-        $state = Str::random(64);
-        $nonce = $provider === 'google' ? Str::random(64) : null;
+        $broker = app(StudentIdentityBroker::class);
+        $brokered = $broker->available($provider);
+        $state = ($brokered ? 'kc.' : '').Str::random(64);
+        $nonce = $brokered || $provider === 'google' ? Str::random(64) : null;
         $attempt = null;
 
         try {
@@ -76,7 +94,9 @@ final class SocialOAuthController extends Controller
                 $nonce
             );
 
-            return redirect()->away($this->authorizationUrl($provider, $state, $nonce));
+            return redirect()->away($brokered
+                ? $broker->authorize($provider, $this->callbackUrl($provider), $state, (string) $nonce)
+                : $this->authorizationUrl($provider, $state, $nonce));
         } catch (\Throwable $exception) {
             report($exception);
             if ($attempt) {
@@ -178,7 +198,10 @@ final class SocialOAuthController extends Controller
         }
 
         try {
-            $token = $this->exchangeCode($provider, (string) $request->query('code'));
+            $code = (string) $request->query('code');
+            $token = str_starts_with($state, 'kc.')
+                ? app(StudentIdentityBroker::class)->exchange($code, $this->callbackUrl($provider))
+                : $this->exchangeCode($provider, $code);
             $completionCode = Str::random(72);
             // Provider credentials remain encrypted at rest. Database-backed
             // attempts survive container changes between callback and app
@@ -232,7 +255,10 @@ final class SocialOAuthController extends Controller
             return $this->loginExpired();
         }
 
-        if (! in_array($attempt->return_to, $this->allowedReturnUrls(), true)) {
+        $googleAndroid = $attempt->provider === 'google'
+            && $attempt->return_to === SocialOAuthAttemptService::GOOGLE_ANDROID;
+        if ($googleAndroid ? ! $this->socialProviders->googleAndroidAvailable()
+            : ! in_array($attempt->return_to, $this->allowedReturnUrls(), true)) {
             return $this->loginExpired();
         }
 
@@ -259,7 +285,9 @@ final class SocialOAuthController extends Controller
         if ($reauthenticate && (! $owner instanceof User || ! $owner->isStudent())) {
             return $this->responses->error('سجّل الدخول أولًا لإثبات هويتك', 401);
         }
-        if (empty($attempt->encrypted_token)) {
+        if ($googleAndroid) {
+            $request->validate(['id_token' => ['required', 'string', 'max:10000', 'regex:/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/D']]);
+        } elseif (empty($attempt->encrypted_token)) {
             return $this->loginExpired();
         }
 
@@ -268,7 +296,9 @@ final class SocialOAuthController extends Controller
             return $this->responses->error("جارٍ إكمال تسجيل الدخول\nحاول بعد قليل", 409, null, ['code' => 'social_login_in_progress']);
         }
         try {
-            $providerToken = Crypt::decryptString((string) $claimedAttempt->encrypted_token);
+            $providerToken = $googleAndroid
+                ? (string) $request->input('id_token')
+                : Crypt::decryptString((string) $claimedAttempt->encrypted_token);
         } catch (\Throwable $exception) {
             report($exception);
             $this->attempts->finalizeCompletion($claimedAttempt);

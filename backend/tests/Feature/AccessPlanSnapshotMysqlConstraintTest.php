@@ -186,7 +186,7 @@ final class AccessPlanSnapshotMysqlConstraintTest extends TestCase
         $user = User::query()->findOrFail($fixture['user_id']);
         $course = Course::findOrFail($fixture['course_id']);
         $course->accessPlans()->whereKey($fixture['plan_id'])->update(['price_egp' => 90]);
-        $settings = Setting::query()->first() ?? new Setting(['site_name_ar' => 'Rokn']);
+        $settings = Setting::query()->first() ?? new Setting;
         $settings->forceFill(['reward_coin_piastres' => 10, 'reward_discount_percent' => 20])->save();
         app(WalletService::class)->credit($user->id, 45, 'reward', 'mysql-test-'.bin2hex(random_bytes(8)),
             null, [], WalletTransaction::BUCKET_REWARD);

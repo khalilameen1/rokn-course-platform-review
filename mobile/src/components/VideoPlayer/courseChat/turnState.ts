@@ -202,6 +202,7 @@ export const failCourseChatTurn = (
   messages: ChatMessage[],
   userMessageId: string,
   assistantMessageId: string,
+  rejection?: Pick<ChatMessage, 'text' | 'errorCode' | 'canRetry'>,
 ): ChatMessage[] =>
   messages.map(item =>
     item.id === userMessageId
@@ -213,6 +214,7 @@ export const failCourseChatTurn = (
           deliveryStatus: 'failed' as const,
           errorCode: 'network_unavailable',
           canRetry: true,
+          ...rejection,
           contextEligible: false,
         }
       : item,
@@ -223,7 +225,9 @@ export const markCourseChatTurnStopping = (
   clientRequestId: string,
 ): ChatMessage[] =>
   messages.map(item =>
-    item.clientRequestId === clientRequestId && item.role === 'assistant'
+    item.clientRequestId === clientRequestId &&
+    item.role === 'assistant' &&
+    item.deliveryStatus !== 'streaming'
       ? {
           ...item,
           text: 'جارٍ إيقاف الرد',
@@ -251,6 +255,7 @@ export const settleCourseChatCancellation = (
         contextEligible: false,
       };
     }
+    if (item.deliveryStatus === 'streaming') return item;
     return item.role === 'assistant'
       ? {
           ...item,

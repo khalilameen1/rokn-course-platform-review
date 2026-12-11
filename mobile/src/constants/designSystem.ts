@@ -174,11 +174,3 @@ export const useResponsiveLayout = () => {
     featuredCardMinHeight,
   };
 };
-
-export const surfaceShadow = {
-  shadowColor: Colors.black,
-  shadowOffset: {width: 0, height: 10},
-  shadowOpacity: 0.2,
-  shadowRadius: 24,
-  elevation: 5,
-};

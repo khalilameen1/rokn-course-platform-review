@@ -7,14 +7,17 @@ import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import {test} from '@playwright/test';
-import {serveStudio} from './studio-server.mjs';
+import {modalEvents, serveStudio} from './studio-server.mjs';
 const backendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const scripts = ['request.js', 'course-studio-core.js', 'course-studio-attachments.js', 'course-studio.js', 'course-studio-picker.js'];
+const filamentAssets = [
+    'support/support.js', 'schemas/schemas.js', 'forms/components/textarea.js',
+].map(path => '/vendor/filament/js/filament/' + path);
 let formMarkup;
 test.beforeAll(() => {
     formMarkup = execFileSync('php', [...phpArguments(), 'scripts/dashboard-browser.php', '--attachment-form'], {
         cwd: backendRoot, encoding: 'utf8',
-    });
+    }).replaceAll('http://127.0.0.1:8793/vendor/', '/vendor/');
 });
 
 let version = 7;
@@ -39,12 +42,12 @@ const row = (id, attributes = {}) => ({
     toggle_url: `/pdfs/${id}/toggle`, delete_url: `/pdfs/${id}`,
     ...attributes,
 });
-const rowMarkup = pdf => `<article class="studio-attachment" data-pdf-id="${pdf.id}"><small>${pdf.source_type === 'external' ? 'رابط' : pdf.formatted_file_size} · ${pdf.platform === 'computer' ? 'للكمبيوتر · نسخ الرابط' : 'للهاتف · تحميل'}</small><button data-studio-pdf-edit="${pdf.id}">تعديل</button><button data-studio-pdf-toggle="${pdf.id}">ظهور</button></article>`;
+const rowMarkup = pdf => `<article class="studio-attachment" data-pdf-id="${pdf.id}"><small>${pdf.source_type === 'external' ? 'رابط' : pdf.formatted_file_size} · ${pdf.platform === 'computer' ? 'للكمبيوتر · نسخ الرابط' : 'للهاتف · تحميل'}</small><button data-studio-pdf-edit="${pdf.id}" onclick="window.dispatchEvent(new CustomEvent('studio-edit-attachment',{detail:{id:${pdf.id}}}))">تعديل</button><button data-studio-pdf-toggle="${pdf.id}">ظهور</button></article>`;
 const records = new Map([
     [1, row(1)],
     [2, row(2, {source_type: 'external', platform: 'computer', external_url: 'https://www.dropbox.com/s/example/file.zip?dl=1', formatted_file_size: null})],
 ]);
-const fixture = () => `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><meta name="csrf-token" content="fixture-token"><link rel="stylesheet" href="/course-studio.css"><style>body{margin:0}#courseStudio{max-width:960px;margin:auto}input,select,textarea{box-sizing:border-box}.form-control{padding:10px}.form-text{display:block}[hidden]{display:none!important}</style></head><body>
+const fixture = () => `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><script src="/js/app.js"></script><meta name="csrf-token" content="fixture-token"><link rel="stylesheet" href="/course-studio.css"><style>body{margin:0}#courseStudio{max-width:960px;margin:auto}input,select,textarea{box-sizing:border-box}.form-control{padding:10px}.form-text{display:block}[hidden]{display:none!important}</style></head><body>${modalEvents}
 <div id="courseStudio" class="course-studio" data-course-id="3" data-actor-id="42" data-can-author="1" data-authoring-version="${version}">
  <script type="application/json" id="courseAuthoringGraph">{}</script>
  <button type="button" data-studio-attachments-open>المرفقات</button>
@@ -52,31 +55,52 @@ const fixture = () => `<!doctype html><html dir="rtl" lang="ar"><head><meta char
   <button type="button" data-studio-attachments-close>إغلاق</button>
   <script type="application/json" id="coursePdfAuthoringGraph">${JSON.stringify({store_url: '/pdfs', create_receipt_url: '/pdfs/create-intents/__INTENT__', reorder_url: '/pdfs/reorder', pdfs: [...records.values()]})}</script>
   <div class="studio-attachments-panel__body">
-   <div id="studioCoursePdfList" class="studio-attachments-list">${[...records.values()].map(pdf => rowMarkup(pdf)).join('')}</div>
-   <div id="studioCoursePdfEmpty" hidden>لا توجد مرفقات</div><button type="button" data-studio-pdf-add>إضافة</button>
+   <div id="studioCoursePdfList">${[...records.values()].map(pdf => rowMarkup(pdf)).join('')}</div>
+   <div id="studioCoursePdfEmpty" hidden>لا توجد مرفقات</div><button type="button" data-studio-pdf-add onclick="window.dispatchEvent(new CustomEvent('studio-edit-attachment',{detail:{id:null}}))">إضافة</button>
    <div id="studioCoursePdfEditor" class="studio-attachment-editor" hidden><form id="coursePdfForm" action="/pdfs" enctype="multipart/form-data">
     <input type="hidden" name="_token" value="fixture-token"><input type="hidden" name="authoring_request_id"><input type="hidden" name="authoring_version" value="${version}"><input type="hidden" name="_method" value="POST" disabled>
     <div data-pdf-feedback hidden></div>${formMarkup}<button type="button" data-studio-pdf-delete hidden>حذف</button>
    </form></div>
   </div>
- </section><div id="courseStudioToast"></div>
+ </section><div id="courseStudioConfirmation" hidden><h2 data-confirm-heading></h2><p data-confirm-description></p><button data-confirm-cancel>إلغاء</button><button data-confirm-accept></button></div><div id="courseStudioToast"></div>
 </div>
-<script>window.Sortable=class{constructor(element,options){window.attachmentSortable={element,options};}};
+<script src="${filamentAssets[0]}"></script>
+<script src="${filamentAssets[1]}"></script>
+<script src="/livewire.js"  data-csrf="fixture-token" data-update-uri="/livewire/update"></script>
+<script>document.addEventListener('livewire:init', () => {
+  const find = window.Livewire.find;
+  window.Livewire.find = id => id !== null ? find(id) : ({$call:async()=>{
+  const response=await fetch('/table');
+  if(!response.ok) throw new Error('table refresh failed');
+  document.getElementById('studioCoursePdfList').innerHTML=await response.text();
+  return true;
+}}); });
 </script>
 ${scripts.map(name => `<script src="/${name}"></script>`).join('')}
 </body></html>`;
 
 const json = (response, value, status = 200) => {
     response.writeHead(status, {'Content-Type': 'application/json; charset=utf-8'});
-    if (value.pdf && !value.pdf.deleted) value = {...value, pdf: {...value.pdf, row_html: rowMarkup(value.pdf)}};
     response.end(JSON.stringify(value));
 };
 const server = createServer(async (request, response) => {
     try {
         const path = request.url.split('?')[0];
+        if (path === '/table') {
+            response.setHeader('Content-Type', 'text/html; charset=utf-8');
+            return response.end([...records.values()].sort((left, right) => left.order - right.order).map(rowMarkup).join(''));
+        }
         if (path === '/') {
             response.setHeader('Content-Type', 'text/html; charset=utf-8');
             return response.end(fixture());
+        }
+        if (filamentAssets.includes(path)) {
+            response.setHeader('Content-Type', 'text/javascript');
+            return response.end(await readFile(resolve(backendRoot, 'public', path.slice(1))));
+        }
+        if (path === '/livewire.js') {
+            response.setHeader('Content-Type', 'text/javascript');
+            return response.end(await readFile(resolve(backendRoot, 'vendor/livewire/livewire/dist/livewire.js')));
         }
         if (scripts.includes(path.slice(1))) {
             response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -249,7 +273,8 @@ test('course studio attachments', async ({page}) => {
         input.files = transfer.files;
         input.dispatchEvent(new Event('change', {bubbles: true}));
     });
-    await page.waitForFunction(() => document.querySelector('[data-picker-error]').textContent.includes('50'));
+    await page.getByText('حجم الملف الأقصى: 50 MB', {exact: true}).waitFor();
+    assert.equal(await page.locator('[data-picker-error]').textContent(), '');
     assert.equal(await selectedFile(), null);
     await chooseFile(pdfFile);
     await target.selectOption('mobile');
@@ -294,9 +319,7 @@ test('course studio attachments', async ({page}) => {
     assert.equal(await badge.textContent(), 'غير مفعّل');
     assert.equal(await source.inputValue(), 'external');
     await page.evaluate(() => {
-        const {element, options} = window.attachmentSortable;
-        element.prepend(element.querySelector('[data-pdf-id="3"]'));
-        options.onEnd({oldIndex: 2, newIndex: 0});
+        window.dispatchEvent(new CustomEvent('studio-attachments-reorder', {detail: {courseId: 3, order: [3, 1, 2]}}));
     });
     await waitIdle();
     assert.equal(await page.locator('#coursePdfForm [name="order"]').inputValue(), '1', 'saving the open editor must preserve a new drag order');
@@ -316,6 +339,7 @@ test('course studio attachments', async ({page}) => {
         assert.ok(bounds.every(value => value.left >= value.start - 1 && value.right <= value.end + 1), `source and target choices must fit at ${width}px`);
     }
     await page.locator('[data-studio-pdf-delete]').click();
+    await page.getByRole('button', {name: 'حذف المرفق', exact: true}).click();
     await waitIdle();
     assert.equal(records.has(3), false);
     await page.locator('[data-studio-pdf-add]').click();
@@ -458,11 +482,12 @@ test('course studio attachments', async ({page}) => {
     assert.equal(await submit.isDisabled(), true);
     assert.equal(await page.locator('[data-pdf-review-latest]').isVisible(), true);
     assert.match(await page.locator('[data-pdf-feedback]').textContent(), /لم نتأكد/);
-    acceptDialog = false;
     await page.locator('[data-studio-pdf-cancel]').click();
+    await page.locator('[data-confirm-cancel]').click();
     assert.equal(await selectedFile(), replacement.name, 'declining discard keeps the selected file');
     acceptDialog = true;
-    await Promise.all([page.waitForEvent('load'), page.locator('[data-studio-pdf-cancel]').click()]);
+    await page.locator('[data-studio-pdf-cancel]').click();
+    await Promise.all([page.waitForEvent('load'), page.getByRole('button', {name: 'تجاهل التعديلات'}).click()]);
     assert.equal(records.get(1).title, 'استبدال لم يصل تأكيده');
     assert.equal(version, committedReplacementVersion);
     assert.deepEqual(pageErrors, []);

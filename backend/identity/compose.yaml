@@ -1,0 +1,18 @@
+services:
+  identity:
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+    command: start-dev --import-realm
+    ports:
+      - "127.0.0.1:18183:8080"
+    environment:
+      KC_HOSTNAME: http://127.0.0.1:18183
+      STUDENT_KEYCLOAK_CLIENT_SECRET: ${STUDENT_KEYCLOAK_CLIENT_SECRET:?Set a local client secret}
+      STUDENT_KEYCLOAK_LOGOUT_CALLBACK: ${STUDENT_KEYCLOAK_LOGOUT_CALLBACK:?Set the back-channel URL reachable from Keycloak}
+      STUDENT_KEYCLOAK_CALLBACK: ${STUDENT_KEYCLOAK_CALLBACK:?Set the exact Rokn browser callback}
+      STUDENT_GOOGLE_CLIENT_ID: ${STUDENT_GOOGLE_CLIENT_ID:?Set the same Google client as Rokn}
+      STUDENT_GOOGLE_CLIENT_SECRET: ${STUDENT_GOOGLE_CLIENT_SECRET:?Set the Google client secret}
+    volumes:
+      - ./student-realm.json:/opt/keycloak/data/import/student-realm.json:ro
+      - identity-data:/opt/keycloak/data
+volumes:
+  identity-data:

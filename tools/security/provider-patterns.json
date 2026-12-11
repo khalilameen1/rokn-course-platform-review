@@ -1,0 +1,6 @@
+{
+  "aws_access_key": "(AKIA|ASIA)[0-9A-Z]{16}",
+  "github_access_token": "(gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})",
+  "slack_access_token": "xox[baprs]-[A-Za-z0-9-]{20,}",
+  "stripe_live_secret": "(sk|rk)_live_[A-Za-z0-9]{16,}"
+}

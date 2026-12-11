@@ -54,12 +54,15 @@ final class AdminCoursePdfCreateReceiptTest extends TestCase
                 ->assertJsonPath('success', true)
                 ->assertJsonPath('pdf.id', $pdf->id)
                 ->assertJsonPath('pdf.title', 'Notes <final>')
-                ->assertJsonPath('pdf.row_html', static fn (string $html): bool => str_contains($html, 'Notes &lt;final&gt;')
-                    && str_contains($html, 'للكمبيوتر · نسخ الرابط'))
                 ->assertJsonPath('pdf.platform', 'computer')
                 ->assertJsonPath('receipt_authoring_version', 5)
                 ->assertJsonPath('authoring_version', 7);
         }
+        \Livewire\Livewire::test(\App\Livewire\CourseAttachmentTable::class, ['course' => $course])
+            ->assertCanSeeTableRecords([$pdf])
+            ->assertSee('Notes <final>')->assertSee('للكمبيوتر · نسخ الرابط')
+            ->call('refreshForRevision', 5)->assertReturned(false)
+            ->call('refreshForRevision', 7)->assertReturned(true);
         self::assertEquals($before, DB::table('admin_authoring_create_intents')->first());
         self::assertSame(1, CoursePdf::count());
         self::assertCount(1, Storage::disk('course-pdfs-shared')->allFiles());

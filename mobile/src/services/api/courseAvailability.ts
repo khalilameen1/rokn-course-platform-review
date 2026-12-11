@@ -1,14 +1,10 @@
-const listeners = new Set<(courseId: string) => void>();
+import {Subject} from 'rxjs';
 
-export const subscribeToUnavailableCourses = (
-  listener: (courseId: string) => void,
-) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+const unavailableCourses = new Subject<string>();
+
+export const subscribeToUnavailableCourses = (listener: (courseId: string) => void) => {
+  const subscription = unavailableCourses.subscribe(listener);
+  return () => subscription.unsubscribe();
 };
 
-export const publishUnavailableCourse = (courseId: string) => {
-  listeners.forEach(listener => listener(courseId));
-};
+export const publishUnavailableCourse = (courseId: string) => unavailableCourses.next(courseId);

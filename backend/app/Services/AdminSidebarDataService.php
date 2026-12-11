@@ -8,6 +8,7 @@ use App\Auth\AdminPermissionMatrix;
 use App\Models\Contact;
 use App\Models\FeedbackReport;
 use App\Models\User;
+use Closure;
 use Illuminate\Support\Facades\Schema;
 
 final class AdminSidebarDataService
@@ -16,49 +17,44 @@ final class AdminSidebarDataService
         private readonly AdminPermissionMatrix $permissions
     ) {}
 
-    /** @return array{is_administrator: bool, pending_support_count: int} */
-    public function forUser(?User $user): array
+    public function feedbackBadge(?User $user): ?string
     {
-        $isAdministrator = $this->permissions->isAdministrator($user);
-        $pendingSupportCount = 0;
+        return $this->badge($user, 'admin.feedback.index', 'feedback_reports', fn (): int => FeedbackReport::query()
+            ->whereNotIn('status', SupportCaseService::CLOSED_STATUSES)
+            ->count());
+    }
 
-        if ($isAdministrator) {
-            try {
-                if (Schema::hasTable('feedback_reports')) {
-                    $pendingSupportCount += FeedbackReport::query()
-                        ->whereNotIn('status', SupportCaseService::CLOSED_STATUSES)
-                        ->count();
-                }
-                if (Schema::hasTable('contacts')) {
-                    $pendingSupportCount += Contact::query()
-                        ->where(function ($work): void {
-                            $work->where('read', false)
-                                ->orWhere(function ($deletion): void {
-                                    $deletion->where(function ($type): void {
-                                        $type->where('request_type', Contact::TYPE_ACCOUNT_DELETION)
-                                            ->orWhere('message', 'like', '[ACCOUNT_DELETION_REQUEST]%');
-                                    })->where(function ($status): void {
-                                        $status->whereNull('resolution_status')
-                                            ->orWhereNotIn('resolution_status', [
-                                                Contact::RESOLUTION_CLOSED,
-                                                Contact::RESOLUTION_FULFILLED,
-                                            ]);
-                                    });
-                                });
-                        })
-                        ->count();
-                }
-            } catch (\Throwable $exception) {
-                // Navigation must remain usable while a support store is
-                // temporarily unavailable. Its page will expose the
-                // actual failure when the administrator opens it.
-                report($exception);
-            }
+    public function contactsBadge(?User $user): ?string
+    {
+        return $this->badge($user, 'admin.contacts.index', 'contacts', fn (): int => Contact::query()
+            ->where('read', false)
+            ->orWhere(function ($deletion): void {
+                $deletion->where(function ($type): void {
+                    $type->where('request_type', Contact::TYPE_ACCOUNT_DELETION)
+                        ->orWhere('message', 'like', '[ACCOUNT_DELETION_REQUEST]%');
+                })->where(function ($status): void {
+                    $status->whereNull('resolution_status')
+                        ->orWhereNotIn('resolution_status', [Contact::RESOLUTION_CLOSED, Contact::RESOLUTION_FULFILLED]);
+                });
+            })
+            ->count());
+    }
+
+    private function badge(?User $user, string $route, string $table, Closure $readCount): ?string
+    {
+        if (! $user?->active || ! $this->permissions->allows($user, $route, 'GET')) {
+            return null;
         }
 
-        return [
-            'is_administrator' => $isAdministrator,
-            'pending_support_count' => $pendingSupportCount,
-        ];
+        try {
+            $count = Schema::hasTable($table) ? $readCount() : 0;
+        } catch (\Throwable $exception) {
+            // A temporarily unavailable store must not take down navigation.
+            report($exception);
+
+            return null;
+        }
+
+        return $count > 99 ? '99+' : ($count ? (string) $count : null);
     }
 }

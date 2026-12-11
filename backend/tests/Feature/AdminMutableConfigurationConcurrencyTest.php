@@ -4,19 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Admin\AdminNotificationsController;
-use App\Http\Controllers\Admin\CoinEarningMethodController;
-use App\Http\Controllers\Admin\CourseCodeController;
-use App\Http\Controllers\Admin\PackageController;
-use App\Http\Requests\Admin\AdminNotificationRequest;
-use App\Http\Requests\Admin\CourseCodeBulkRequest;
-use App\Http\Requests\Admin\EditorVersionRequest;
-use App\Http\Requests\Admin\PackageProfileRequest;
-use App\Http\Requests\Admin\RewardRuleProfileRequest;
+use App\Services\AdminRewardAuthoringService;
+use App\Services\AdminCourseCodeAuthoringService;
 use App\Models\AdminNotification;
 use App\Models\Coupon;
 use App\Models\CourseCode;
-use App\Models\DesignSetting;
 use App\Models\Package;
 use App\Models\RewardRule;
 use App\Models\Setting;
@@ -28,7 +20,6 @@ use App\Support\NotificationTemplateEditorVersion;
 use App\Support\PackageEditorVersion;
 use App\Support\RewardConfigurationVersion;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route as RouteFacade;
@@ -192,16 +183,13 @@ final class AdminMutableConfigurationConcurrencyTest extends TestCase
             'is_active' => true,
             'sort_order' => 10,
         ]);
-        $controller = app(CoinEarningMethodController::class);
+        $authoring = app(AdminRewardAuthoringService::class);
         $staleVersion = RewardConfigurationVersion::rule($rule);
 
         $rule->update(['coins_amount' => 180, 'title_ar' => 'إكمال الكورس']);
 
         try {
-            $controller->updateRewardRule(
-                $this->updateRequest($rule, $staleVersion, 120),
-                $rule
-            );
+            $authoring->updateRule($rule, ['coins_amount' => 120], $staleVersion);
             self::fail('A stale dashboard form must not overwrite a newer reward contract.');
         } catch (ValidationException $exception) {
             self::assertArrayHasKey('editor_version', $exception->errors());
@@ -211,10 +199,7 @@ final class AdminMutableConfigurationConcurrencyTest extends TestCase
         self::assertSame(180, $rule->coins_amount);
         self::assertSame('إكمال الكورس', $rule->title_ar);
 
-        $controller->updateRewardRule(
-            $this->updateRequest($rule, RewardConfigurationVersion::rule($rule), 220),
-            $rule
-        );
+        $authoring->updateRule($rule, ['coins_amount' => 220], RewardConfigurationVersion::rule($rule));
 
         self::assertSame(220, $rule->fresh()->coins_amount);
     }
@@ -229,17 +214,12 @@ final class AdminMutableConfigurationConcurrencyTest extends TestCase
             'is_active' => true,
             'sort_order' => 10,
         ]);
-        $controller = app(CoinEarningMethodController::class);
+        $authoring = app(AdminRewardAuthoringService::class);
         $staleVersion = RewardConfigurationVersion::rule($rule);
         $rule->update(['coins_amount' => 30]);
 
         try {
-            $controller->destroyRewardRule(
-                $this->validatedFormRequest(EditorVersionRequest::class, Request::create('/dashboard/reward-rules/'.$rule->id, 'DELETE', [
-                    'editor_version' => $staleVersion,
-                ]), 'admin.reward-rules.destroy', ['rewardRule' => $rule]),
-                $rule
-            );
+            $authoring->deleteRule($rule, $staleVersion);
             self::fail('A stale dashboard card must not delete a newer reward contract.');
         } catch (ValidationException $exception) {
             self::assertArrayHasKey('editor_version', $exception->errors());
@@ -265,7 +245,7 @@ final class AdminMutableConfigurationConcurrencyTest extends TestCase
             'priority' => 20,
             'cooldown_hours' => 0,
         ]);
-        $controller = app(AdminNotificationsController::class);
+        $writer = app(\App\Services\AdminNotificationTemplateAuthoringService::class);
         $staleVersion = NotificationTemplateEditorVersion::for($notification);
 
         $notification->update([
@@ -273,33 +253,8 @@ final class AdminMutableConfigurationConcurrencyTest extends TestCase
             'description_ar' => 'اكتمل إنجازك وأصبحت الشهادة جاهزة',
         ]);
 
-        $request = AdminNotificationRequest::create(
-            '/dashboard/admin_notifications/'.$notification->id,
-            'PATCH',
-            [
-                'system_key' => 'course_completed',
-                'surface' => 'transactional',
-                'title_ar' => 'اكتمل الكورس',
-                'title_en' => 'Course completed',
-                'description_ar' => 'افتح شهادتك',
-                'description_en' => 'Open your certificate',
-                'is_active' => '1',
-                'is_dismissible' => '1',
-                'priority' => 20,
-                'cooldown_hours' => 0,
-                'editor_version' => $staleVersion,
-            ]
-        );
-        $route = new Route(['PATCH'], '/dashboard/admin_notifications/{admin_notification}', fn () => null);
-        $route->bind($request);
-        $route->setParameter('admin_notification', $notification);
-        $request->setRouteResolver(static fn () => $route);
-        $request->setContainer($this->app);
-        $request->setRedirector($this->app->make('redirect'));
-        $request->validateResolved();
-
         try {
-            $controller->update($request, $notification);
+            $writer->update((int) $notification->id, ['title_ar' => 'اكتمل الكورس'], $staleVersion, null, false);
             self::fail('A stale notification editor must not replace newer copy.');
         } catch (ValidationException $exception) {
             self::assertArrayHasKey('editor_version', $exception->errors());
@@ -322,23 +277,13 @@ final class AdminMutableConfigurationConcurrencyTest extends TestCase
             'google_enabled' => false,
             'apple_enabled' => false,
         ]);
-        $controller = app(PackageController::class);
+        $writer = app(\App\Services\AdminPackageAuthoringService::class);
         $staleVersion = PackageEditorVersion::for($package);
 
         $package->update(['price' => 150]);
 
         try {
-            $controller->update($this->validatedFormRequest(PackageProfileRequest::class, Request::create('/dashboard/packages/'.$package->id, 'PUT', [
-                'name_ar' => 'باقة 100',
-                'name_en' => '100 coins',
-                'price' => 130,
-                'coins' => 100,
-                'is_active' => '1',
-                'direct_enabled' => '1',
-                'google_enabled' => '0',
-                'apple_enabled' => '0',
-                'editor_version' => $staleVersion,
-            ]), 'admin.packages.update', ['package' => $package]), $package);
+            $writer->update((int) $package->id, ['price' => 130], $staleVersion);
             self::fail('A stale package editor must not replace newer live pricing.');
         } catch (ValidationException $exception) {
             self::assertArrayHasKey('editor_version', $exception->errors());
@@ -356,16 +301,12 @@ final class AdminMutableConfigurationConcurrencyTest extends TestCase
             'max_uses' => 100,
             'is_active' => true,
         ]);
-        $controller = app(CourseCodeController::class);
+        $authoring = app(AdminCourseCodeAuthoringService::class);
         $staleVersion = CourseCodeEditorVersion::for($code);
         DB::table('course_codes')->where('id', $code->id)->update(['name' => 'دفعة الجامعة الجديدة']);
 
         try {
-            $controller->bulkAction($this->validatedFormRequest(CourseCodeBulkRequest::class, Request::create('/dashboard/course-codes/bulk-action', 'POST', [
-                'action' => 'deactivate',
-                'selected_codes' => [$code->id],
-                'editor_versions' => [$code->id => $staleVersion],
-            ]), 'admin.course-codes.bulk-action'));
+            $authoring->bulk('deactivate', [$code->id], [$code->id => $staleVersion]);
             self::fail('A stale bulk action must not override a newer course-code contract.');
         } catch (ValidationException $exception) {
             self::assertArrayHasKey('editor_versions', $exception->errors());
@@ -397,15 +338,14 @@ final class AdminMutableConfigurationConcurrencyTest extends TestCase
 
     public function test_bunny_secret_ciphertext_participates_in_settings_revision(): void
     {
-        $design = new DesignSetting;
         $first = new Setting;
         $first->setRawAttributes(['bunny_api_key_secret' => 'cipher-one'], true);
         $second = new Setting;
         $second->setRawAttributes(['bunny_api_key_secret' => 'cipher-two'], true);
 
         self::assertNotSame(
-            AppSettingsEditorVersion::for($first, $design),
-            AppSettingsEditorVersion::for($second, $design)
+            AppSettingsEditorVersion::for($first, []),
+            AppSettingsEditorVersion::for($second, [])
         );
     }
 
@@ -418,20 +358,5 @@ final class AdminMutableConfigurationConcurrencyTest extends TestCase
 
         self::assertSame(1, DB::table('admin_singleton_locks')->where('lock_key', 'settings')->count());
         self::assertNull(RouteFacade::getRoutes()->getByName('admin.coin-earning-methods.toggle-status'));
-    }
-
-    private function updateRequest(RewardRule $rule, string $editorVersion, int $coins): RewardRuleProfileRequest
-    {
-        return $this->validatedFormRequest(RewardRuleProfileRequest::class, Request::create('/dashboard/reward-rules/'.$rule->id, 'PUT', [
-            'event_key' => 'course_completed',
-            'title_ar' => 'إكمال الكورس',
-            'title_en' => 'Course completion',
-            'coins_amount' => $coins,
-            'interval_count' => 1,
-            'rolling_30_day_cap' => 300,
-            'sort_order' => 10,
-            'is_active' => '1',
-            'editor_version' => $editorVersion,
-        ]), 'admin.reward-rules.update', ['rewardRule' => $rule]);
     }
 }

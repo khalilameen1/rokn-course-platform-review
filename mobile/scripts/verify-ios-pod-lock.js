@@ -244,8 +244,9 @@ if (failures.length) {
       '  cd ios\n' +
       '  bundle exec pod install\n' +
       '  cd ..\n' +
+      '  npm run notices:pods:resolve\n' +
       '  npm run verify:ios-lock\n\n' +
-      'Then commit the generated ios/Podfile.lock. Do not edit Pod versions or ' +
+      'Keep ios/Podfile.lock and the generated pod inventory together. Do not edit Pod versions or ' +
       'checksums by hand.',
   );
   process.exit(1);

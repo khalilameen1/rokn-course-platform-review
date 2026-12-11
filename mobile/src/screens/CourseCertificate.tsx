@@ -93,6 +93,15 @@ const CourseCertificateJourney = ({courseId}: {courseId: string}) => {
         />
       </View>
     );
+  } else if (controller.loadError && pendingCertificate) {
+    content = (
+      <CertificateReadError
+        controller={{
+          ...controller,
+          loadCertificates: () => controller.refreshCertificateStatus(courseId),
+        }}
+      />
+    );
   } else if (
     pendingCertificate &&
     controller.canRetryCertificate(pendingCertificate)
@@ -117,7 +126,7 @@ const CourseCertificateJourney = ({courseId}: {courseId: string}) => {
         actionLabel="تحديث الحالة"
         onAction={
           controller.mutationReady
-            ? () => void controller.loadCertificates()
+            ? () => void controller.refreshCertificateStatus(courseId)
             : undefined
         }
       />
@@ -140,7 +149,9 @@ const CourseCertificateJourney = ({courseId}: {courseId: string}) => {
         title="شهادتك قيد التجهيز"
         actionLabel="تحديث الحالة"
         onAction={
-          controller.mutationReady ? controller.loadCertificates : undefined
+          controller.mutationReady
+            ? () => void controller.refreshCertificateStatus(courseId)
+            : undefined
         }
       />
     );

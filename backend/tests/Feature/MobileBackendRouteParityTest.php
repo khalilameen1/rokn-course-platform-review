@@ -57,8 +57,8 @@ final class MobileBackendRouteParityTest extends TestCase
         yield 'course details' => ['GET', 'courses/1/details'];
         yield 'course rating create or update' => ['POST', 'courses/1/rate'];
         yield 'course rating delete' => ['DELETE', 'courses/1/rate'];
-        yield 'course authorization' => ['POST', 'courses/authorize'];
-        yield 'course purchase quote' => ['POST', 'courses/purchase-quote'];
+        yield 'course authorization' => ['POST', 'course-checkouts/11111111-1111-4111-8111-111111111111/authorize'];
+        yield 'course payment status' => ['GET', 'course-checkouts/11111111-1111-4111-8111-111111111111'];
         yield 'course redemption' => ['POST', 'course-codes/redeem'];
         yield 'course chat' => ['POST', 'courses/1/chat'];
         yield 'full track quote' => ['GET', 'courses/1/full-track-upgrade'];
@@ -102,7 +102,7 @@ final class MobileBackendRouteParityTest extends TestCase
         yield 'coin task claim' => ['POST', 'claim-coins'];
         yield 'engagement message' => ['GET', 'engagement/messages/guest_registration_prompt'];
         yield 'next engagement message' => ['GET', 'engagement/next'];
-        yield 'payment initiate' => ['POST', 'payment/initiate'];
+        yield 'course order quote' => ['POST', 'course-checkouts'];
         yield 'payment status' => ['GET', 'payment/status/order-reference'];
         yield 'payment reconciliation' => ['POST', 'payment/reconcile/order-reference'];
         yield 'payment abandonment' => ['POST', 'payment/abandon/order-reference'];
@@ -119,6 +119,6 @@ final class MobileBackendRouteParityTest extends TestCase
         yield 'portfolio media delete' => ['DELETE', 'portfolio/1/media/1'];
         yield 'portfolio delete' => ['DELETE', 'portfolio/1'];
         yield 'portfolio eligible projects' => ['GET', 'portfolio/eligible-projects'];
-        yield 'feedback' => ['POST', 'feedback'];
+        yield 'support inbox' => ['POST', 'support/widget-session'];
     }
 }

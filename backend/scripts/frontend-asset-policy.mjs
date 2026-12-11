@@ -3,6 +3,13 @@ import { filamentAssetFamily } from './filament-asset-policy.mjs';
 
 export const thirdPartyFamilies = [
     {
+        id: 'swiper', name: 'Swiper', version: '14.5.0', license: 'MIT',
+        source: 'https://github.com/nolimits4web/swiper',
+        artifacts: ['public/js/portfolio-gallery.js', 'public/js/portfolio-gallery.css'],
+        legal: [['Swiper', 'node_modules/swiper/LICENSE']],
+        modifications: 'Portfolio viewer with Arabic navigation and image zoom.',
+    },
+    {
         id: 'color-convert', name: 'color-convert', version: '2.0.1', license: 'MIT',
         source: 'https://github.com/Qix-/color-convert',
         artifacts: ['public/admin/assets/js/admin-identity-theme.js'],
@@ -20,12 +27,11 @@ export const thirdPartyFamilies = [
         modifications: 'thumbs-up and shopping-bag paths reused in the media-buying lesson illustration; scaled, recolored and animated in our SVG composition. Source SVG snapshots are retained in resources/design/references/lucide. No JavaScript package is bundled.',
     },
     {
-        id: 'uppy-control-lock', name: 'Uppy control-lock adaptation in Rokn upload form',
-        version: 'Source commit 3f1aca3d26157785030e2be20aa5d411b6a5ed66', license: 'MIT (adapted fragment)',
-        source: 'https://github.com/transloadit/uppy/blob/3f1aca3d26157785030e2be20aa5d411b6a5ed66/packages/%40uppy/dashboard/src/Dashboard.tsx',
-        artifacts: ['public/admin/assets/js/course-studio-bunny-upload-form.js'],
-        legal: [['Uppy MIT license', 'resources/legal/frontend/UPPY-CONTROL-LOCK-MIT.txt']],
-        modifications: 'disableInteractiveElements adapted to the two upload-selection controls. Other form, transport, claims and storage code is Rokn-owned; no Uppy package or transport is bundled.',
+        id: 'uppy-dashboard', name: 'Uppy Dashboard', version: '6.0.3', license: 'MIT and ISC',
+        source: 'https://github.com/transloadit/uppy',
+        artifacts: ['public/admin/assets/js/course-studio-reel-queue.js', 'public/admin/assets/js/course-studio-reel-queue.css'],
+        legal: [["@uppy/core", "node_modules/@uppy/core/LICENSE"], ["preact", "node_modules/preact/LICENSE"], ["@transloadit/prettier-bytes", "node_modules/@transloadit/prettier-bytes/LICENSE.md"], ["wildcard", "resources/legal/frontend/wildcard-license.txt"], ["mime-match", "resources/legal/frontend/mime-match-license.txt"], ["lodash", "node_modules/lodash/LICENSE"], ["namespace-emitter", "node_modules/namespace-emitter/LICENSE.md"], ["nanoid", "node_modules/nanoid/LICENSE"], ["is-network-error", "node_modules/is-network-error/license"], ["p-retry", "node_modules/p-retry/license"], ["classnames", "node_modules/classnames/LICENSE"], ["eventemitter3", "node_modules/eventemitter3/LICENSE"], ["p-timeout", "node_modules/@uppy/core/node_modules/p-timeout/license"], ["p-queue", "node_modules/@uppy/core/node_modules/p-queue/license"], ["exifr", "node_modules/exifr/LICENSE"], ["@uppy/thumbnail-generator", "node_modules/@uppy/thumbnail-generator/LICENSE"], ["@uppy/dashboard", "node_modules/@uppy/dashboard/LICENSE"], ["shallow-equal", "node_modules/shallow-equal/LICENSE"], ["@uppy/locales", "node_modules/@uppy/locales/LICENSE"]],
+        modifications: 'Dashboard with the Arabic locale and the signed Bunny upload adapter.',
     },
     {
         id: 'store-marketing-badges', name: 'Apple App Store and Google Play badges',
@@ -131,14 +137,30 @@ export const thirdPartyFamilies = [
         source: 'https://github.com/pqina/filepond',
         artifacts: [coursePickerAssets.stylesheet, coursePickerAssets.bundle],
         legal: [['FilePond', 'node_modules/filepond/LICENSE']],
-        modifications: 'Unmodified CSS and bundled picker with Arabic locale and Rokn attachment adapter.',
+        modifications: 'Unmodified CSS and bundled pickers with Arabic locale and Rokn form adapters.',
+    },
+    {
+        id: 'filepond-validate-size', name: 'FilePond File Size Validation', version: '2.2.8', license: 'MIT',
+        source: 'https://github.com/pqina/filepond-plugin-file-validate-size',
+        artifacts: [],
+        inlineArtifacts: [coursePickerAssets.bundle],
+        legal: [['FilePond File Size Validation', 'node_modules/filepond-plugin-file-validate-size/LICENSE']],
+        modifications: 'Bundled without modification for course cover and attachment limits.',
+    },
+    {
+        id: 'filepond-image-preview', name: 'FilePond Image Preview', version: '4.6.12', license: 'MIT',
+        source: 'https://github.com/pqina/filepond-plugin-image-preview',
+        artifacts: [coursePickerAssets.previewStylesheet],
+        inlineArtifacts: [coursePickerAssets.bundle],
+        legal: [['FilePond Image Preview', 'node_modules/filepond-plugin-image-preview/LICENSE']],
+        modifications: 'Unmodified CSS and bundled plugin for course cover previews.',
     },
     {
         id: 'idb-keyval', name: 'idb-keyval', version: '6.3.0', license: 'Apache-2.0',
         source: 'https://github.com/jakearchibald/idb-keyval',
         artifacts: ['public/js/authoring-draft.js', 'public/admin/assets/js/course-studio-bunny-upload-records.js'],
-        legal: [['idb-keyval', 'node_modules/idb-keyval/LICENCE']],
-        modifications: 'Bundled with the Rokn authoring draft store.',
+        legal: [['idb-keyval', 'node_modules/idb-keyval/LICENCE'], ['lodash', 'node_modules/lodash/LICENSE']],
+        modifications: 'IndexedDB storage for course drafts and upload records. The draft bundle also includes Lodash debounce (MIT).',
     },
     {
         id: 'axios', name: 'Axios', version: '1.22.0', license: 'MIT',
@@ -147,13 +169,7 @@ export const thirdPartyFamilies = [
         legal: [['axios', 'node_modules/axios/LICENSE']],
         modifications: 'Bundled with the course studio.',
     },
-    {
-        id: 'p-queue', name: 'p-queue', version: '8.1.1', license: 'MIT',
-        source: 'https://github.com/sindresorhus/p-queue',
-        artifacts: ['public/admin/assets/js/course-studio-bunny-upload-queue.js'],
-        legal: [['p-queue', 'node_modules/p-queue/license'], ['p-timeout', 'node_modules/p-timeout/license'], ['eventemitter3', 'node_modules/eventemitter3/LICENSE']],
-        modifications: 'Bundled with the course studio.',
-    },
+
     {
         id: 'focus-trap', name: 'focus-trap with tabbable', version: '8.2.6', license: 'MIT',
         source: 'https://github.com/focus-trap/focus-trap',
@@ -172,16 +188,15 @@ export const thirdPartyFamilies = [
         id: 'tus-js-client', name: 'tus-js-client', version: '4.3.1',
         license: 'MIT (bundled modules: MIT and BSD-3-Clause)',
         source: 'https://github.com/tus/tus-js-client/tree/d4aa3dee249b8a2e9fb1dcb9c2b829937bc2b108',
-        artifacts: ['public/admin/assets/js/vendor/tus-js-client/tus.min.js'],
-        legal: [['tus-js-client 4.3.1 and the modules in its browser bundle', 'resources/legal/frontend/TUS-JS-CLIENT-BUNDLED-LICENSES.txt']],
-        modifications: 'None; the npm dist/tus.min.js copied by scripts/publish-admin-vendor-assets.mjs (its source map is not published).',
+        artifacts: ['public/admin/assets/js/course-studio-bunny-upload-transfer.js'],
+        legal: [['p-retry', 'node_modules/p-retry/license'], ['is-network-error', 'node_modules/is-network-error/license'], ['Uppy Tus 6.0.1', 'node_modules/@uppy/tus/LICENSE'], ['Uppy Core', 'node_modules/@uppy/core/LICENSE'], ['tus-js-client 4.3.1 and the modules in its browser bundle', 'resources/legal/frontend/TUS-JS-CLIENT-BUNDLED-LICENSES.txt']],
+        modifications: 'Bundled with Uppy Tus for resumable course video transfers.',
     },
     {
         id: 'sufee', name: 'Sufee Admin Dashboard', version: '1.0.0 / commit dcae40f7', license: 'GPL-2.0-or-later file notice; upstream repository MIT notice retained',
         source: 'https://github.com/puikinsh/sufee-admin-dashboard/tree/dcae40f7d2afea4fc0e8480fa4b3558ef4d2cc38',
         artifacts: [
             'public/admin/assets/scss/style.css',
-            'public/admin/assets/js/main.js',
             'public/images/admin.jpg',
             'public/legal/source/sufee-1.0.0-rokn/COPYING.GPL-2.0.txt',
             'public/legal/source/sufee-1.0.0-rokn/LICENSE.upstream-MIT.txt',
@@ -197,7 +212,7 @@ export const thirdPartyFamilies = [
             ['GNU GPL version 2', 'resources/vendor/sufee/COPYING.GPL-2.0.txt'],
             ['Sufee upstream repository MIT notice', 'resources/vendor/sufee/LICENSE.upstream-MIT.txt'],
         ],
-        modifications: 'Removed unlicensed JF Flat/Helvetica fonts, selected a system font stack, removed missing decorative image references, made the animate.css import route-safe, and adapted the public main.js navigation for the current accessible shell. The retained admin portrait matches the upstream asset. Hash-bound corresponding SCSS is publicly delivered under /legal/source/sufee-1.0.0-rokn/.',
+        modifications: 'Removed unlicensed JF Flat/Helvetica fonts, selected a system font stack, removed missing decorative image references, made the animate.css import route-safe. The retained admin portrait matches the upstream asset. Hash-bound corresponding SCSS is publicly delivered under /legal/source/sufee-1.0.0-rokn/.',
     },
 ];
 

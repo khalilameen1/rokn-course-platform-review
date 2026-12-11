@@ -1,3 +1,4 @@
+jest.mock('../src/navigation/rootNavigation', () => ({}));
 import React from 'react';
 import {Alert} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
@@ -205,9 +206,9 @@ describe('portfolio share isolation', () => {
       expect(overview.canSharePortfolio).toBe(false);
       expect(overview.publicPortfolioUrl).toBe('');
       if (sharingStatus === 'pending')
-        expect(overview.portfolioSharingNotice).toContain('قيد المراجعة');
+        expect(overview.portfolioSharingNotice).toBe('');
       if (sharingStatus === 'rejected')
-        expect(overview.portfolioSharingNotice).toContain('أزل بيانات التواصل');
+        expect(overview.portfolioSharingNotice).toBe('');
       await act(async () => {
         await overview.sharePortfolio();
       });
@@ -243,7 +244,7 @@ describe('portfolio share isolation', () => {
       'https://rokn.app/@rokn-aaaaaaaaaaaaaaaaaaaaaaaa',
     );
     expect(overview.portfolioSharingNotice).toBe(
-      'تعديلاتك قيد المراجعة والنسخة المنشورة شغالة',
+      '',
     );
     await act(async () => {
       await overview.sharePortfolio();
@@ -257,7 +258,7 @@ describe('portfolio share isolation', () => {
     await act(async () => renderer.unmount());
   });
 
-  it('withdraws a previous approval when a completed project is edited without changing the item count', async () => {
+  it('keeps the share button stable on a gallery read and rechecks permission before sharing', async () => {
     let overview!: ReturnType<typeof useProfileOverview>;
     const Harness = () => {
       overview = useProfileOverview();
@@ -274,6 +275,7 @@ describe('portfolio share isolation', () => {
       overview.setHasShareablePortfolio(true);
     });
     expect(overview.canSharePortfolio).toBe(true);
+    const reads = mockGetPortfolioProfile.mock.calls.length;
     mockGetPortfolioProfile.mockResolvedValue({
       sharingStatus: 'pending',
       publicUrl: '',
@@ -282,9 +284,13 @@ describe('portfolio share isolation', () => {
       overview.setHasShareablePortfolio(true);
     });
     await settle();
+    expect(mockGetPortfolioProfile).toHaveBeenCalledTimes(reads);
+    expect(overview.canSharePortfolio).toBe(true);
+    await act(async () => {
+      expect(await overview.refreshPortfolioShareUrl()).toBeUndefined();
+    });
+    await settle();
     expect(overview.canSharePortfolio).toBe(false);
-    expect(overview.portfolioSharingNotice).toContain('قيد المراجعة');
-    expect(await overview.refreshPortfolioShareUrl()).toBeUndefined();
     await act(async () => renderer.unmount());
   });
 
@@ -411,7 +417,7 @@ describe('portfolio share isolation', () => {
       await overview.refreshPortfolioShareUrl();
     });
     await settle();
-    expect(overview.portfolioSharingNotice).toContain('قيد المراجعة');
+    expect(overview.portfolioSharingNotice).toBe('');
     await act(async () => {
       resolveFocus({
         sharingStatus: 'approved',
@@ -423,7 +429,7 @@ describe('portfolio share isolation', () => {
     await settle();
     expect(overview.canSharePortfolio).toBe(false);
     expect(overview.publicPortfolioUrl).toBe('');
-    expect(overview.portfolioSharingNotice).toContain('قيد المراجعة');
+    expect(overview.portfolioSharingNotice).toBe('');
     await act(async () => renderer.unmount());
   });
 

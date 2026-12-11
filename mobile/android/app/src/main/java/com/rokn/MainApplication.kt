@@ -11,13 +11,12 @@ import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint
 import com.facebook.react.modules.i18nmanager.I18nUtil
 import expo.modules.ApplicationLifecycleDispatcher
 import expo.modules.ExpoReactHostFactory
-import com.rokn.auth.RoknAuthBrowserPackage
 import com.rokn.checkout.RoknCheckoutPackage
 import com.rokn.downloads.RoknDownloadsPackage
 import com.rokn.diagnostics.RoknDiagnosticsPackage
 import com.rokn.diagnostics.RoknDiagnosticsStore
 import com.rokn.media.RoknMediaInspectorPackage
-import com.rokn.reminders.RoknReminderPackage
+import com.rokn.auth.GoogleSignInPackage
 import com.rokn.session.RoknSecureSessionPackage
 import com.rokn.playback.RoknPlaybackPackage
 
@@ -28,13 +27,12 @@ class MainApplication : Application(), ReactApplication {
       context = applicationContext,
       packageList =
         PackageList(this).packages.apply {
-          add(RoknAuthBrowserPackage())
           add(RoknCheckoutPackage())
           add(RoknDownloadsPackage())
           add(RoknDiagnosticsPackage())
           add(RoknMediaInspectorPackage())
-          add(RoknReminderPackage())
           add(RoknSecureSessionPackage())
+          add(GoogleSignInPackage())
           add(RoknPlaybackPackage())
         },
     )

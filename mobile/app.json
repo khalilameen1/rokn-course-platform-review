@@ -39,7 +39,7 @@
     ],
     "android": {
       "package": "com.rokn",
-      "versionCode": 70,
+      "versionCode": 71,
       "googleServicesFile": "./android/app/google-services.json",
       "intentFilters": [
         {
@@ -49,15 +49,13 @@
           "data": [
             {"scheme": "https"},
             {"host": "rokn.app"},
-            {"path": "/home"},
             {"path": "/profile"},
             {"path": "/saved"},
             {"path": "/profile/saved"},
             {"path": "/profile/certificates"},
             {"path": "/profile/portfolio"},
             {"path": "/wallet"},
-            {"path": "/contact"},
-            {"pathPrefix": "/support/"},
+            {"pathPattern": "/support/.........................."},
             {"pathPrefix": "/course/"}
           ]
         },
@@ -68,15 +66,13 @@
           "data": [
             {"scheme": "https"},
             {"host": "www.rokn.app"},
-            {"path": "/home"},
             {"path": "/profile"},
             {"path": "/saved"},
             {"path": "/profile/saved"},
             {"path": "/profile/certificates"},
             {"path": "/profile/portfolio"},
             {"path": "/wallet"},
-            {"path": "/contact"},
-            {"pathPrefix": "/support/"},
+            {"pathPattern": "/support/.........................."},
             {"pathPrefix": "/course/"}
           ]
         }

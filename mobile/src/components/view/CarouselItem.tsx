@@ -35,6 +35,7 @@ const CarouselItem = ({
         {maxWidth: contentWidth, paddingHorizontal: featuredGutter},
       ]}>
       <Pressable
+        testID="home-published-course"
         accessibilityRole="button"
         accessibilityLabel={formatAuthoredDisplayText(course.title)}
         accessibilityHint="يفتح تفاصيل الكورس"

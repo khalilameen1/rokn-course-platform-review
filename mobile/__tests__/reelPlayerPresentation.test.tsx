@@ -1,3 +1,8 @@
+jest.mock('react-native-reanimated', () => ({
+  ...require('react-native-reanimated/mock'),
+  clamp: jest.requireActual('react-native-reanimated/src/interpolation').clamp,
+}));
+
 import React from 'react';
 import {StyleSheet, Text} from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';

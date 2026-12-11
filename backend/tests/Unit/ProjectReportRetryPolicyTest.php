@@ -13,6 +13,8 @@ final class ProjectReportRetryPolicyTest extends TestCase
     {
         self::assertTrue(ProjectReportRetryPolicy::allows('worker_failed', 0, null));
         self::assertTrue(ProjectReportRetryPolicy::allows('provider_unavailable', 0, 'failed', 'retry_safe'));
+        self::assertTrue(ProjectReportRetryPolicy::allows('ai_temporarily_unavailable', 0, 'failed', 'retry_safe'));
+        self::assertFalse(ProjectReportRetryPolicy::allows('ai_temporarily_unavailable', 0, 'failed', 'started'));
         self::assertTrue(ProjectReportRetryPolicy::allows('ai_rate_limited', 0, 'failed', 'retry_safe'));
         self::assertTrue(ProjectReportRetryPolicy::allows('worker_failed', 1, 'completed', 'settled', true));
 

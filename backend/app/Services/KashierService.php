@@ -112,7 +112,7 @@ final class KashierService
             'hash' => $this->generateOrderHash($orderId, $amount, $currency),
             'merchantRedirect' => $callbackUrl,
             'allowedMethods' => $allowedMethods,
-            'display' => 'en',
+            'display' => 'ar',
         ], '', '&', PHP_QUERY_RFC3986);
 
         return rtrim($this->getBaseUrl(), '?&').'?'.$query;

@@ -1,4 +1,4 @@
-import Svg, {Path} from 'react-native-svg';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import {
   ImageSourcePropType,
@@ -148,15 +148,7 @@ export const HomeOverlays = ({
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}>
-                    <Svg width={16} height={16} viewBox="0 0 24 24">
-                      <Path
-                        d="m5 5 14 14M19 5 5 19"
-                        fill="none"
-                        stroke="#fff"
-                        strokeWidth={2}
-                        strokeLinecap="round"
-                      />
-                    </Svg>
+                    <X size={16} color="#fff" strokeWidth={2} />
                   </View>
                 </Pressable>
               </View>
@@ -206,6 +198,7 @@ export const HomeOverlays = ({
               <Pressable
                 accessibilityRole="button"
                 onPress={dismiss}
+                testID="home-continue-as-guest"
                 style={styles.secondaryButton}>
                 <Text style={styles.secondaryText}>
                   {gift ? guestPrompt.secondaryActionLabel : 'ليس الآن'}

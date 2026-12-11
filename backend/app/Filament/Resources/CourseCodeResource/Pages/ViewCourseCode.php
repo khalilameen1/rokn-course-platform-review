@@ -48,6 +48,7 @@ final class ViewCourseCode extends ViewRecord
         return [EditAction::make()->visible(fn (): bool => $this->getRecord()->type === 'course'),
             Action::make('remove')->label('حذف')->color('danger')->requiresConfirmation()
                 ->authorize(fn (): bool => CourseCodeResource::canDelete($this->getRecord()))
+                ->modalHeading('إزالة كود المنحة')->modalSubmitActionLabel('تأكيد الإزالة')
                 ->modalDescription('الكود المستخدم يُوقَف مع الاحتفاظ بسجله')
                 ->action(function (): void {
                     abort_unless(CourseCodeResource::canDelete($this->getRecord()), 403);

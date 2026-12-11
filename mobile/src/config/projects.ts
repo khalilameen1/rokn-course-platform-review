@@ -4,21 +4,8 @@ import RNFS from 'react-native-fs';
 
 // Legacy fallback only. Current project payloads carry their upload limit.
 export const PROJECT_SUBMISSION_MAX_BYTES = 25 * 1024 * 1024;
-export const PROJECT_SUBMISSION_MAX_LABEL = '٢٥ ميجابايت';
 export const PROJECT_SUBMISSION_FORMATS_LABEL =
   'صورة أو PDF أو TXT أو DOCX أو PPTX';
-export const PENDING_PROJECT_FILES_MAX_BYTES = 75 * 1024 * 1024;
-
-export const assertPendingProjectCacheCapacity = (
-  retainedBytes: number,
-  incomingBytes: number,
-) => {
-  const retained = Math.max(0, Number(retainedBytes) || 0);
-  const incoming = Math.max(0, Number(incomingBytes) || 0);
-  if (retained + incoming > PENDING_PROJECT_FILES_MAX_BYTES) {
-    throw new Error('PROJECT_PENDING_CACHE_FULL');
-  }
-};
 
 const allowedMimeTypes = new Set(PROJECT_SUBMISSION_MIME_TYPES);
 

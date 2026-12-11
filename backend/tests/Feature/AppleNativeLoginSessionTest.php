@@ -169,6 +169,12 @@ final class AppleNativeLoginSessionTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->withToken($credentials['api_token'])->getJson('/api/v1/user/profile')
             ->assertUnauthorized()->assertJsonPath('code', 'access_token_expired');
+        $this->app['auth']->forgetGuards();
+        $this->withToken($credentials['api_token'])->getJson('/api/v1/courses/1/details')
+            ->assertUnauthorized()->assertJsonPath('code', 'access_token_expired');
+        $this->app['auth']->forgetGuards();
+        $this->withToken('unknown-session')->getJson('/api/v1/courses/1/details')
+            ->assertUnauthorized()->assertJsonPath('code', 'unauthenticated');
         $exchange = ['refresh_token' => $credentials['refresh_token'], 'exchange_id' => (string) Str::uuid()];
         $new = $this->postJson('/api/v1/session/refresh', $exchange)->assertOk()->json('data');
         $this->postJson('/api/v1/session/refresh', $exchange)->assertOk()->assertJsonPath('data', $new);

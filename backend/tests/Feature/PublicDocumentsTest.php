@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Settings\SiteSettings;
+use App\Settings\SocialProfileSettings;
+use App\Services\PublicAppSettingsService;
 use Dom\HTMLDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -119,6 +123,80 @@ final class PublicDocumentsTest extends TestCase
             ->assertHeader('Content-Language', 'ar')
             ->assertSee('lang="ar" dir="rtl"', false)
             ->assertSee('طلب حذف حسابك');
+    }
+
+    public function test_contact_stays_on_the_web_and_lists_the_available_guest_channel(): void
+    {
+        $page = $this->get('/contact?lang=en')->assertOk()->assertSee(trans('contact.empty_message', [], 'en'));
+        $html = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR, 'UTF-8');
+        self::assertNull($html->querySelector('.page-content a.download-button'));
+        $settings = new SiteSettings;
+        $settings->fill(['support_whatsapp_url' => 'https://wa.me/201000000000'])->save();
+        PublicAppSettingsService::invalidate();
+        $this->get('/contact?lang=en')->assertOk()
+            ->assertSee('https://wa.me/201000000000')->assertDontSee(trans('contact.empty_message', [], 'en'));
+    }
+
+    public function test_public_footer_uses_the_same_normalized_channels_as_the_api(): void
+    {
+        (new SiteSettings)->fill([
+            'email' => 'HELP@rokn.test',
+            'phone' => '010 1234 5678',
+            'support_whatsapp_url' => 'https://wa.me/201012345678',
+        ])->save();
+        (new SocialProfileSettings)->fill([
+            'facebook_url' => 'http://facebook.com/rokn',
+            'instagram_url' => 'https://example.test/rokn',
+            'youtube_url' => 'https://youtube.com/@rokn',
+        ])->save();
+
+        $contacts = Arr::only(
+            $this->getJson('/api/v1/content/pages/contact')->assertOk()->json('data.contact'),
+            ['email', 'phone', 'whatsapp']
+        );
+        self::assertSame([
+            'email' => 'help@rokn.test',
+            'phone' => '+201012345678',
+            'whatsapp' => 'https://wa.me/201012345678',
+        ], $contacts);
+
+        foreach (['/', '/contact', '/privacy-policy', '/account-deletion'] as $url) {
+            $html = HTMLDocument::createFromString($this->get($url)->assertOk()->getContent(), LIBXML_NOERROR, 'UTF-8');
+            $footer = $html->querySelector('footer');
+            self::assertNotNull($footer);
+            self::assertNotNull($footer->querySelector('a[href="mailto:'.$contacts['email'].'"]'), $url);
+            self::assertNotNull($footer->querySelector('a[href="tel:'.$contacts['phone'].'"]'), $url);
+            self::assertNotNull($footer->querySelector('a[href="'.$contacts['whatsapp'].'"]'), $url);
+            self::assertNotNull($footer->querySelector('a[href="https://youtube.com/@rokn"]'), $url);
+            self::assertNull($footer->querySelector('a[aria-label="Facebook"], a[aria-label="Instagram"]'), $url);
+        }
+    }
+
+    public function test_public_entry_points_normalize_language_and_keep_it_on_submit(): void
+    {
+        foreach (['/', '/privacy-policy', '/account-deletion'] as $path) {
+            foreach (['EN', 'en-US'] as $lang) {
+                $this->withSession(['locale' => 'ar'])->get($path.'?lang='.$lang)
+                    ->assertOk()->assertHeader('Content-Language', 'en')
+                    ->assertSee('lang="en" dir="ltr"', false);
+            }
+        }
+        $this->withSession(['locale' => 'en'])->from('/account-deletion')
+            ->post('/account-deletion?lang=AR-eg', [])
+            ->assertRedirect('/account-deletion')->assertSessionHas('locale', 'ar');
+        $this->get('/about?lang=fr')->assertOk()->assertHeader('Content-Language', 'ar');
+    }
+
+    public function test_documents_omit_empty_headings_and_paragraphs(): void
+    {
+        foreach (['/about', '/returns-policy'] as $url) {
+            $html = HTMLDocument::createFromString($this->page($url)->getContent(), LIBXML_NOERROR, 'UTF-8');
+            $elements = $html->querySelectorAll('article h2, article p');
+            self::assertGreaterThan(0, $elements->count(), $url);
+            foreach ($elements as $element) {
+                self::assertNotSame('', trim($element->textContent), $url);
+            }
+        }
     }
 
     private function page(string $url): TestResponse

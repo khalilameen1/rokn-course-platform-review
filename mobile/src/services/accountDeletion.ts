@@ -14,6 +14,9 @@ export type AccountDeletionResult = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
+export const deletionBlockedByProvider = (code: unknown) =>
+  code === 'apple_revocation_unavailable' || code === 'account_deletion_unavailable';
+
 const pendingDeletionKey = (bearer: string, scope: string) =>
   `@rokn/account-deletion-pending/v1:${sha256Hex(bearer)}:${scope}`;
 
@@ -75,7 +78,7 @@ export const deleteRemoteAccount = async (
     const {status, data} = httpFailureOf(error);
     if (
       networkFailureKind(error) === 'cancelled' ||
-      data.code === 'apple_revocation_unavailable' ||
+      deletionBlockedByProvider(data.code) ||
       (status > 0 && status < 500 && status !== 408)
     ) {
       await AsyncStorage.removeItem(pendingKey).catch(

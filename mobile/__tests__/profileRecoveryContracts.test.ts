@@ -9,33 +9,6 @@ describe('profile recovery contracts', () => {
   // savedLibraryFocusLifecycle.test.tsx ("retries folder reads remotely,
   // keeps lessons on repeated failure, and restores offline fallback").
 
-  it('keeps a pending certificate recoverable instead of presenting an empty account', () => {
-    const certificates = source(
-      'src/screens/Profile/certificates/useCertificatesController.ts',
-    );
-    const certificateView = source('src/screens/Profile/Certificates.tsx');
-
-    expect(certificates).toContain(
-      'setCertificatePending(hasPendingCertificate)',
-    );
-    expect(certificateView).toContain('certificatePending &&');
-    expect(certificateView).toContain('!readyCourses.length &&');
-    expect(certificateView).toContain('!grantCourses.length ?');
-    expect(certificateView).toContain('canRetryCertificate(certificate)');
-    expect(certificateView).toMatch(/certificate.status === 'pending'\s*\? void loadCertificates\(\)/);
-    expect(
-      source('src/screens/Profile/certificates/CertificateContent.tsx'),
-    ).toMatch(
-      /controller\.mutationReady\s*\? \(\) => void controller\.loadCertificates\(\)/,
-    );
-    expect(certificates).toMatch(
-      /const timer = setTimeout\(\(\) => \{[\s\S]*?void loadCertificates\(\);[\s\S]*?\}, delayMs\);/,
-    );
-    expect(certificates).not.toMatch(
-      /const timer = setTimeout\(\(\) => \{[\s\S]*?void recoverPendingCertificates\(\);[\s\S]*?\}, delayMs\);/,
-    );
-  });
-
   it('hydrates portfolio data independently and replays media as one flight', () => {
     const gallery = source(
       'src/screens/Profile/gallery/usePortfolioGalleryController.ts',
@@ -62,7 +35,6 @@ describe('profile recovery contracts', () => {
     const profile = source('src/screens/Profile/index.tsx');
     const overview = source('src/screens/Profile/useProfileOverview.ts');
 
-    expect(overview).not.toContain('portfolioUrlFor(');
     expect(overview).not.toContain('visibleRemoteProfile?.portfolioUrl');
     // Publication (not the latest review decision) authorizes the live link.
     expect(overview).toContain(

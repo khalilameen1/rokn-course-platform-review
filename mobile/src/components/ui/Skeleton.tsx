@@ -1,12 +1,5 @@
 import React, {useEffect, useRef} from 'react';
-import {
-  AccessibilityInfo,
-  Animated,
-  StyleProp,
-  StyleSheet,
-  View,
-  ViewStyle,
-} from 'react-native';
+import {Animated, StyleProp, StyleSheet, View, ViewStyle} from 'react-native';
 
 import {
   Palette,
@@ -15,6 +8,7 @@ import {
   rtlRowStyle,
   useResponsiveLayout,
 } from '../../constants/designSystem';
+import {useReducedMotion} from '../../hooks/useReducedMotion';
 
 type SkeletonBlockProps = {
   height: number;
@@ -35,36 +29,27 @@ export const SkeletonBlock = ({
 }: SkeletonBlockProps) => {
   const opacity = useRef(new Animated.Value(0.42)).current;
 
+  const reducedMotion = useReducedMotion(true);
   useEffect(() => {
-    let animation: Animated.CompositeAnimation | null = null;
-    let active = true;
-
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then(reducedMotion => {
-        if (!active || reducedMotion) return;
-        animation = Animated.loop(
-          Animated.sequence([
-            Animated.timing(opacity, {
-              duration: 720,
-              toValue: 0.78,
-              useNativeDriver: true,
-            }),
-            Animated.timing(opacity, {
-              duration: 720,
-              toValue: 0.42,
-              useNativeDriver: true,
-            }),
-          ]),
-        );
-        animation.start();
-      })
-      .catch(() => undefined);
-
-    return () => {
-      active = false;
-      animation?.stop();
-    };
-  }, [opacity]);
+    opacity.setValue(0.42);
+    if (reducedMotion) return;
+    const animation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, {
+          duration: 720,
+          toValue: 0.78,
+          useNativeDriver: true,
+        }),
+        Animated.timing(opacity, {
+          duration: 720,
+          toValue: 0.42,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [opacity, reducedMotion]);
 
   return (
     <Animated.View

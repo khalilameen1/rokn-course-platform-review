@@ -20,6 +20,7 @@ return [
     ],
 
     'apple' => [
+        'node_binary' => env('APPLE_STORE_NODE_BINARY', 'node'),
         'bundle_id' => env('APPLE_STORE_BUNDLE_ID', 'com.rokn'),
         'issuer_id' => env('APPLE_STORE_ISSUER_ID'),
         'key_id' => env('APPLE_STORE_KEY_ID'),

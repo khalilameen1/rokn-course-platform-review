@@ -1,8 +1,13 @@
 import React from 'react';
-import {StyleSheet, Text} from 'react-native';
+import {StyleSheet, Text, View} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
+import {StatusView} from '../src/components/ui/PremiumUI';
 import {CertificateArtifactPreview} from '../src/screens/Profile/certificates/CertificateArtifactPreview';
 
+let mockPendingCourse = false;
+let mockHasPendingRow = false;
+const mockRefreshStatus = jest.fn();
+const mockReadInventory = jest.fn();
 let mockLargeText = false;
 let mockHasDownloads = true;
 let mockCancelDownload: jest.Mock | undefined;
@@ -27,7 +32,7 @@ jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({navigate: jest.fn()}),
 }));
 jest.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({top: 0, right: 0, bottom: 0, left: 0}),
+  useSafeAreaInsets: () => ({top: 0, right: 0, bottom: 34, left: 0}),
 }));
 jest.mock('../src/constants/designSystem', () => ({
   ...jest.requireActual('../src/constants/designSystem'),
@@ -72,9 +77,11 @@ jest.mock(
       activeCertificateQrDestination: mockQrDestination,
       activeCourseTitle: 'كورس تجريبي',
       activeCredential: '11111111-1111-4111-8111-111111111111',
-      certificatePending: false,
+      certificatePending: mockPendingCourse,
+      mutationReady: true,
+      refreshCertificateStatus: mockRefreshStatus,
       unavailableCertificateCount: 0,
-      certificates: [],
+      certificates: mockHasPendingRow ? [{publicId: 'cert-52', courseId: '52', courseName: 'التصميم', status: 'pending'}] : [],
       closeIssueCertificate: jest.fn(),
       closeSelectedCertificate: mockCloseCertificate,
       confirmIssueCertificate: jest.fn(),
@@ -83,7 +90,7 @@ jest.mock(
       issueCourse: null,
       issueName: '',
       issuing: false,
-      loadCertificates: jest.fn(),
+      loadCertificates: mockReadInventory,
       loadError: '',
       loading: false,
       openCertificate: mockOpenCertificate,
@@ -97,6 +104,8 @@ jest.mock(
       selectedCertificate: {
         publicId: '11111111-1111-4111-8111-111111111111',
         courseId: '52',
+        verificationUrl:
+          'https://rokn.app/c/11111111-1111-4111-8111-111111111111',
         certificateUrl: mockHasDownloads
           ? 'https://rokn.app/c/11111111-1111-4111-8111-111111111111/artifact'
           : '',
@@ -126,6 +135,8 @@ const certificateActions = (renderer: TestRenderer.ReactTestRenderer) =>
 describe('certificate QR destination', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockPendingCourse = false;
+    mockHasPendingRow = false;
     mockLargeText = false;
     mockHasDownloads = true;
     mockCancelDownload = undefined;
@@ -135,6 +146,26 @@ describe('certificate QR destination', () => {
       title: 'شاهد الأعمال',
       hint: 'امسح الرمز لعرضها',
     };
+  });
+
+  it('shows a pending issue and refreshes only its course once the row is available', async () => {
+    mockPendingCourse = true;
+    let view!: TestRenderer.ReactTestRenderer;
+    await act(async () => { view = TestRenderer.create(<Certificates />); });
+    try {
+      const notice = view.root.findAllByType(StatusView).find(item => item.props.title === 'شهادتك قيد التجهيز');
+      expect(notice?.props.actionLabel).toBe('تحديث الحالة');
+      await act(async () => notice!.props.onAction());
+      expect(mockReadInventory).toHaveBeenCalledTimes(1);
+      mockHasPendingRow = true;
+      await act(async () => view.update(<Certificates />));
+      const card = certificateActions(view).find(item => item.props.accessibilityLabel === 'تحديث حالة شهادة التصميم');
+      await act(async () => card!.props.onPress());
+      expect(mockRefreshStatus).toHaveBeenCalledWith('52');
+      expect(mockReadInventory).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => view.unmount());
+    }
   });
 
   it.each([
@@ -231,6 +262,22 @@ describe('certificate QR destination', () => {
     )[0];
     await act(async () => detailModal!.props.onRequestClose());
     expect(mockCloseCertificate).toHaveBeenCalledTimes(2);
+    await act(async () => renderer.unmount());
+  });
+
+  it('wires the verification fallback and gives the Profile modal only one bottom inset', async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<Certificates />);
+    });
+    const preview = renderer.root.findAllByType(CertificateArtifactPreview)[0];
+    expect(preview.props.onReload).toBeUndefined();
+    await act(async () => preview.props.onOpenVerification());
+    expect(mockOpenCertificate).toHaveBeenCalledTimes(1);
+    const insetOwners = renderer.root
+      .findAllByType(View)
+      .filter(node => StyleSheet.flatten(node.props.style)?.paddingBottom === 34);
+    expect(insetOwners).toHaveLength(1);
     await act(async () => renderer.unmount());
   });
 

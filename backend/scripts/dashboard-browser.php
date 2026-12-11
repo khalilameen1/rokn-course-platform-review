@@ -6,6 +6,7 @@ use App\Models\AdminNotification;
 use App\Models\AiInputAttachment;
 use App\Models\ApiToken;
 use App\Models\BunnyVideoCleanupCandidate;
+use App\Models\Classification;
 use App\Models\Contact;
 use App\Models\Course;
 use App\Models\CourseCode;
@@ -98,6 +99,16 @@ if (PHP_SAPI === 'cli-server') {
         && strtolower(pathinfo($asset, PATHINFO_EXTENSION)) !== 'php') {
         return false;
     }
+    if (isset($_COOKIE['browser_reel_provider'])) {
+        require $root.'/vendor/autoload.php';
+        $app = require $root.'/bootstrap/app.php';
+        $app->booted(function () use ($app) {
+            require $app->basePath('tests/Browser/support/reel-provider.php');
+        });
+        $app->handleRequest(\Illuminate\Http\Request::capture());
+
+        return true;
+    }
     require $root.'/public/index.php';
 
     return true;
@@ -107,8 +118,8 @@ if (($argv[1] ?? '') === '--otp') {
     echo (new Google2FA)->getCurrentOtp('JBSWY3DPEHPK3PXP');
     exit;
 }
-if (! in_array($argv[1] ?? '', ['--prepare', '--attachment-form'], true)) {
-    fwrite(STDERR, "Use --prepare, --attachment-form or --otp, or serve this router on localhost\n");
+if (! in_array($argv[1] ?? '', ['--prepare', '--attachment-form', '--reel-fixture'], true)) {
+    fwrite(STDERR, "Use --prepare, --attachment-form, --reel-fixture or --otp, or serve this router on localhost\n");
     exit(1);
 }
 if (! is_file($storage.'/database.sqlite')) {
@@ -118,10 +129,7 @@ try {
     $app = require $root.'/bootstrap/app.php';
     $app->make(Kernel::class)->bootstrap();
     if ($argv[1] === '--attachment-form') {
-        echo view('admin.course-pdfs.partials.form', [
-            'maxOrder' => 0,
-            'errors' => new \Illuminate\Support\ViewErrorBag,
-        ])->render();
+        echo \Illuminate\Support\Facades\Blade::render('@livewire(\App\Livewire\CourseAttachmentFields::class)');
         exit;
     }
 
@@ -132,10 +140,23 @@ try {
         || realpath($connection->getDatabaseName()) !== realpath($storage.'/database.sqlite')) {
         throw new RuntimeException('Dashboard browser preparation requires its own isolated SQLite database.');
     }
+    if ($argv[1] === '--reel-fixture') {
+        if (isset($argv[2])) {
+            $section = CourseSection::query()->findOrFail((int) $argv[2]);
+            echo json_encode(['title' => $section->title, 'module' => $section->module_id, 'video' => $section->sectionable->bunny_video_id], JSON_THROW_ON_ERROR);
+            exit;
+        }
+        $course = Course::query()->forceCreate(['name_ar' => 'مسودة استبدال الفيديو', 'is_coming_soon' => true, 'authoring_version' => 1]);
+        $module = $course->modules()->create(['title_ar' => 'وحدة الفيديو', 'order' => 1]);
+        $lesson = Lesson::query()->create(['list_id' => $course->id, 'title_ar' => 'المقطع الأصلي', 'video_source_type' => 'bunny', 'bunny_video_id' => (string) Str::uuid()]);
+        $section = $course->sections()->create(['module_id' => $module->id, 'title' => $lesson->title_ar, 'title_ar' => $lesson->title_ar, 'section_type' => 'lesson', 'sectionable_type' => Lesson::class, 'sectionable_id' => $lesson->id, 'order' => 1]);
+        echo json_encode(['course' => $course->id, 'section' => $section->id, 'module' => $module->id, 'video' => $lesson->bunny_video_id], JSON_THROW_ON_ERROR);
+        exit;
+    }
     Model::clearBootedModels();
     Artisan::call('migrate:fresh', ['--force' => true]);
     require_once $root.'/tests/Support/ProductionCourseCodeSchema.php';
-    ProductionCourseCodeSchema::applySqliteBridge();
+    ProductionCourseCodeSchema::applySqliteBridge(includeCourses: true);
     Model::clearBootedModels();
     foreach (['admin', 'moderator', 'client'] as $role) {
         $user = User::query()->firstOrNew(['email' => $role.'@dashboard.example.test']);
@@ -154,7 +175,8 @@ try {
     $student->forceFill(['portfolio_slug' => 'rokn-bbbbbbbbbbbbbbbbbbbbbbbb'])->save();
     $portfolioItem = PortfolioItem::query()->create(['user_id' => $student->id, 'title' => 'عمل المتصفح المختار', 'is_public' => true]);
     $portfolioItem->mediaFiles()->create(['file_path' => 'portfolio/browser-fixture.jpg', 'file_type' => 'image', 'content_sha256' => str_repeat('a', 64)]);
-    $course = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'كورس المتصفح', 'is_coming_soon' => false, 'is_catalog_visible' => true, 'authoring_version' => 1]);
+    $course = Course::query()->forceCreate(['name_ar' => 'كورس المتصفح', 'is_coming_soon' => false, 'is_catalog_visible' => true, 'authoring_version' => 1]);
+    Classification::query()->create(['name_ar' => 'تصميم', 'name_en' => 'Design']);
     $instructor = User::query()->forceCreate(['name_ar' => 'محاضر تجربة التصفح', 'name_en' => 'Browser instructor', 'job_title' => 'تصميم الإعلانات',
         'bio_ar' => 'تطبيق عملي على تصميم الإعلانات', 'role' => 'teacher', 'email' => 'instructor@dashboard.example.test', 'phone' => '201055550004', 'active' => true]);
     $course->teachers()->attach($instructor);
@@ -182,7 +204,7 @@ try {
         'evaluation_snapshot' => ProjectSubmissionEvaluationSnapshot::capture($reportProject, $reportSection, $enrollment, $terms)]);
     $reportThread = ProjectFeedbackThread::query()->create(['public_id' => (string) Str::uuid(), 'submission_id' => $reportSubmission->id,
         'user_id' => $student->id, 'course_id' => $course->id, 'project_id' => $reportProject->id, 'enrollment_id' => $enrollment->id,
-        'feedback_level' => 'report', 'can_reply' => false, 'status' => 'ready']);
+        'status' => 'ready']);
     ProjectFeedbackMessage::query()->create(['public_id' => (string) Str::uuid(), 'thread_id' => $reportThread->id, 'role' => 'assistant', 'status' => 'completed',
         'client_request_id' => 'report:'.$reportSubmission->public_id, 'body' => "تقرير المتصفح عن المشروع\n".str_repeat('التكوين واضح ويمكن تحسين تباين العنوان وترتيب المعلومات. ', 8)]);
     Storage::disk('local')->put('dashboard-review-fixture/evidence.txt', 'Private project browser evidence');
@@ -229,14 +251,15 @@ try {
         'app_version' => '1.0.68', 'app_build' => '68', 'auth_provider' => 'google',
         'issued_at' => now(), 'last_used_at' => now(), 'expired_at' => now()->addDay(), 'revoked_at' => null,
     ])->save();
-    AdminAuditLog::query()->firstOrCreate(['route_name' => 'admin.browser.audit'], [
-        'request_id' => 'be70a508-12ea-4cde-bbbf-b394f429019a',
-        'actor_id' => User::query()->where('email', 'admin@dashboard.example.test')->value('id'),
-        'actor_role' => 'admin', 'http_method' => 'PATCH', 'path' => 'dashboard/browser-audit',
-        'route_parameters' => ['user' => $student->id], 'request_fields' => ['active'],
-        'response_status' => 302, 'occurred_at' => now(),
-        'changes' => [['subject' => 'User', 'id' => (string) $student->id, 'event' => 'updated', 'old' => ['active' => true], 'attributes' => ['active' => false]]],
-    ]);
+    if (! AdminAuditLog::query()->where('event', 'admin.browser.audit')->exists()) {
+        AdminAuditLog::record(User::query()->where('email', 'admin@dashboard.example.test')->firstOrFail(), 'admin.browser.audit', 'dashboard/browser-audit', [
+            'request_id' => 'be70a508-12ea-4cde-bbbf-b394f429019a',
+            'actor_role' => 'admin', 'http_method' => 'PATCH',
+            'route_parameters' => ['user' => $student->id], 'request_fields' => ['active'],
+            'response_status' => 302,
+            'changes' => [['subject' => 'User', 'id' => (string) $student->id, 'event' => 'updated', 'old' => ['active' => true], 'attributes' => ['active' => false]]],
+        ]);
+    }
     foreach ([false, true] as $deletion) {
         $message = Contact::query()->firstOrNew(['email' => $deletion ? 'deletion@dashboard.example.test' : 'contact@dashboard.example.test']);
         $message->forceFill([

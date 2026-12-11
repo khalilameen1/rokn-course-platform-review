@@ -2,15 +2,11 @@ import type {Course} from '../src/types/Course';
 import {
   buildHomeSections,
   buildQuickSearches,
-  searchHomeCatalogue,
   selectHeroCourses,
   withoutHeroInFirstRail,
 } from '../src/screens/home/homeCatalogue';
 
-const course = (
-  id: string,
-  overrides: Partial<Course> = {},
-): Course => ({
+const course = (id: string, overrides: Partial<Course> = {}): Course => ({
   id,
   title: id,
   description: `وصف ${id}`,
@@ -40,7 +36,7 @@ describe('home catalogue presentation', () => {
     });
 
     const rows = buildHomeSections({
-      catalogue: [upcoming, classified, learning],
+      catalogue: [upcoming, classified, {...classified, title: 'نسخة لاحقة'}, learning],
     });
 
     expect(rows.map(row => row.id)).toEqual([
@@ -74,7 +70,7 @@ describe('home catalogue presentation', () => {
     ).toEqual([]);
   });
 
-  test('selects only an explicitly chosen published hero and searches normalized Arabic text', () => {
+  test('selects only an explicitly chosen published hero', () => {
     const hidden = course('hidden', {published: false, isMainCourse: true});
     const hero = course('hero', {
       title: 'صناعة المحتوى',
@@ -83,14 +79,6 @@ describe('home catalogue presentation', () => {
 
     expect(selectHeroCourses([hidden, hero])).toEqual([hero]);
     expect(selectHeroCourses([course('ordinary')])).toEqual([]);
-    expect(
-      searchHomeCatalogue({
-        catalogue: [hero],
-        remoteCourses: [hero],
-        searchQuery: 'المحتوي',
-        loadedSearchQuery: 'المحتوي',
-      }),
-    ).toEqual([hero]);
   });
 
   test('deduplicates server row names before building quick searches', () => {
@@ -101,28 +89,27 @@ describe('home catalogue presentation', () => {
       homeRows: [{id: 'skills', title: 'المهارات', order: 1}],
     });
 
-    expect(buildQuickSearches([first, second], ['العمل الحر'])).toEqual([
+    const sections = buildHomeSections({
+      catalogue: [first, second],
+      directory: [
+        {id: 'skills', title: 'المهارات', order: 1},
+        {id: 'freelance', title: 'العمل الحر', order: 2},
+      ],
+    });
+    expect(buildQuickSearches(sections)).toEqual([
       {label: 'المهارات', classificationId: 'skills'},
-      {label: 'العمل الحر'},
+      {label: 'العمل الحر', classificationId: 'freelance'},
     ]);
-  });
-
-  test('does not present local or older results as an authoritative search', () => {
-    const oldResult = course('old', {title: 'التسويق'});
-
-    expect(
-      searchHomeCatalogue({
-        catalogue: [oldResult],
-        remoteCourses: [oldResult],
-        searchQuery: 'احمد',
-        loadedSearchQuery: 'التسويق',
-      }),
-    ).toEqual([]);
   });
 });
 
 describe('home first screen', () => {
-  const rail = (id: string, data: Course[]) => ({id, title: id, data});
+  const rail = (id: string, data: Course[]) => ({
+    id,
+    classificationId: id,
+    title: id,
+    data,
+  });
 
   test('does not repeat the hero course in the first rail', () => {
     const hero = course('hero', {isMainCourse: true});
@@ -134,7 +121,7 @@ describe('home first screen', () => {
     ]);
   });
 
-  test('skips a first rail that only repeated the hero and keeps rails without it', () => {
+  test('keeps a hero-only row in the directory without repeating the featured card', () => {
     const hero = course('hero', {isMainCourse: true});
     const other = course('other');
     expect(
@@ -142,7 +129,7 @@ describe('home first screen', () => {
         [rail('only-hero', [hero]), rail('next', [other, hero])],
         [hero],
       ),
-    ).toEqual([rail('next', [other])]);
+    ).toEqual([rail('only-hero', []), rail('next', [other])]);
     const untouched = [rail('design', [other])];
     expect(withoutHeroInFirstRail(untouched, [hero])).toBe(untouched);
     expect(withoutHeroInFirstRail(untouched, [])).toBe(untouched);

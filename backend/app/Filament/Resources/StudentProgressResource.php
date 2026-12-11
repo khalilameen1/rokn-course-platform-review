@@ -48,12 +48,12 @@ final class StudentProgressResource extends ReadResource
         return $table->columns([
             TextColumn::make('student')->label('الطالب')->state(fn (User $record): string => $record->getFilamentName())->description(fn (User $record): string => '#'.$record->id)->wrap(),
             TextColumn::make('phone')->label('الهاتف')->extraAttributes(['dir' => 'ltr'])->visibleFrom('md'),
-            TextColumn::make('course')->label('التعلم الحالي')->state(fn (User $record): string => data_get($record->getAttribute('learning_progress'), 'course.title', 'لا يوجد كورس نشط'))->wrap(),
+            TextColumn::make('course')->label('أحدث التحاق متاح')->state(fn (User $record): string => data_get($record->getAttribute('learning_progress'), 'course.title', 'لا يوجد كورس نشط'))->wrap(),
             TextColumn::make('progress')->label('التقدم')->state(fn (User $record): ?string => data_get($record->getAttribute('learning_progress'), 'has_enrollment')
                 ? data_get($record->getAttribute('learning_progress'), 'progress.progress_percentage').'%' : null)->placeholder('—')
                 ->description(fn (User $record): ?string => data_get($record->getAttribute('learning_progress'), 'has_enrollment')
                     ? data_get($record->getAttribute('learning_progress'), 'progress.completed_sections').' من '.data_get($record->getAttribute('learning_progress'), 'progress.total_sections') : null),
-            TextColumn::make('last_activity')->label('آخر نشاط بتوقيت القاهرة')->state(fn (User $record) => data_get($record->getAttribute('learning_progress'), 'progress.last_activity'))
+            TextColumn::make('last_activity')->label('آخر تحديث للتقدم بتوقيت القاهرة')->state(fn (User $record) => data_get($record->getAttribute('learning_progress'), 'progress.last_activity'))
                 ->dateTime('Y-m-d H:i')->timezone(BusinessClock::timezoneName())->placeholder('—')->visibleFrom('lg'),
         ])->searchable()->searchPlaceholder('الاسم أو البريد أو رقم الطالب')
             ->searchUsing(function (Builder $query, string $search): Builder {

@@ -68,6 +68,7 @@ final readonly class PortfolioProfileService
             $locked = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             $locked->update($validated);
             $this->portfolioShares->ensure($locked);
+            app(PortfolioModerationService::class)->updateDetails($locked->fresh());
 
             return $locked->fresh();
         });

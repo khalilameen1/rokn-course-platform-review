@@ -6,7 +6,6 @@ type Options = {
   appActive: boolean;
   loadProjects: () => Promise<void>;
   mountedRef: React.MutableRefObject<boolean>;
-  onUploadsSettled?: (projectIds: string[]) => void | Promise<void>;
   refreshOpenProject: (force?: boolean) => Promise<void>;
   selectedRef: React.MutableRefObject<{source: string} | null>;
   serverSession: boolean | null;
@@ -17,7 +16,6 @@ export const usePortfolioMediaReplay = ({
   appActive,
   loadProjects,
   mountedRef,
-  onUploadsSettled,
   refreshOpenProject,
   selectedRef,
   serverSession,
@@ -36,8 +34,6 @@ export const usePortfolioMediaReplay = ({
         return;
       }
       completionRevisionRef.current = result.completionRevision;
-      await onUploadsSettled?.(result.completedProjectIds);
-      if (!mountedRef.current) return;
       await loadProjects();
       if (selectedRef.current?.source === 'remote') {
         await refreshOpenProject(true);
@@ -50,7 +46,6 @@ export const usePortfolioMediaReplay = ({
   }, [
     loadProjects,
     mountedRef,
-    onUploadsSettled,
     refreshOpenProject,
     selectedRef,
   ]);

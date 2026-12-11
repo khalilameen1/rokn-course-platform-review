@@ -4,17 +4,22 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Data\NotificationAuthoringInput;
 use App\Filament\Resources\NotificationCampaignResource;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Jobs\SendStudentNotification;
 use App\Models\NotificationCampaign;
 use App\Models\NotificationCampaignRecipient;
 use App\Models\User;
+use App\Services\AdminNotificationCampaignAuthoringService;
 use App\Services\NotificationCampaignService;
+use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 final class AdminNotificationCampaignReviewTest extends TestCase
@@ -29,84 +34,41 @@ final class AdminNotificationCampaignReviewTest extends TestCase
         $this->withoutMiddleware(RequireAdminMfa::class);
     }
 
-    public function test_broadcast_form_has_no_default_audience_and_requires_review(): void
+    public function test_old_campaign_url_redirects_without_allowing_mutations(): void
     {
         $this->actingAs($this->user('admin'))
             ->get(route('admin.notifications.create'))
             ->assertRedirect(NotificationCampaignResource::getUrl('create'));
-    }
-
-    public function test_broadcast_is_refused_without_audience_or_confirmation(): void
-    {
-        $admin = $this->user('admin');
-        $this->actingAs($admin)
-            ->post(route('admin.notifications.store'), $this->payload(['audience' => null]))
-            ->assertSessionHasErrors('audience');
-        $this->actingAs($admin)
-            ->post(route('admin.notifications.store'), $this->payload(['confirm_send' => null]))
-            ->assertSessionHasErrors('confirm_send');
-        self::assertSame(0, NotificationCampaign::query()->count());
-
-        $this->actingAs($admin)
-            ->post(route('admin.notifications.store'), $this->payload())
-            ->assertRedirect(route('admin.notifications.index'));
-        self::assertSame(1, NotificationCampaign::query()->count());
-        Queue::assertPushed(SendStudentNotification::class, 1);
-    }
-
-    public function test_recipient_preview_uses_delivery_eligibility(): void
-    {
-        $this->student(['marketing_notifications_enabled' => true]);
-        $this->student(['marketing_notifications_enabled' => false]);
-        $this->student(['active' => false, 'marketing_notifications_enabled' => true]);
-        $admin = $this->user('admin');
-
-        $this->actingAs($admin)
-            ->getJson(route('admin.notifications.audience-preview', ['audience' => 'all', 'notification_kind' => 'service']))
-            ->assertOk()->assertExactJson(['recipients' => 2]);
-        $this->actingAs($admin)
-            ->getJson(route('admin.notifications.audience-preview', ['audience' => 'all', 'notification_kind' => 'marketing']))
-            ->assertOk()->assertExactJson(['recipients' => 1]);
-        $this->actingAs($admin)
-            ->getJson(route('admin.notifications.audience-preview', ['audience' => 'enrolled']))
-            ->assertStatus(422)->assertJsonValidationErrors('course_id');
-    }
-
-    public function test_test_send_reaches_only_the_named_learner_and_is_marked(): void
-    {
-        $tester = $this->student(['email' => 'tester@rokn.test']);
-        $this->student();
-        $admin = $this->user('admin');
-
-        $this->actingAs($admin)
-            ->postJson(route('admin.notifications.test'), $this->payload(['test_email' => 'TESTER@rokn.test', 'confirm_send' => null]))
-            ->assertOk()->assertJsonPath('message', 'أُضيفت التجربة إلى قائمة الإرسال');
-        $campaign = NotificationCampaign::query()->sole();
-        self::assertSame([(int) $tester->id], array_map('intval', (array) $campaign->user_ids));
-        self::assertSame('admin_message', $campaign->notification_type);
-        self::assertStringStartsWith('تجربة: ', $campaign->title_ar);
-
-        $this->actingAs($admin)
-            ->postJson(route('admin.notifications.test'), $this->payload(['test_email' => 'nobody@rokn.test']))
-            ->assertStatus(422)->assertJsonValidationErrors('test_email');
-        self::assertSame(1, NotificationCampaign::query()->count());
+        $this->post('/dashboard/notifications', $this->payload())->assertMethodNotAllowed();
+        foreach (['test', '1/retry', '1/cancel'] as $action) {
+            $this->post('/dashboard/notifications/'.$action, $this->payload())->assertNotFound();
+        }
+        $this->get('/dashboard/notifications/audience-preview')->assertNotFound();
+        Queue::assertNothingPushed();
     }
 
     public function test_past_schedule_is_rejected_and_a_near_future_schedule_waits(): void
     {
-        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-06 12:00:45', 'Africa/Cairo'));
+        $this->travelTo(Carbon::parse('2026-12-06 12:00:45', 'Africa/Cairo'));
         $this->actingAs($this->user('admin'));
-        $url = route('admin.notifications.store');
-        $this->post($url, $this->payload(['send_at' => '2026-12-05T12:00']))->assertSessionHasErrors('send_at');
+        $writer = app(AdminNotificationCampaignAuthoringService::class);
+        $authorId = (int) auth()->id();
+        $submit = fn (array $body) => $writer->author(NotificationAuthoringInput::fromValidated($authorId, $body), static function (): void {});
+        try {
+            $submit($this->payload(['send_at' => '2026-12-05T12:00']));
+            self::fail('A past schedule must not be accepted.');
+        } catch (ValidationException $error) {
+            self::assertArrayHasKey('send_at', $error->errors());
+        }
         self::assertSame(0, NotificationCampaign::query()->count());
 
         $body = $this->payload(['send_at' => '2026-12-06T12:01']);
-        $this->post($url, $body)->assertSessionHasNoErrors();
+        $submit($body);
         self::assertSame(NotificationCampaign::STATUS_SCHEDULED, NotificationCampaign::query()->sole()->status);
         Queue::assertNotPushed(SendStudentNotification::class);
         $this->travel(20)->seconds();
         $this->artisan('notifications:dispatch-scheduled')->assertSuccessful();
-        $this->post($url, $body)->assertSessionHasNoErrors();
+        $submit($body);
         Queue::assertPushed(SendStudentNotification::class, 1);
     }
 
@@ -114,10 +76,7 @@ final class AdminNotificationCampaignReviewTest extends TestCase
     {
         $campaign = $this->campaign(['status' => NotificationCampaign::STATUS_SCHEDULED, 'scheduled_at' => now()->subMinute()]);
 
-        $this->actingAs($this->user('admin'))
-            ->post(route('admin.notifications.cancel', $campaign))
-            ->assertRedirect(route('admin.notifications.index'))
-            ->assertSessionHas('success');
+        self::assertTrue(app(NotificationCampaignService::class)->cancel($campaign));
         self::assertSame(NotificationCampaign::STATUS_CANCELLED, $campaign->fresh()->status);
 
         $this->artisan('notifications:dispatch-scheduled')->assertExitCode(0);
@@ -132,7 +91,7 @@ final class AdminNotificationCampaignReviewTest extends TestCase
     public function test_dispatch_failure_does_not_reschedule_a_campaign_cancelled_during_dispatch(): void
     {
         $campaign = $this->campaign(['status' => NotificationCampaign::STATUS_SCHEDULED, 'scheduled_at' => now()->subMinute()]);
-        $this->mock(\Illuminate\Contracts\Bus\Dispatcher::class)
+        $this->mock(Dispatcher::class)
             ->shouldReceive('dispatch')->once()->andReturnUsing(function () use ($campaign): never {
                 self::assertTrue(app(NotificationCampaignService::class)->cancel($campaign->fresh()));
                 throw new \RuntimeException('Broker acknowledgement unavailable');
@@ -161,20 +120,6 @@ final class AdminNotificationCampaignReviewTest extends TestCase
         self::assertSame(NotificationCampaign::STATUS_QUEUED, $retried->fresh()->status);
         self::assertSame(NotificationCampaign::STATUS_CANCELLED, $fresh->fresh()->status);
 
-        $this->actingAs($this->user('admin'))
-            ->post(route('admin.notifications.cancel', $delivering))
-            ->assertSessionHas('warning');
-    }
-
-    public function test_moderators_cannot_preview_test_or_cancel(): void
-    {
-        $moderator = $this->user('moderator');
-        $campaign = $this->campaign(['status' => NotificationCampaign::STATUS_SCHEDULED, 'scheduled_at' => now()->addDay()]);
-
-        $this->actingAs($moderator)->getJson(route('admin.notifications.audience-preview', ['audience' => 'all']))->assertForbidden();
-        $this->actingAs($moderator)->post(route('admin.notifications.test'), $this->payload(['test_email' => 'x@rokn.test']))->assertForbidden();
-        $this->actingAs($moderator)->post(route('admin.notifications.cancel', $campaign))->assertForbidden();
-        self::assertSame(NotificationCampaign::STATUS_SCHEDULED, $campaign->fresh()->status);
     }
 
     /** @param array<string, mixed> $overrides */

@@ -15,6 +15,12 @@ use Illuminate\Support\Facades\DB;
 
 final class AdminOrderSettlementService
 {
+    public const MAX_AMOUNT = 9999999999.99;
+    public const MIN_GROSS = 0.01;
+    public const MIN_REFERENCE_LENGTH = 3;
+    public const MAX_REFERENCE_LENGTH = 191;
+    public const CURRENCY_PATTERN = '/^[A-Za-z]{3}$/';
+
     /** A statement may disagree with the captured gross by rounding slack only. */
     public const SETTLEMENT_TOLERANCE_EGP = '0.02';
 
@@ -77,7 +83,7 @@ final class AdminOrderSettlementService
                 Order::PAYMENT_METHOD_GOOGLE_PLAY,
                 Order::PAYMENT_METHOD_APP_STORE,
             ], true)
-            || $order->package_id === null
+            || ($order->package_id === null && ! $order->isDirectCoursePayment())
             || ! $order->isFinanciallyEffective()
         ) {
             return SettlementRefusal::IneligibleOrder;

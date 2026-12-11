@@ -45,12 +45,12 @@ export const retryPendingNativePushTokenInvalidation = async () => {
 };
 
 /**
- * Forget the account/token binding even if the API is offline. The native
- * Firebase token is deleted first, so a stale server record can no longer
- * deliver private notifications. No bearer or account data is retained.
+ * Invalidate native delivery even if the API is offline. Opt-out can retain
+ * its existing account-scoped binding until the server deletion is confirmed.
  */
 export const invalidateLocalPushDeviceRegistration = async (
   ownerBoundary?: AccountSessionBoundary,
+  {retainBinding = false}: {retainBinding?: boolean} = {},
 ) => {
   if (ownerBoundary) assertAccountSessionBoundary(ownerBoundary);
   // Resolve account-scoped keys before a concurrent logout removes the session.
@@ -68,6 +68,6 @@ export const invalidateLocalPushDeviceRegistration = async (
     }
   }
 
-  await removeItem(tokenKey);
+  if (!retainBinding) await removeItem(tokenKey);
   return nativeTokenDeleted;
 };

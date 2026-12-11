@@ -53,7 +53,6 @@ jest.mock('../src/services/accountStorage', () => ({
 }));
 jest.mock('../src/services/api/engagement', () => ({
   getEngagementMessage: async () => null,
-  getNextEngagementMessage: async () => null,
 }));
 jest.mock('../src/services/pendingWelcomeBonus', () => ({
   clearPendingWelcomeBonus: async () => undefined,

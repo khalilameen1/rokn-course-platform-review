@@ -383,6 +383,13 @@ describe('portfolio resumable video upload through tus-js-client', () => {
     }
   });
 
+  it.each(['portfolio', 'portfolio.m4v'])('uses an MP4 filename for a valid video picked as %s', async name => {
+    const file = {...videoFile(20), fileName: name};
+    tusServer(() => null);
+    await upload(file);
+    expect(mockPost.mock.calls.some(([, body]) => body.original_name === 'portfolio.mp4')).toBe(true);
+  });
+
   it('creates the upload with Bunny headers and metadata, sends bounded chunks, then claims', async () => {
     const size = 2 * CHUNK + 5;
     const file = videoFile(size);

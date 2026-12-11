@@ -1,6 +1,5 @@
 const mockLinkListeners = new Set<(event: {url: string}) => void>();
 const mockAppStateListeners = new Set<(state: string) => void>();
-const mockNativeAuthOpen = jest.fn<Promise<boolean>, [string]>(async () => true);
 const mockOpenBrowserAsync = jest.fn<
   Promise<{type: string}>,
   [string, Record<string, boolean>]
@@ -12,9 +11,6 @@ jest.mock('expo-web-browser', () => ({
 }));
 
 jest.mock('react-native', () => ({
-  NativeModules: {
-    RoknAuthBrowser: {open: (url: string) => mockNativeAuthOpen(url)},
-  },
   Linking: {
     addEventListener: (
       _event: string,
@@ -33,8 +29,6 @@ jest.mock('react-native', () => ({
   },
 }));
 
-import {NativeModules} from 'react-native';
-
 import {
   androidAuthSessionOwnsCallback,
   openAndroidAuthSession,
@@ -44,13 +38,8 @@ describe('Android OAuth callback ownership', () => {
   afterEach(() => {
     mockLinkListeners.clear();
     mockAppStateListeners.clear();
-    mockNativeAuthOpen.mockReset();
-    mockNativeAuthOpen.mockResolvedValue(true);
     mockOpenBrowserAsync.mockReset();
     mockOpenBrowserAsync.mockResolvedValue({type: 'opened'});
-    NativeModules.RoknAuthBrowser = {
-      open: (url: string) => mockNativeAuthOpen(url),
-    };
     jest.useRealTimers();
   });
 
@@ -63,11 +52,6 @@ describe('Android OAuth callback ownership', () => {
     );
     const oldCallback = 'rokn://auth?attempt=old-pkce-challenge&code=old';
     const currentCallback = `rokn://auth?attempt=${currentAttempt}&code=current`;
-
-    expect(mockNativeAuthOpen).toHaveBeenCalledWith(
-      'https://identity.rokn.app/start',
-    );
-    expect(mockOpenBrowserAsync).not.toHaveBeenCalled();
 
     expect(androidAuthSessionOwnsCallback(oldCallback)).toBe(false);
     expect(androidAuthSessionOwnsCallback(currentCallback)).toBe(true);
@@ -87,8 +71,7 @@ describe('Android OAuth callback ownership', () => {
     expect(androidAuthSessionOwnsCallback(currentCallback)).toBe(true);
   });
 
-  it('falls back to the Expo browser only when the native bridge is absent', async () => {
-    delete NativeModules.RoknAuthBrowser;
+  it('opens the sign-in browser in the app task and accepts its callback', async () => {
     const attempt = 'fallback-pkce-challenge';
     const callback = `rokn://auth?attempt=${attempt}&code=done`;
     const session = openAndroidAuthSession(
@@ -111,8 +94,8 @@ describe('Android OAuth callback ownership', () => {
     await expect(session).resolves.toEqual({type: 'success', url: callback});
   });
 
-  it('does not hide a native launch failure behind a second browser', async () => {
-    mockNativeAuthOpen.mockRejectedValueOnce(new Error('native unavailable'));
+  it('releases callback listeners when the browser cannot open', async () => {
+    mockOpenBrowserAsync.mockRejectedValueOnce(new Error('browser unavailable'));
 
     await expect(
       openAndroidAuthSession(
@@ -121,10 +104,22 @@ describe('Android OAuth callback ownership', () => {
         'native-failure',
       ),
     ).rejects.toThrow('LOGIN_BROWSER_UNAVAILABLE');
-    expect(mockOpenBrowserAsync).not.toHaveBeenCalled();
+    expect(mockOpenBrowserAsync).toHaveBeenCalledTimes(1);
+    expect(mockLinkListeners.size).toBe(0);
+    expect(mockAppStateListeners.size).toBe(0);
   });
 
-  it('accepts the owned deep link when Android delivers it after returning foreground', async () => {
+  it('releases guest login when the tab closes and lets the app handle a late callback', async () => {
+    const attempt = 'guest-return';
+    const session = openAndroidAuthSession('https://identity.rokn.app/start', 'rokn://auth', attempt);
+    for (const listener of mockAppStateListeners) listener('background');
+    for (const listener of mockAppStateListeners) listener('active');
+    await expect(session).resolves.toEqual({type: 'cancel', recoverable: true});
+    expect(androidAuthSessionOwnsCallback(`rokn://auth?attempt=${attempt}&code=deferred`)).toBe(false);
+    expect(mockLinkListeners.size).toBe(0);
+  });
+
+  it('retains a reauthentication callback when Android delivers it after returning foreground', async () => {
     jest.useFakeTimers();
     const attempt = 'deferred-pkce-challenge';
     const callback = `rokn://auth?attempt=${attempt}&code=deferred`;
@@ -132,6 +127,7 @@ describe('Android OAuth callback ownership', () => {
       'https://identity.rokn.app/deferred',
       'rokn://auth',
       attempt,
+      'reauth',
     );
 
     for (const listener of mockAppStateListeners) listener('background');
@@ -142,4 +138,20 @@ describe('Android OAuth callback ownership', () => {
     await expect(session).resolves.toEqual({type: 'success', url: callback});
     expect(androidAuthSessionOwnsCallback(callback)).toBe(true);
   });
+  it('cancels reauthentication only after the latest foreground grace period', async () => {
+    jest.useFakeTimers();
+    const session = openAndroidAuthSession('https://identity.rokn.app/start', 'rokn://auth', 'reauth-timeout', 'reauth');
+    for (const state of ['background', 'active']) {
+      for (const listener of mockAppStateListeners) listener(state);
+    }
+    jest.advanceTimersByTime(7000);
+    for (const listener of mockAppStateListeners) listener('active');
+    jest.advanceTimersByTime(7999);
+    expect(mockLinkListeners.size).toBe(1);
+    jest.advanceTimersByTime(1);
+    await expect(session).resolves.toEqual({type: 'cancel'});
+    expect(mockLinkListeners.size).toBe(0);
+    expect(mockAppStateListeners.size).toBe(0);
+  });
+
 });

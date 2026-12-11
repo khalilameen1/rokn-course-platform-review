@@ -38,6 +38,6 @@ final class PlaybackOperationsSchema
             'manifest_invalid' => 'قائمة التشغيل غير صالحة', 'provider_unreachable' => 'تعذر الوصول إلى مزود الفيديو',
             'source_timeout' => 'انتهت مهلة مصدر الفيديو', 'buffer_timeout' => 'توقف التحميل المؤقت',
             'network_error' => 'خطأ في اتصال الشبكة', 'decode_error' => 'تعذر فك الفيديو على الجهاز', 'client_error' => 'خطأ تشغيل من العميل',
-        ][$code] ?? ($code ?: 'لا يوجد خطأ مسجل');
+        ][strtolower((string) $code)] ?? ($code ?: 'لا يوجد خطأ مسجل');
     }
 }

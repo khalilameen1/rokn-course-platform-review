@@ -54,40 +54,11 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  refreshCases: {
-    ...Type.caption,
-    color: Palette.primaryTintSoftText,
-  },
   caseMuted: {
     ...Type.caption,
     ...textDirection,
     color: Palette.textMuted,
     marginTop: Spacing.sm,
-  },
-  caseRow: {
-    ...rtlRowStyle,
-    alignItems: 'center',
-    minHeight: 88,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Palette.line,
-    paddingVertical: Spacing.md,
-    gap: Spacing.sm,
-  },
-  caseRowSelected: {backgroundColor: Palette.primarySoft},
-  caseCopy: {flex: 1, minWidth: 0},
-  caseSubject: {...Type.bodyStrong, ...textDirection, color: Palette.text},
-  caseNumber: {
-    ...Type.caption,
-    ...textDirection,
-    color: Palette.textMuted,
-    marginTop: Spacing.xxs,
-  },
-  caseStatus: {
-    ...Type.caption,
-    ...textDirection,
-    color: Palette.primaryTintSoftText,
-    maxWidth: 120,
-    flexShrink: 1,
   },
   timeline: {marginTop: Spacing.lg},
   timelineMessage: {
@@ -218,7 +189,10 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 0,
     paddingVertical: Spacing.sm,
   },
-  attachmentButtonText: {...Type.bodyStrong, color: Palette.primaryTintSoftText},
+  attachmentButtonText: {
+    ...Type.bodyStrong,
+    color: Palette.primaryTintSoftText,
+  },
   attachmentRow: {
     ...rtlRowStyle,
     alignItems: 'center',

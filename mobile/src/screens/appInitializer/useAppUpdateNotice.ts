@@ -4,6 +4,8 @@ import {
   dismissAppUpdate,
   shouldPresentAppUpdate,
 } from '../../services/appVersionCheck';
+import {AppState} from 'react-native';
+import {subscribeToConnectivityRecovery} from '../../services/playbackPreferenceConnectivity';
 import type {AppUpdateNotice} from '../../services/appVersionPolicy';
 
 const monotonicNow = () => {
@@ -14,43 +16,58 @@ const monotonicNow = () => {
 export const useAppUpdateNotice = () => {
   const [notice, setNotice] = useState<AppUpdateNotice | null>(null);
   const lastCheckAt = useRef(Number.NEGATIVE_INFINITY);
-  const checkFlight = useRef<Promise<void> | null>(null);
-  const mounted = useRef(true);
-
   useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
+    let active = true;
+    let checking = false;
+    let retryOnFailure = false;
+
+    const refresh = async () => {
+      if (!active || monotonicNow() - lastCheckAt.current < 15 * 60 * 1000)
+        return;
+      if (checking) {
+        // The connection can recover before the offline request finishes.
+        retryOnFailure = true;
+        return;
+      }
+      checking = true;
+      try {
+        do {
+          retryOnFailure = false;
+          const result = await checkAppUpdatePolicy();
+          if (!active) return;
+          if (result.authoritative) {
+            lastCheckAt.current = monotonicNow();
+            const next =
+              result.notice && (await shouldPresentAppUpdate(result.notice))
+                ? result.notice
+                : null;
+            if (active) setNotice(next);
+            return;
+          }
+        } while (retryOnFailure);
+      } finally {
+        checking = false;
+      }
     };
-  }, []);
 
-  const refresh = useCallback((force = false) => {
-    if (!force && monotonicNow() - lastCheckAt.current < 15 * 60 * 1000) {
-      return checkFlight.current || Promise.resolve();
-    }
-    if (checkFlight.current) return checkFlight.current;
-
-    const flight = (async () => {
-      const result = await checkAppUpdatePolicy();
-      if (!mounted.current || !result.authoritative) return;
-      lastCheckAt.current = monotonicNow();
-      setNotice(
-        result.notice && (await shouldPresentAppUpdate(result.notice))
-          ? result.notice
-          : null,
-      );
-    })().finally(() => {
-      if (checkFlight.current === flight) checkFlight.current = null;
+    void refresh();
+    const unsubscribe = subscribeToConnectivityRecovery(() => void refresh());
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void refresh();
     });
-    checkFlight.current = flight;
-    return flight;
+    return () => {
+      active = false;
+      unsubscribe();
+      subscription.remove();
+    };
   }, []);
 
   const dismiss = useCallback(() => {
     const current = notice;
     setNotice(null);
-    if (current) void dismissAppUpdate(current);
+    if (current?.isBlocking) lastCheckAt.current = Number.NEGATIVE_INFINITY;
+    else if (current) void dismissAppUpdate(current);
   }, [notice]);
 
-  return {notice, refresh, dismiss};
+  return {notice, dismiss};
 };

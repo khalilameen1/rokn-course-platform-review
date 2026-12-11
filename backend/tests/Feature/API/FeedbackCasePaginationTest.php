@@ -114,6 +114,31 @@ final class FeedbackCasePaginationTest extends TestCase
             ->assertJsonPath('data.pagination.has_more', false);
     }
 
+    public function test_reply_returns_a_waiting_case_to_review_and_replaying_it_keeps_one_message(): void
+    {
+        $learner = $this->learner('waiting-case@rokn.test');
+        $report = $this->report($learner, 'تفاصيل المشكلة');
+        $report->update(['status' => 'waiting_for_user']);
+        $this->withToken($learner->generateApiToken());
+        $url = '/api/v1/feedback/'.$report->public_id;
+        $reply = ['client_request_id' => (string) Str::uuid(), 'message' => 'التفاصيل المطلوبة'];
+        $this->getJson($url)->assertOk()->assertJsonPath('data.status', 'waiting_for_you');
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $this->postJson($url.'/messages', $reply)->assertOk()
+                ->assertJsonPath('data.status', 'in_progress')
+                ->assertJsonCount(1, 'data.messages');
+        }
+        $this->getJson($url)->assertOk()->assertJsonPath('data.status', 'in_progress');
+        $report->refresh();
+        self::assertSame('reviewing', $report->status);
+        self::assertNull($report->reopened_at);
+        self::assertSame(2, (int) $report->version);
+        $this->assertDatabaseHas('support_case_events', [
+            'feedback_report_id' => $report->id, 'event_type' => 'learner_replied',
+            'from_status' => 'waiting_for_user', 'to_status' => 'reviewing',
+        ]);
+    }
+
     public function test_guest_index_requires_authentication(): void
     {
         $this->getJson('/api/v1/feedback')->assertUnauthorized();

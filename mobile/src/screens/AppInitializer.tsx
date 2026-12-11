@@ -1,4 +1,4 @@
-import React, {FC, useEffect} from 'react';
+import React, {FC, useEffect, useRef} from 'react';
 import {useSelector} from 'react-redux';
 import {useDailyCheckin} from './appInitializer/useDailyCheckin';
 import {useAppForegroundState} from '../hooks/useAppActiveState';
@@ -12,15 +12,31 @@ import {useAppUpdateNotice} from './appInitializer/useAppUpdateNotice';
 import {useAppRuntime} from './appInitializer/useAppRuntime';
 import {StartupExperience} from './appInitializer/StartupExperience';
 
+import {
+  flushProductEvents,
+  trackProductEvent,
+} from '../services/productAnalytics';
+
 const AppInitializer: FC = () => {
   const storedUser = useSelector((state: RootState) => state.auth.userData);
   const {sessionReady, adoptAuthenticatedSession, resumePendingAuthentication} =
     useSessionBootstrap();
+  const startupTracked = useRef(false);
+  useEffect(() => {
+    if (!sessionReady || startupTracked.current) return;
+    startupTracked.current = true;
+    void trackProductEvent({event_name: 'app_opened', screen_key: 'app'})
+      .then(flushProductEvents)
+      .catch(() => undefined);
+  }, [sessionReady]);
+
   const update = useAppUpdateNotice();
   const foreground = useAppForegroundState();
   useDailyCheckin(
     foreground,
-    sessionReady && extractApiToken(storedUser) ? sessionIdentityKey(storedUser) : null,
+    sessionReady && extractApiToken(storedUser)
+      ? sessionIdentityKey(storedUser)
+      : null,
   );
 
   useEffect(() => {
@@ -30,7 +46,6 @@ const AppInitializer: FC = () => {
   useAppRuntime({
     sessionReady,
     storedUser,
-    refreshUpdateNotice: update.refresh,
     adoptAuthenticatedSession,
     resumePendingAuthentication,
   });

@@ -45,7 +45,7 @@ final class AdminCourseModuleEditor
                 : $lockedCourse->modules()->count() + 1;
             $module = CourseModule::query()->create([
                 'course_id' => $lockedCourse->id,
-                'title_ar' => $data['title_ar'],
+                'title_ar' => $data['title_ar'] ?? null,
                 'title_en' => $data['title_en'] ?? null,
                 'order' => $requestedOrder,
             ]);
@@ -54,7 +54,7 @@ final class AdminCourseModuleEditor
             $payload = [
                 'success' => true,
                 'message' => 'تمت إضافة الوحدة',
-                'module' => $this->outline->createdModule($lockedCourse, $module->fresh()),
+                'module' => $this->outline->module($lockedCourse, $module->fresh()),
                 'authoring_version' => $version,
             ];
             $completeIntent($lockedCourse, $module, $payload);

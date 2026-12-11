@@ -21,92 +21,11 @@
                             }
                         ],
                         "url": {
-                            "raw": "{{base_url}}/api/projects/1",
+                            "raw": "{{base_url}}/projects/1",
                             "host": [
                                 "{{base_url}}"
                             ],
-                            "path": [
-                                "api",
-                                "projects",
-                                "1"
-                            ]
-                        }
-                    },
-                    "response": []
-                },
-                {
-                    "name": "Submit Project Evaluation",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Authorization",
-                                "value": "Bearer {{api_token}}",
-                                "type": "text"
-                            }
-                        ],
-                        "body": {
-                            "mode": "formdata",
-                            "formdata": [
-                                {
-                                    "key": "score",
-                                    "value": "85",
-                                    "type": "text"
-                                },
-                                {
-                                    "key": "passed",
-                                    "value": "1",
-                                    "type": "text"
-                                },
-                                {
-                                    "key": "submission_text",
-                                    "value": "My project submission content",
-                                    "type": "text"
-                                },
-                                {
-                                    "key": "evaluation_data",
-                                    "value": "{\"ai_feedback\": \"Great job!\"}",
-                                    "type": "text"
-                                }
-                            ]
-                        },
-                        "url": {
-                            "raw": "{{base_url}}/api/projects/1/evaluate",
-                            "host": [
-                                "{{base_url}}"
-                            ],
-                            "path": [
-                                "api",
-                                "projects",
-                                "1",
-                                "evaluate"
-                            ]
-                        }
-                    },
-                    "response": []
-                },
-                {
-                    "name": "Get User Project Evaluations for Course",
-                    "request": {
-                        "method": "GET",
-                        "header": [
-                            {
-                                "key": "Authorization",
-                                "value": "Bearer {{api_token}}",
-                                "type": "text"
-                            }
-                        ],
-                        "url": {
-                            "raw": "{{base_url}}/api/courses/1/project-evaluations",
-                            "host": [
-                                "{{base_url}}"
-                            ],
-                            "path": [
-                                "api",
-                                "courses",
-                                "1",
-                                "project-evaluations"
-                            ]
+                            "path": ["projects", "1"]
                         }
                     },
                     "response": []
@@ -128,15 +47,11 @@
                             }
                         ],
                         "url": {
-                            "raw": "{{base_url}}/api/view_course/1",
+                            "raw": "{{base_url}}/courses/1/details",
                             "host": [
                                 "{{base_url}}"
                             ],
-                            "path": [
-                                "api",
-                                "view_course",
-                                "1"
-                            ]
+                            "path": ["courses", "1", "details"]
                         }
                     },
                     "response": []
@@ -158,15 +73,11 @@
                             }
                         ],
                         "url": {
-                            "raw": "{{base_url}}/api/course_progress/1",
+                            "raw": "{{base_url}}/courses/1/progress",
                             "host": [
                                 "{{base_url}}"
                             ],
-                            "path": [
-                                "api",
-                                "course_progress",
-                                "1"
-                            ]
+                            "path": ["courses", "1", "progress"]
                         }
                     },
                     "response": []
@@ -177,7 +88,7 @@
     "variable": [
         {
             "key": "base_url",
-            "value": "http://127.0.0.1:8000",
+            "value": "http://127.0.0.1:8000/api/v1",
             "type": "string"
         },
         {

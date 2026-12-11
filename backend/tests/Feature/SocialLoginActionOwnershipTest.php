@@ -8,6 +8,7 @@ use App\Auth\ClientDeviceContext;
 use App\Auth\SocialLoginCredentials;
 use App\Http\Controllers\API\SignController;
 use App\Models\ApiToken;
+use App\Models\SocialAccount;
 use App\Models\SocialOAuthAttempt;
 use App\Models\User;
 use App\Models\UserDeviceToken;
@@ -86,6 +87,29 @@ final class SocialLoginActionOwnershipTest extends TestCase
         self::assertSame('social_browser_attempt_required', $result->code);
         self::assertSame(0, User::query()->count());
         self::assertSame(0, ApiToken::query()->count());
+    }
+
+    #[DataProvider('dashboardIdentityModes')]
+    public function test_dashboard_staff_get_the_same_refusal_with_or_without_an_existing_provider_link(bool $linked): void
+    {
+        $staff = User::query()->forceCreate(['role' => 'moderator', 'active' => true, 'email' => 'learner@example.test']);
+        if ($linked) {
+            SocialAccount::query()->create(['user_id' => $staff->id, 'provider' => 'google', 'provider_user_id' => 'verified-subject']);
+        }
+        [$attempt] = $this->claimedAttempt();
+        $this->verifiedGoogle($attempt->nonce_hash);
+        $result = app(SocialLoginAction::class)->login(
+            SocialLoginCredentials::fromClaimedAttempt($attempt, 'fixture-credential'), new ClientDeviceContext,
+        );
+        self::assertSame(403, $result->status);
+        self::assertSame('staff_sign_in_required', $result->code);
+        self::assertSame((int) $linked, SocialAccount::query()->count());
+        self::assertSame(0, ApiToken::query()->count());
+    }
+
+    public static function dashboardIdentityModes(): array
+    {
+        return ['verified email' => [false], 'linked provider' => [true]];
     }
 
     public function test_browser_credentials_cannot_be_built_from_an_unclaimed_model(): void

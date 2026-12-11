@@ -84,9 +84,12 @@ final class LevelResource extends DomainResource
             ->recordActions([
                 EditAction::make(),
                 Action::make('remove')->label('حذف')->color('danger')->requiresConfirmation()
+                    ->modalHeading(fn (Level $record): string => 'حذف شارة '.($record->name_ar ?? $record->getKey()))
+                    ->modalDescription('يمكن حذف الشارة إذا لم تكن مرتبطة بكورس أو طالب')
+                    ->modalSubmitActionLabel('حذف الشارة')
                     ->authorize(fn (Level $record): bool => self::canDelete($record))->action(fn (Level $record) => self::removeLevels(collect([$record]))),
             ])->toolbarActions([
-                BulkAction::make('remove')->label('حذف الشارات المحددة')->color('danger')->requiresConfirmation()->deselectRecordsAfterCompletion()
+                BulkAction::make('remove')->label('حذف الشارات المحددة')->color('danger')->requiresConfirmation()->modalDescription('ستُحذف الشارات غير المستخدمة وتبقى الشارات المرتبطة بكورسات أو طلاب')->modalSubmitActionLabel('حذف الشارات غير المستخدمة')->deselectRecordsAfterCompletion()
                     ->databaseTransaction()
                     ->authorize(fn (): bool => self::canDeleteAny())->action(fn (Collection $records) => self::removeLevels($records)),
             ]);

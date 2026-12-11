@@ -18,7 +18,8 @@ import {
 } from '../../components/containers/Containers';
 import {ResponsiveFrame, StatusView} from '../../components/ui/PremiumUI';
 import HeaderWithBack from '../../components/view/HeaderWithBack';
-import {AccordionArrowDown, SettingsHistoryIcon} from '../../assets/SVG';
+import {Disclosure} from '../../components/ui/Disclosure';
+import {SettingsHistoryIcon} from '../../assets/SVG';
 import {
   Palette,
   Spacing,
@@ -175,28 +176,16 @@ export const WalletView = ({controller}: {controller: WalletController}) => {
             </Pressable>
           )}
           <RewardsTaskList controller={controller} stacked={stacked} />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="كيف يعمل الرصيد"
-            onLayout={e => {
-              ruleY.current = e.nativeEvent.layout.y;
-            }}
-            aria-expanded={rulesOpen}
-            onPress={() => setWalletModal(rulesOpen ? null : 'rules')}
-            style={({pressed}) => [
-              styles.disclosure,
-              styles.helpDisclosure,
-              pressed && styles.pressed,
-            ]}>
-            <View style={styles.disclosureCopy}>
-              <Text style={styles.rulesLinkLabel}>كيف يعمل الرصيد</Text>
-            </View>
-            <View
-              style={{transform: [{rotate: rulesOpen ? '180deg' : '0deg'}]}}>
-              <AccordionArrowDown width={18} height={18} />
-            </View>
-          </Pressable>
-          {rulesOpen && (
+          <View
+            style={styles.helpDisclosure}
+            onLayout={e => { ruleY.current = e.nativeEvent.layout.y; }}>
+            <Disclosure
+              title="كيف يعمل الرصيد"
+              accessibilityLabel="كيف يعمل الرصيد"
+              expanded={rulesOpen}
+              onPress={() => setWalletModal(rulesOpen ? null : 'rules')}
+              titleStyle={styles.rulesLinkLabel}
+              style={styles.disclosure}>
             <View
               onLayout={() =>
                 scroll.current?.scrollTo({
@@ -222,7 +211,8 @@ export const WalletView = ({controller}: {controller: WalletController}) => {
                 </Text>
               ))}
             </View>
-          )}
+            </Disclosure>
+          </View>
         </ResponsiveFrame>
       </Content>
       {controller.walletModal === 'transactions' && (

@@ -13,6 +13,7 @@ import {useIsFocused} from '@react-navigation/native';
 import {createHomePresentationSession} from './homePresentationSession';
 
 type StartupContextValue = {
+  sessionReady: boolean;
   readyForPrompts: boolean;
   initialContentReady: () => void;
   showLoadingHome: () => void;
@@ -70,6 +71,7 @@ export const StartupExperience = ({
   }, [release]);
   const value = useMemo(
     () => ({
+      sessionReady,
       readyForPrompts: contentReady && sessionReady,
       initialContentReady,
       showLoadingHome: release,

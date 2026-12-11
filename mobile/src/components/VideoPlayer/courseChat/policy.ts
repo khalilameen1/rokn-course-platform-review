@@ -1,5 +1,4 @@
 import type {ChatMessage} from '../types';
-import {asRecord} from '../courseLearning/shared';
 
 export type CourseChatTurnPhase =
   | 'submitting'
@@ -55,14 +54,6 @@ export const courseChatTurnIsUnresolved = (status?: string): boolean =>
 // queue look like a slow human response.
 export const courseChatTurnIsActuallyStreaming = (status?: string): boolean =>
   courseChatTurnPhase(status) === 'streaming';
-
-export const courseChatErrorCode = (error: unknown): string => {
-  const failure = asRecord(error);
-  const response = asRecord(failure.response);
-  return String(
-    asRecord(failure.data).code || asRecord(response.data).code || '',
-  );
-};
 
 // Only the backend can know whether a terminal provider attempt is safe to
 // replace. Keeping a second mobile allow-list here made new provider failures

@@ -82,14 +82,8 @@ final class AdminCourseOutlinePresenterTest extends TestCase
             ['text', 'pdf'],
             $graph['modules'][0]['sections'][1]['project_submission_types']
         );
-        $course->is_coming_soon = true;
-        $moduleHtml = $presenter->createdModule($course, $module)['row_html'];
-        $lessonHtml = $presenter->savedSection($course, $lessonSection)['row_html'];
-        self::assertStringContainsString(trim($lessonHtml), $moduleHtml);
-        self::assertStringContainsString('المقطع &lt;الأول&gt;', $lessonHtml);
-        self::assertStringContainsString('data-inline-section-edit="70"', $lessonHtml);
-        $course->is_coming_soon = false;
-        self::assertStringNotContainsString('data-inline-section-edit', $presenter->savedSection($course, $lessonSection)['row_html']);
+        self::assertSame('المقطع <الأول>', $lessonNode['title']);
+        self::assertSame($presenter->section($course, $projectSection), $moduleNode['sections'][1]);
         self::assertArrayNotHasKey('bunny_video_id', $lessonNode);
     }
 

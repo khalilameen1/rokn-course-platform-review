@@ -45,7 +45,7 @@ const readyWhatsAppTask = {
   id: 'production-12',
   serverId: '12',
   title: 'اربط واتسابك بركن',
-  description: '',
+
   reward: 15,
   status: 'ready_to_claim',
   actionKey: 'link_whatsapp',
@@ -142,7 +142,7 @@ describe('wallet ready-to-claim task', () => {
     expect(updateTask).toHaveBeenCalledWith(readyWhatsAppTask.id, {
       status: 'claimed',
     });
-    expect(refreshAfterCurrent).toHaveBeenCalledTimes(1);
+    expect(refreshAfterCurrent).not.toHaveBeenCalled();
     await act(async () => renderer.unmount());
   });
 

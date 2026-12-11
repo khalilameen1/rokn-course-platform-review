@@ -1,4 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {queryClient} from '../src/services/query/queryClient';
+import {publicQueryKeys} from '../src/services/query/queryKeys';
+import {roknApiUrl} from '../src/constants/apiBaseUrl';
+import {
+  attachQueryPersistence,
+  PUBLIC_QUERY_CACHE_KEY,
+  type QueryPersistence,
+} from '../src/services/query/queryPersistence';
+import {publicQuerySnapshot} from './helpers/publicQuerySnapshot';
 
 jest.mock('../src/constants/api', () => ({
   publicRequest: {get: jest.fn()},
@@ -8,12 +17,13 @@ import {publicRequest} from '../src/constants/api';
 import {
   bootstrapProductFeatures,
   isProductFeatureEnabled,
-  productFeatureSnapshotStorageKey,
   refreshProductFeatures,
   resetProductFeaturesForTests,
 } from '../src/services/productFeatures';
 
 const mockGet = publicRequest.get as jest.Mock;
+const key = publicQueryKeys.productFeatures(roknApiUrl);
+let persistence: QueryPersistence;
 const originalGet = jest.mocked(AsyncStorage.getItem).getMockImplementation()!;
 const originalSet = jest.mocked(AsyncStorage.setItem).getMockImplementation()!;
 const deferred = <T>() => {
@@ -42,9 +52,9 @@ const remote = (version: string, enabled: boolean) => ({
   },
 });
 const cache = (version: string, enabled: boolean, ttl = 60_000) =>
-  JSON.stringify({
+  publicQuerySnapshot(key, {
     version,
-    retrievedAt: Date.now(),
+    retrievedAt: Date.now() - 1000,
     expiresAt: Date.now() + ttl,
     flags: flags(enabled),
   });
@@ -62,8 +72,11 @@ describe('product capability delivery is independent of optional persistence', (
     await AsyncStorage.clear();
     mockGet.mockReset();
     resetProductFeaturesForTests();
+    persistence = attachQueryPersistence(queryClient, {throttleTime: 0});
   });
   afterEach(() => {
+    persistence.dispose();
+    queryClient.clear();
     jest.useRealTimers();
     jest.restoreAllMocks();
   });
@@ -91,10 +104,7 @@ describe('product capability delivery is independent of optional persistence', (
   });
 
   it('uses fresh cached flags while the remote refresh continues independently', async () => {
-    await AsyncStorage.setItem(
-      productFeatureSnapshotStorageKey,
-      cache('cached', true),
-    );
+    await AsyncStorage.setItem(PUBLIC_QUERY_CACHE_KEY, cache('cached', true));
     const response = deferred<ReturnType<typeof remote>>();
     mockGet.mockReturnValueOnce(response.promise);
     await expect(isProductFeatureEnabled('checkout')).resolves.toBe(true);
@@ -104,9 +114,28 @@ describe('product capability delivery is independent of optional persistence', (
     await expect(isProductFeatureEnabled('checkout')).resolves.toBe(false);
   });
 
+  it('keeps the live decision when an older disk snapshot arrives later', async () => {
+    const disk = deferred<string | null>();
+    jest.mocked(AsyncStorage.getItem).mockReturnValueOnce(disk.promise);
+    mockGet.mockResolvedValueOnce(remote('live', false));
+    await expect(isProductFeatureEnabled('checkout')).resolves.toBe(false);
+    disk.resolve(cache('older', true));
+    await persistence.restorePublic();
+    await expect(isProductFeatureEnabled('checkout')).resolves.toBe(false);
+  });
+
+  it('refreshes an invalidated decision before using an otherwise fresh snapshot', async () => {
+    mockGet
+      .mockResolvedValueOnce(remote('live', true))
+      .mockResolvedValueOnce(remote('paused', false));
+    await expect(isProductFeatureEnabled('checkout')).resolves.toBe(true);
+    await queryClient.invalidateQueries({queryKey: key, exact: true});
+    await expect(isProductFeatureEnabled('checkout')).resolves.toBe(false);
+  });
+
   it('does not authorize mutations with expired cached flags', async () => {
     await AsyncStorage.setItem(
-      productFeatureSnapshotStorageKey,
+      PUBLIC_QUERY_CACHE_KEY,
       cache('expired', true, -1),
     );
     const response = deferred<ReturnType<typeof remote>>();
@@ -143,25 +172,25 @@ describe('product capability delivery is independent of optional persistence', (
     await tick();
   });
 
-  it('serializes optional writes without delaying newer remote flag delivery', async () => {
+  it('does not wait for a stalled device write before delivering newer flags', async () => {
     const firstWrite = deferred<void>();
     jest.mocked(AsyncStorage.setItem).mockReturnValueOnce(firstWrite.promise);
     mockGet.mockResolvedValueOnce(remote('first', true));
     await expect(refreshProductFeatures()).resolves.toMatchObject({
       version: 'first',
     });
-    await tick();
+    await persistence.restorePublic();
+    await new Promise(resolve => setTimeout(resolve, 15));
     mockGet.mockResolvedValueOnce(remote('second', false));
     await expect(refreshProductFeatures()).resolves.toMatchObject({
       version: 'second',
     });
     await expect(isProductFeatureEnabled('checkout')).resolves.toBe(false);
-    expect(AsyncStorage.setItem).toHaveBeenCalledTimes(1);
+    expect(AsyncStorage.setItem).toHaveBeenCalled();
     firstWrite.resolve();
-    await tick();
-    expect(AsyncStorage.setItem).toHaveBeenCalledTimes(2);
-    expect(
-      await AsyncStorage.getItem(productFeatureSnapshotStorageKey),
-    ).toContain('second');
+    await new Promise(resolve => setTimeout(resolve, 30));
+    expect(await AsyncStorage.getItem(PUBLIC_QUERY_CACHE_KEY)).toContain(
+      'second',
+    );
   });
 });

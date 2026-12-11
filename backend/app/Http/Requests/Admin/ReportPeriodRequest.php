@@ -19,7 +19,7 @@ final class ReportPeriodRequest extends FormRequest
     public function rules(): array
     {
         // The content-only home never asks for a financial reporting period.
-        if ($this->routeIs('admin.dashboard') && ! app(AdminPermissionMatrix::class)->isAdministrator($this->user())) {
+        if ($this->routeIs('admin.dashboard') && ! app(AdminPermissionMatrix::class)->allowsCapability($this->user(), AdminPermissionMatrix::FINANCIAL_REPORTS)) {
             return [];
         }
 

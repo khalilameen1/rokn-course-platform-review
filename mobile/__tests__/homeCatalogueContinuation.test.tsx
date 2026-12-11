@@ -70,6 +70,7 @@ describe('home catalogue visible pagination continuation', () => {
         staleNotice={current.staleNotice}
         onLoadMore={current.loadMore}
         onOpenCourse={jest.fn()}
+        onOpenRow={jest.fn()}
         onRefresh={current.refresh}
       />
     );

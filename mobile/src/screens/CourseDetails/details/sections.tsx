@@ -6,11 +6,9 @@ import ProjectAccessPrompt from '../../../components/ProjectAccessPrompt';
 import React, {useMemo, useState} from 'react';
 import {ActivityIndicator, Pressable, Text, View} from 'react-native';
 import Svg, {Path} from 'react-native-svg';
-import {
-  AccordionArrowDown,
-  AccordionArrowUp,
-  ArrowRight,
-} from '../../../assets/SVG';
+import {ArrowRight} from '../../../assets/SVG';
+import {List} from 'react-native-paper';
+import {Disclosure} from '../../../components/ui/Disclosure';
 import {CourseDetailsSkeleton} from '../../../components/ui/Skeleton';
 import {StatusView} from '../../../components/ui/PremiumUI';
 import {CourseArtwork} from '../../../components/ui/CourseArtwork';
@@ -45,7 +43,6 @@ export const LockedOutline = ({
   onLockedSelect?: () => void;
 }) => {
   const [projectPrompt, setProjectPrompt] = useState(false);
-  const [expandedModuleId, setExpandedModuleId] = useState<string | null>(null);
   const modules = useMemo(() => details?.modules || [], [details]);
   return (
     <View style={styles.lockedOutline}>
@@ -64,54 +61,30 @@ export const LockedOutline = ({
       {details && !modules.length && (
         <Text style={styles.lockedNote}>لم تُنشر خريطة هذا الكورس بعد</Text>
       )}
-      {modules.map((module, index) => {
-        const expanded = expandedModuleId === module.id;
-        return (
+      <List.AccordionGroup>
+        {modules.map((module, index) => (
           <View key={module.id} style={styles.modulePreview}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{expanded}}
-              onPress={() => setExpandedModuleId(expanded ? null : module.id)}
-              style={({pressed}) => [
-                styles.moduleHeader,
-                pressed && styles.pressed,
-              ]}>
-              <Text style={styles.moduleNumber}>
-                {formatArabicNumber(index + 1, {
-                  minimumIntegerDigits: 2,
-                  useGrouping: false,
-                })}
-              </Text>
-              <View style={styles.moduleCopy}>
-                <Text style={styles.moduleTitle}>
-                  {formatAuthoredDisplayText(module.title)}
+            <Disclosure
+              id={module.id}
+              testID="course-outline-unit"
+              style={styles.moduleHeader}
+              title={formatAuthoredDisplayText(module.title)}
+              titleStyle={styles.moduleTitle}
+              left={() => (
+                <Text style={styles.moduleNumber}>
+                  {formatArabicNumber(index + 1, {minimumIntegerDigits: 2, useGrouping: false})}
                 </Text>
-                <Text style={styles.moduleMeta}>
-                  {formatArabicCount(module.reelCount, {
-                    one: 'مقطع',
-                    two: 'مقطعين',
-                    few: 'مقاطع',
-                    many: 'مقطع',
-                    other: 'مقطع',
-                  })}
-                  {module.projectCount
-                    ? ` · ${formatArabicCount(module.projectCount, {
-                        one: 'مشروع',
-                        two: 'مشروعين',
-                        few: 'مشاريع',
-                        many: 'مشروع',
-                        other: 'مشروع',
-                      })}`
-                    : ''}
-                </Text>
-              </View>
-              {expanded ? (
-                <AccordionArrowUp accessible={false} />
-              ) : (
-                <AccordionArrowDown accessible={false} />
               )}
-            </Pressable>
-            {expanded && (
+              description={[
+                formatArabicCount(module.reelCount, {
+                  one: 'مقطع', two: 'مقطعين', few: 'مقاطع', many: 'مقطع', other: 'مقطع',
+                }),
+                module.projectCount ? formatArabicCount(module.projectCount, {
+                  one: 'مشروع', two: 'مشروعين', few: 'مشاريع', many: 'مشروع', other: 'مشروع',
+                }) : null,
+              ].filter(Boolean).join(' · ')}
+              descriptionStyle={styles.moduleMeta}
+              descriptionNumberOfLines={0}>
               <View style={styles.outlineItems}>
                 {module.items.map(item => {
                   if (item.type === 'project')
@@ -194,10 +167,10 @@ export const LockedOutline = ({
                   );
                 })}
               </View>
-            )}
+            </Disclosure>
           </View>
-        );
-      })}
+        ))}
+      </List.AccordionGroup>
     </View>
   );
 };
@@ -321,7 +294,7 @@ export const CourseIntro = ({
   studentsCount,
 }: CourseIntroProps) => (
   <View style={styles.courseIntro}>
-    <Text accessibilityRole="header" style={styles.heroTitle}>
+    <Text testID="course-details-title" accessibilityRole="header" style={styles.heroTitle}>
       {formatAuthoredDisplayText(courseTitle)}
     </Text>
     {!!remoteCourse?.instructor && (

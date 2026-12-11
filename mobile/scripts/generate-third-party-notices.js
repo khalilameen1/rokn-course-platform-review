@@ -8,7 +8,9 @@ const tar = require('tar');
 const ssri = require('ssri');
 
 const ROOT = path.resolve(__dirname, '..');
-const Arborist = require('@npmcli/arborist');
+const {execFile} = require('node:child_process');
+const {promisify} = require('node:util');
+const runFile = promisify(execFile);
 const SNAPSHOT_PATH = path.join(
   ROOT,
   'scripts',
@@ -116,7 +118,13 @@ UPSTREAM_LICENSE_SOURCES.set(sliderLicense.npmCoordinate, sliderLicense);
 // contains no LICENSE/LICENCE/COPYING/NOTICE/COPYRIGHT file. A new or changed
 // coordinate fails closed and requires a fresh review instead of inheriting a
 // broad family exception.
+const formattedContentLicenses = require('./licenses/upstream/formatted-content.json');
+for (const [coordinate, review] of Object.entries(formattedContentLicenses)) {
+  UPSTREAM_LICENSE_SOURCES.set(coordinate, review);
+}
+
 const LEGAL_FILE_ABSENCE_ALLOWLIST = new Set([
+  ...Object.keys(formattedContentLicenses),
   sliderLicense.npmCoordinate,
   '@expo/cli@55.0.37',
   'expo@55.0.32',
@@ -272,31 +280,37 @@ const packageNameFromLockPath = lockPath => {
 };
 
 const collectProductionPackagePaths = async directory => {
-  const root = await new Arborist({path: directory}).loadVirtual();
-  const paths = new Set();
-  const pending = [root];
-  while (pending.length) {
-    const node = pending.pop();
-    for (const edge of node.edgesOut.values()) {
-      if (
-        node === root
-          ? edge.type !== 'prod'
-          : !['prod', 'optional', 'peer'].includes(edge.type)
-      )
-        continue;
-      if (!edge.to) {
-        if (edge.optional) continue;
-        throw new Error(
-          `Missing production dependency ${edge.name} from ${
-            node.location || '<root>'
-          }.`,
-        );
-      }
-      if (!paths.has(edge.to.location)) {
-        paths.add(edge.to.location);
-        pending.push(edge.to);
-      }
+  const cli = path.join(path.dirname(require.resolve('@cyclonedx/cyclonedx-npm')), 'bin', 'cyclonedx-npm-cli.js');
+  // npm ls includes installed optional peers. The mobile distribution only pulls them
+  // in when a runtime dependency actually requires them.
+  const lock = JSON.parse(fs.readFileSync(path.join(directory, 'package-lock.json'), 'utf8'));
+  for (const manifest of Object.values(lock.packages)) {
+    for (const [name, meta] of Object.entries(manifest.peerDependenciesMeta ?? {})) {
+      if (meta.optional && manifest.peerDependencies) delete manifest.peerDependencies[name];
     }
+  }
+  const temp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'rokn-distribution-'));
+  let bom;
+  try {
+    fs.writeFileSync(path.join(temp, 'package-lock.json'), JSON.stringify(lock));
+    const manifest = {...JSON.parse(fs.readFileSync(path.join(directory, 'package.json'), 'utf8')),
+      peerDependencies: lock.packages[''].peerDependencies};
+    fs.writeFileSync(path.join(temp, 'package.json'), JSON.stringify(manifest));
+    const {stdout} = await runFile(process.execPath, [
+      cli, '--package-lock-only', '--omit', 'dev', '--flatten-components',
+      '--output-format', 'JSON', '--output-reproducible', '--', path.join(temp, 'package.json'),
+    ], {cwd: temp, env: {...process.env, npm_config_offline: 'true'}, maxBuffer: 64 * 1024 * 1024, windowsHide: true});
+    bom = JSON.parse(stdout);
+  } finally {
+    fs.rmSync(temp, {recursive: true, force: true});
+  }
+  if (bom.bomFormat !== 'CycloneDX' || !bom.metadata?.component) throw new Error('Missing npm dependency inventory.');
+  const paths = new Set();
+  for (const component of bom.components ?? []) {
+    if (component.properties?.some(property => property.name === 'cdx:npm:package:extraneous' && property.value === 'true')) continue;
+    const location = component.properties?.find(property => property.name === 'cdx:npm:package:path')?.value;
+    if (!location?.startsWith('node_modules/')) throw new Error(`Missing npm installation path for ${component.name}.`);
+    paths.add(location);
   }
   return [...paths].sort(compareText);
 };
@@ -679,7 +693,7 @@ const reviewedUpstreamLicense = (item, manifest = null) => {
   const review = UPSTREAM_LICENSE_SOURCES.get(item.coordinate);
   if (!review) return null;
   if (
-    item.license !== 'MIT' ||
+    item.license !== (review.license || 'MIT') ||
     (review.integrity
       ? item.integrity !== review.integrity || (manifest?.gitHead && manifest.gitHead !== review.gitHead)
       : manifest && manifest.gitHead !== review.gitHead)
@@ -1042,18 +1056,15 @@ const renderAppData = (inventory, snapshot) => {
       apacheNotice: legal.apacheNotice,
     };
   });
-  return `${JSON.stringify(
-    {
-      schemaVersion: 2,
-      generatedFrom: 'package-lock.json production dependency closure',
-      packageCount: packages.length,
-      packagePathCount: inventory.packagePathCount,
-      inventoryHash: sha256(JSON.stringify(packages)),
-      packages,
-    },
-    null,
-    2,
-  )}\n`;
+  const header = {
+    schemaVersion: 2,
+    generatedFrom: 'package-lock.json production dependency closure',
+    packageCount: packages.length,
+    packagePathCount: inventory.packagePathCount,
+    inventoryHash: sha256(JSON.stringify(packages)),
+  };
+  const entries = packages.map(item => JSON.stringify(item)).join(',\n');
+  return JSON.stringify(header).slice(0, -1) + ',"packages":[\n' + entries + '\n]}\n';
 };
 
 const buildArtifacts = async (directory = ROOT, suppliedSnapshot = null) => {

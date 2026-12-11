@@ -1,6 +1,5 @@
 const mockOpenAuthSession = jest.fn();
 const mockOpenBrowser = jest.fn();
-const mockNativeAuthBrowser = jest.fn();
 let redirectHandler: ((event: {url: string}) => void) | undefined;
 
 jest.mock('react-native', () => ({
@@ -8,9 +7,6 @@ jest.mock('react-native', () => ({
   Dimensions: {get: () => ({width: 390, height: 844})},
   NativeModules: {
     StatusBarManager: {HEIGHT: 24},
-    RoknAuthBrowser: {
-      open: (...args: unknown[]) => mockNativeAuthBrowser(...args),
-    },
   },
   StatusBar: {currentHeight: 24},
   StyleSheet: {create: (styles: unknown) => styles},
@@ -92,7 +88,7 @@ describe('browser social auth launch', () => {
     );
     let current = true;
     const started = jest.fn();
-    const opensBefore = mockNativeAuthBrowser.mock.calls.length;
+    const opensBefore = mockOpenBrowser.mock.calls.length;
     const pending = signInWithSocialProvider(
       'google',
       {
@@ -114,7 +110,7 @@ describe('browser social auth launch', () => {
     current = false;
     release();
     await rejection;
-    expect(mockNativeAuthBrowser).toHaveBeenCalledTimes(opensBefore);
+    expect(mockOpenBrowser).toHaveBeenCalledTimes(opensBefore);
     expect(started).not.toHaveBeenCalled();
     const writes = (savePendingSocialAuthAttempt as jest.Mock).mock.calls;
     const attempt = writes[writes.length - 1]?.[0];
@@ -122,7 +118,7 @@ describe('browser social auth launch', () => {
   });
 
   it('opens a deterministic encoded PKCE request on Android', async () => {
-    mockNativeAuthBrowser.mockImplementation(async (url: string) => {
+    mockOpenBrowser.mockImplementation(async (url: string) => {
       const attempt = new URL(url).searchParams.get('code_challenge');
       redirectHandler?.({
         url: `rokn://auth?attempt=${encodeURIComponent(
@@ -144,13 +140,13 @@ describe('browser social auth launch', () => {
       }),
     ).rejects.toThrow('LOGIN_CANCELLED');
 
-    expect(mockNativeAuthBrowser).toHaveBeenCalledWith(
+    expect(mockOpenBrowser).toHaveBeenCalledWith(
       expect.stringMatching(
         /^https:\/\/rokn\.app\/api\/v1\/social-auth\/google\/start\?return_to=rokn%3A%2F%2Fauth&code_challenge=[A-Za-z0-9_-]{43}&code_challenge_method=S256$/,
       ),
+      expect.objectContaining({createTask: false}),
     );
     expect(mockOpenAuthSession).not.toHaveBeenCalled();
-    expect(mockOpenBrowser).not.toHaveBeenCalled();
     expect(savePendingSocialAuthAttempt).toHaveBeenCalledWith(
       expect.objectContaining({
         authorizationApiUrl: 'https://rokn.app/api/v1',
@@ -159,7 +155,7 @@ describe('browser social auth launch', () => {
   });
 
   it('retires the exact PKCE attempt when the browser cannot open', async () => {
-    mockNativeAuthBrowser.mockRejectedValueOnce(
+    mockOpenBrowser.mockRejectedValueOnce(
       new Error('browser unavailable'),
     );
 

@@ -7,7 +7,6 @@ namespace Tests\Feature;
 use App\Filament\Resources\StudentResource;
 use App\Http\Middleware\AppFrontNameSpace;
 use App\Http\Middleware\RequireAdminMfa;
-use App\Http\Middleware\WebsiteVisitorCount;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +37,6 @@ final class StudentAvatarPresentationParityTest extends TestCase
         Storage::fake('public', ['url' => config('filesystems.disks.public.url')]);
         $this->withoutMiddleware([
             AppFrontNameSpace::class,
-            WebsiteVisitorCount::class,
             RequireAdminMfa::class,
         ]);
         $this->administrator = User::query()->forceCreate([

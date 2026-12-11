@@ -5,6 +5,8 @@ import { spawnSync } from 'node:child_process';
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const artifacts = [
+    'public/js/portfolio-gallery.js',
+    'public/js/portfolio-gallery.css',
     'public/js/authoring-draft.js',
     'public/js/app.js',
     'public/js/app.js.LEGAL.txt',

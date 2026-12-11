@@ -128,6 +128,7 @@ import {
   subscribeToPushResponses,
 } from '../src/services/pushNotificationNavigation';
 import {
+  reconcilePushRegistration,
   registerPushDeviceIfEligible,
   unregisterPushDevice,
 } from '../src/services/pushDeviceRegistration';
@@ -231,7 +232,7 @@ describe('push notification opt-in', () => {
     );
   });
 
-  it('invalidates the native token even when server revoke is offline', async () => {
+  it('invalidates native delivery offline and retries the current account removal on reconnect', async () => {
     mockGetItem.mockImplementation(async (key: string) => {
       if (key === 'USER_DATA') return {api_token: 'session-token'};
       if (key.includes('@rokn/push-device-token')) return 'fcm-token';
@@ -241,31 +242,53 @@ describe('push notification opt-in', () => {
 
     await expect(unregisterPushDevice()).resolves.toBe(false);
     expect(mockDeleteNativeToken).toHaveBeenCalledTimes(1);
+    expect(mockRemoveItem).not.toHaveBeenCalledWith(
+      '@rokn/push-device-token/v1:account-1',
+    );
+    await expect(
+      reconcilePushRegistration({retryOptOutOnly: true}),
+    ).resolves.toBe(true);
+    expect(mockDelete).toHaveBeenCalledTimes(2);
     expect(mockRemoveItem).toHaveBeenCalledWith(
       '@rokn/push-device-token/v1:account-1',
     );
   });
 
-  it('retries a failed native deletion after restart without storing identity', async () => {
-    mockDeleteNativeToken.mockRejectedValueOnce(new Error('firebase offline'));
-    await expect(invalidateLocalPushDeviceRegistration()).resolves.toBe(false);
-    expect(mockSaveItem).toHaveBeenCalledWith(
-      PUSH_TOKEN_INVALIDATION_PENDING_KEY,
-      true,
-    );
+  it.each(['android', 'ios'] as const)(
+    'retries a failed %s native deletion after restart without storing identity',
+    async os => {
+      require('react-native').Platform.OS = os;
+      const removeToken =
+        os === 'ios' ? mockFirebaseDeleteToken : mockDeleteNativeToken;
+      removeToken.mockRejectedValueOnce(new Error('firebase offline'));
+      await expect(invalidateLocalPushDeviceRegistration()).resolves.toBe(
+        false,
+      );
+      expect(mockSaveItem).toHaveBeenCalledWith(
+        PUSH_TOKEN_INVALIDATION_PENDING_KEY,
+        true,
+      );
 
-    mockGetItem.mockImplementation(async (key: string) =>
-      key === PUSH_TOKEN_INVALIDATION_PENDING_KEY ? true : null,
-    );
-    await expect(retryPendingNativePushTokenInvalidation()).resolves.toBe(true);
-    expect(mockDeleteNativeToken).toHaveBeenCalledTimes(2);
-    expect(mockRemoveItem).toHaveBeenCalledWith(
-      PUSH_TOKEN_INVALIDATION_PENDING_KEY,
-    );
-  });
+      mockGetItem.mockImplementation(async (key: string) =>
+        key === PUSH_TOKEN_INVALIDATION_PENDING_KEY ? true : null,
+      );
+      await expect(retryPendingNativePushTokenInvalidation()).resolves.toBe(
+        true,
+      );
+      expect(removeToken).toHaveBeenCalledTimes(2);
+      expect(mockRemoveItem).toHaveBeenCalledWith(
+        '@rokn/push-device-token/v1:account-1',
+      );
+      expect(mockRemoveItem).toHaveBeenCalledWith(
+        PUSH_TOKEN_INVALIDATION_PENDING_KEY,
+      );
+    },
+  );
 
   it('fails closed when the native token module is missing', async () => {
-    mockDeleteNativeToken.mockRejectedValueOnce(new Error('Expo native unregister is unavailable'));
+    mockDeleteNativeToken.mockRejectedValueOnce(
+      new Error('Expo native unregister is unavailable'),
+    );
 
     await expect(invalidateLocalPushDeviceRegistration()).resolves.toBe(false);
     expect(mockSaveItem).toHaveBeenCalledWith(
@@ -290,25 +313,28 @@ describe('push notification opt-in', () => {
     });
   });
 
-  it.each(['enrolled_stalled', 'streak_reminder'])('opens the player for %s without an explicit link', async kind => {
-    await openNotificationLink({
-      notification: {
-        request: {
-          content: {
-            data: {
-              rokn_reminder_id: 'rokn-local-72',
-              notification_type: kind,
-              course_id: '72',
+  it.each(['enrolled_stalled', 'streak_reminder'])(
+    'opens the player for %s without an explicit link',
+    async kind => {
+      await openNotificationLink({
+        notification: {
+          request: {
+            content: {
+              data: {
+                rokn_reminder_id: 'rokn-local-72',
+                notification_type: kind,
+                course_id: '72',
+              },
             },
           },
         },
-      },
-    } as any);
+      } as any);
 
-    expect(mockNavigate).toHaveBeenCalledWith('Reels', {
-      courseId: '72',
-    });
-  });
+      expect(mockNavigate).toHaveBeenCalledWith('Reels', {
+        courseId: '72',
+      });
+    },
+  );
 
   it('opens the owned inbox instead of trusting an id-less remote payload', async () => {
     await openNotificationLink({
@@ -323,45 +349,95 @@ describe('push notification opt-in', () => {
     expect(mockOpenUrl).not.toHaveBeenCalled();
   });
 
-  it('uses the fetched delivery destination for an id-backed push', async () => {
+  it('opens the inbox for a delivered informational notice without a route', async () => {
     mockGetItem.mockImplementation(async (key: string) =>
       key === 'USER_DATA' ? {api_token: 'session-token'} : null,
     );
     mockGet.mockResolvedValue({
       data: {
         data: {
-          id: 9,
-          notification_type: 'new_course',
-          title_ar: 'كورس جديد',
-          message_ar: 'شاهد التفاصيل',
-          action_label_ar: 'افتح الكورس',
-          link: '/course/42',
-          campaign_id: 'launch-42',
+          id: 912,
+          notification_type: 'service_notice',
+          title_ar: 'تنبيه من ركن',
+          message_ar: 'وصلت رسالة',
+          link: null,
+          action_label_ar: '',
           is_read: false,
           created_at: '2026-09-04T10:00:00+03:00',
         },
       },
     });
-
     await openNotificationLink({
       actionIdentifier: 'default',
       notification: {
         request: {
-          identifier: 'notification-9',
-          content: {data: {notification_id: '9', course_id: '77'}},
+          identifier: 'notice-912',
+          content: {data: {notification_id: '912'}},
         },
       },
     } as any);
-
-    expect(mockTrackProductEvent.mock.calls.map(([event]) => event)).toEqual([
-      {event_name: 'notification_opened', screen_key: 'notification', source: 'notification', campaign_key: 'launch-42', course_id: '42'},
-      {event_name: 'course_opened', screen_key: 'course_details', source: 'notification', campaign_key: 'launch-42', course_id: '42'},
-    ]);
-    expect(mockGet).toHaveBeenCalledWith('notifications/9');
-    expect(mockNavigate).toHaveBeenCalledWith('CourseDetails', {
-      courseId: '42',
-    });
+    expect(mockNavigate).toHaveBeenCalledWith('Notifications');
+    expect(mockTrackProductEvent).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['new_course', 909],
+    ['new_course_lesson', 910],
+    ['course_update', 911],
+  ])(
+    'opens fetched course details for an id-backed %s push',
+    async (notificationType, id) => {
+      mockGetItem.mockImplementation(async (key: string) =>
+        key === 'USER_DATA' ? {api_token: 'session-token'} : null,
+      );
+      mockGet.mockResolvedValue({
+        data: {
+          data: {
+            id,
+            notification_type: notificationType,
+            title_ar: 'جديد في كورسك',
+            message_ar: 'شاهد التفاصيل',
+            action_label_ar: 'افتح الكورس',
+            link: '/course/42',
+            campaign_id: 'launch-42',
+            is_read: false,
+            created_at: '2026-09-04T10:00:00+03:00',
+          },
+        },
+      });
+
+      await openNotificationLink({
+        actionIdentifier: 'default',
+        notification: {
+          request: {
+            identifier: `notification-${id}`,
+            content: {data: {notification_id: String(id), course_id: '77'}},
+          },
+        },
+      } as any);
+
+      expect(mockTrackProductEvent.mock.calls.map(([event]) => event)).toEqual([
+        {
+          event_name: 'notification_opened',
+          screen_key: 'notification',
+          source: 'notification',
+          campaign_key: 'launch-42',
+          course_id: '42',
+        },
+        {
+          event_name: 'course_opened',
+          screen_key: 'course_details',
+          source: 'notification',
+          campaign_key: 'launch-42',
+          course_id: '42',
+        },
+      ]);
+      expect(mockGet).toHaveBeenCalledWith(`notifications/${id}`);
+      expect(mockNavigate).toHaveBeenCalledWith('CourseDetails', {
+        courseId: '42',
+      });
+    },
+  );
 
   it('does not deduplicate a notification tap across two accounts', async () => {
     const response = {

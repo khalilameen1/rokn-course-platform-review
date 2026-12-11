@@ -1,3 +1,9 @@
+import {z} from 'zod';
+
+const uuidV4 = z.uuidv4();
+
+export const isUuidV4 = (value: string) => uuidV4.safeParse(value).success;
+
 type ExpoCryptoModule = {
   randomUUID: () => string;
 };
@@ -10,11 +16,7 @@ type ExpoCryptoModule = {
 export const secureRandomUuid = (): string => {
   const crypto = require('expo-crypto') as ExpoCryptoModule;
   const value = crypto.randomUUID().toLowerCase();
-  if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
-      value,
-    )
-  ) {
+  if (!isUuidV4(value)) {
     throw new Error('SECURE_RANDOM_UUID_UNAVAILABLE');
   }
 

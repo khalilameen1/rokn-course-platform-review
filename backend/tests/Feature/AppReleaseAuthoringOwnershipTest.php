@@ -11,7 +11,6 @@ use App\Support\AppVersionEditorVersion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -166,20 +165,6 @@ final class AppReleaseAuthoringOwnershipTest extends TestCase
         }
         self::assertFalse($version->fresh()->is_force_update);
         self::assertSame($ios['download_url'], $version->fresh()->download_url);
-    }
-
-    public function test_dashboard_normalizes_platform_fields_and_delegates_identity_rules(): void
-    {
-        $this->withoutMiddleware();
-        $this->post(route('admin.app-versions.store'), [...$this->payload(),
-            'authoring_request_id' => (string) Str::uuid(), 'build_number' => 99,
-        ])->assertRedirect(route('admin.app-versions.index'))->assertSessionHasNoErrors();
-        $version = AppVersion::query()->sole();
-        self::assertNull($version->build_number);
-        $this->put(route('admin.app-versions.update', $version->id), [...$this->payload(),
-            'editor_version' => AppVersionEditorVersion::for($version), 'version_code' => 62,
-        ])->assertSessionHasErrors('version_name');
-        self::assertSame(61, $version->fresh()->version_code);
     }
 
     private function payload(): array

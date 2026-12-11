@@ -23,7 +23,6 @@ use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\TrustHosts;
 use App\Http\Middleware\TrustProxies;
 use App\Http\Middleware\VerifyCsrfToken;
-use App\Http\Middleware\WebsiteVisitorCount;
 use Illuminate\Auth\Middleware\AuthenticateWithBasicAuth;
 use Illuminate\Auth\Middleware\Authorize;
 use Illuminate\Auth\Middleware\EnsureEmailIsVerified;
@@ -115,6 +114,5 @@ class Kernel extends HttpKernel
         'product.feature' => RequireProductFeature::class,
         'ai.consent' => RequireAiConsent::class,
         'recovery.write' => PauseDuringRecovery::class,
-        'WebsiteVisitorCount' => WebsiteVisitorCount::class,
     ];
 }

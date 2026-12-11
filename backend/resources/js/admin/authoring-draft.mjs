@@ -1,4 +1,7 @@
+import debounce from 'lodash/debounce.js';
 import {createStore, get, set, del, entries, promisifyRequest, update} from 'idb-keyval';
+
+export const scheduleDraftSnapshot = snapshot => debounce(snapshot, 250);
 
 // Rokn's existing seven-day, account/route/tab-scoped authoring protocol.
 // The classic DOM and native Livewire adapters share this store and receipt identity.
@@ -140,7 +143,7 @@ export default function authoringDraft(config) {
     let store;
     let ready = false;
     let restoring = false;
-    let timer;
+    let scheduleSnapshot;
     let dirty = false;
     let initialFiles;
     let form;
@@ -160,11 +163,11 @@ export default function authoringDraft(config) {
             initialFiles = Object.fromEntries(config.fileFields.map(field => [field, JSON.stringify(this.$wire.data[field] || {})]));
             await this.restore(await store.current());
             this.recoverable = await store.recoverable();
+            scheduleSnapshot = scheduleDraftSnapshot(() => this.snapshot());
             unwatch = this.$wire.$watch('data', () => {
                 if (!ready || restoring) return;
                 dirty = true;
-                clearTimeout(timer);
-                timer = setTimeout(() => this.snapshot(), 250);
+                scheduleSnapshot();
             });
             onSubmit = () => this.snapshot();
             form?.addEventListener('submit', onSubmit);
@@ -176,7 +179,7 @@ export default function authoringDraft(config) {
             window.addEventListener('beforeunload', onBeforeUnload);
             onSaved = event => {
                 if (event.detail.editorId !== this.$wire.$id) return;
-                clearTimeout(timer);
+                scheduleSnapshot?.cancel();
                 dirty = false;
                 this.recoverable = [];
                 config.version = event.detail.version;
@@ -222,7 +225,7 @@ export default function authoringDraft(config) {
             this.recoverable = [];
         },
         destroy() {
-            clearTimeout(timer);
+            scheduleSnapshot?.cancel();
             unwatch?.();
             form?.removeEventListener('submit', onSubmit);
             window.removeEventListener('beforeunload', onBeforeUnload);

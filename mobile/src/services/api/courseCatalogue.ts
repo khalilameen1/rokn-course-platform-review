@@ -4,9 +4,9 @@ import {
   type RoknRequestConfig,
 } from '../../constants/api';
 import pageLimits from '../../config/contracts/catalogue_page_limits.json';
-import type {Course} from '../../types/Course';
 import {catalogueSearchTerm} from '../../utils/searchText';
 import {payload} from './responseDecoding';
+import {catalogueHomeRows} from './courseCatalogueContract';
 import {
   mapCatalogueCoursesPayload,
   type PublishedCoursesPage,
@@ -64,7 +64,10 @@ export const getPublishedCoursesPage = async ({
       : undefined;
   const safePerPage = Math.max(
     1,
-    Math.min(searching ? pageLimits.search : pageLimits.browse, Math.floor(perPage)),
+    Math.min(
+      searching ? pageLimits.search : pageLimits.browse,
+      Math.floor(perPage),
+    ),
   );
   const retryDeadlineAt = Date.now() + DEFAULT_READ_RECOVERY_BUDGET_MS;
 
@@ -84,7 +87,9 @@ export const getPublishedCoursesPage = async ({
           per_page: safePerPage,
           ...(classificationId
             ? {classification_id: classificationId}
-            : normalizedSearch ? {q: normalizedSearch} : {}),
+            : normalizedSearch
+            ? {q: normalizedSearch}
+            : {}),
           ...(safePage > 1 && expectedRevision
             ? {catalogue_revision: expectedRevision}
             : {}),
@@ -126,6 +131,9 @@ export const getPublishedCoursesPage = async ({
     }
     return {
       courses: mapCatalogueCoursesPayload(list, searching),
+      ...(!searching && currentPage === 1 && Array.isArray(data.home_rows)
+        ? {homeRows: catalogueHomeRows(data.home_rows)}
+        : {}),
       page: currentPage,
       hasMore: currentPage < lastPage,
       total,
@@ -149,6 +157,3 @@ export const getPublishedCoursesPage = async ({
     throw error;
   }
 };
-
-export const getPublishedCourses = async (): Promise<Course[]> =>
-  (await getPublishedCoursesPage()).courses;

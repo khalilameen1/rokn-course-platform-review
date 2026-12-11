@@ -1,6 +1,6 @@
-import React, {useEffect, useState} from 'react';
+import React from 'react';
 import {ActivityIndicator, Pressable, Text, View} from 'react-native';
-import {AccordionArrowDown} from '../../assets/SVG';
+import {Disclosure} from '../../components/ui/Disclosure';
 import {
   formatArabicDisplayText,
   formatArabicNumber,
@@ -27,12 +27,8 @@ export const RewardsTaskList = ({
     taskActionLabel,
     refreshWallet,
   } = controller;
-  const [expanded, setExpanded] = useState(false);
   const active = displayedTasks.filter(task => task.status !== 'claimed');
   const completed = displayedTasks.filter(task => task.status === 'claimed');
-  useEffect(() => {
-    if (!completed.length) setExpanded(false);
-  }, [completed.length]);
   return (
     <View style={styles.tasksCard}>
       <Text accessibilityRole="header" style={styles.rewardsSectionTitle}>
@@ -110,28 +106,19 @@ export const RewardsTaskList = ({
         </Pressable>
       )}
       {!!completed.length && (
-        <>
-          <Pressable
-            accessibilityRole="button"
-            aria-expanded={expanded}
-            onPress={() => setExpanded(value => !value)}
-            style={styles.disclosure}>
-            <View style={styles.disclosureCopy}>
-              <Text style={styles.rulesLinkLabel}>المهام المكتملة</Text>
-            </View>
-            <View style={{transform: [{rotate: expanded ? '180deg' : '0deg'}]}}>
-              <AccordionArrowDown width={18} height={18} />
-            </View>
-          </Pressable>
-          {expanded &&
-            completed.map(task => (
+        <Disclosure
+          title="المهام المكتملة"
+          accessibilityLabel="المهام المكتملة"
+          titleStyle={styles.rulesLinkLabel}
+          style={styles.disclosure}>
+          {completed.map(task => (
               <View key={task.id} style={styles.completedTask}>
                 <Text style={styles.completedTaskTitle}>
                   {formatArabicDisplayText(rewardTaskTitle(task))}
                 </Text>
               </View>
             ))}
-        </>
+        </Disclosure>
       )}
     </View>
   );

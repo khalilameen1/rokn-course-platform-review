@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Models\ProductFeatureFlag;
-use Carbon\CarbonImmutable;
+use App\Services\AdminProductFeatureAuthoringService;
+use App\Support\BusinessClock;
 use Illuminate\Console\Command;
+use Illuminate\Validation\ValidationException;
 
 final class SetProductFeatureFlag extends Command
 {
@@ -20,7 +21,7 @@ final class SetProductFeatureFlag extends Command
 
     protected $description = 'Set a product kill switch with rollout, ownership and expiry evidence';
 
-    public function handle(): int
+    public function handle(AdminProductFeatureAuthoringService $authoring): int
     {
         $key = trim((string) $this->argument('key'));
         $definitions = config('product_features.definitions', []);
@@ -50,7 +51,7 @@ final class SetProductFeatureFlag extends Command
         }
         try {
             $expiresAt = $this->option('expires')
-                ? CarbonImmutable::parse((string) $this->option('expires'))
+                ? BusinessClock::toUtc((string) $this->option('expires'))
                 : null;
         } catch (\Throwable) {
             $this->error('--expires must be a valid timestamp.');
@@ -58,16 +59,15 @@ final class SetProductFeatureFlag extends Command
             return self::INVALID;
         }
 
-        ProductFeatureFlag::query()->updateOrCreate(
-            ['key' => $key],
-            [
-                'enabled' => $state === 'on',
-                'rollout_percentage' => $rollout,
-                'owner' => $owner,
-                'reason' => $reason,
-                'expires_at' => $expiresAt,
-            ]
-        );
+        try {
+            $authoring->updateFromConsole($key, $state === 'on', $rollout, $owner, $reason, $expiresAt);
+        } catch (ValidationException $exception) {
+            foreach ($exception->errors() as $messages) {
+                $this->error(implode("\n", $messages));
+            }
+
+            return self::INVALID;
+        }
         $this->info("{$key} is {$state} at {$rollout}%.");
 
         return self::SUCCESS;

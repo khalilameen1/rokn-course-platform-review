@@ -25,12 +25,16 @@ final class ResolveCourseAuthoringDraft
     {
         $course = $request->route('course');
         if ($course instanceof Course) {
+            if ($request->isMethodSafe()) {
+                // Keep the original entity ownership checks on legacy links.
+                // The studio resolves the working course after the redirect.
+                return $next($request);
+            }
             $routeRevision = CourseAuthoringRevision::query()
                 ->where('revision_course_id', $course->id)
                 ->latest('id')
                 ->first(['status']);
-            if ($routeRevision?->status === CourseAuthoringRevision::ARCHIVED
-                && ! in_array(strtoupper($request->method()), ['GET', 'HEAD', 'OPTIONS'], true)) {
+            if ($routeRevision?->status === CourseAuthoringRevision::ARCHIVED) {
                 // A form left open across publish still names the old working
                 // course. Do not let its first POST create a fresh draft as a
                 // side effect and then apply/adopt old section IDs. A clean GET

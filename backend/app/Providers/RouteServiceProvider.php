@@ -263,6 +263,9 @@ class RouteServiceProvider extends ServiceProvider
             ];
         });
 
+        RateLimiter::for('admin-account-deletion', static fn (Request $request) => Limit::perMinute(6)->by((string) $request->user('web')->getAuthIdentifier())
+        );
+
         RateLimiter::for('admin-bulk', function (Request $request) {
             $userId = optional($request->user())->getAuthIdentifier() ?: 'guest';
 

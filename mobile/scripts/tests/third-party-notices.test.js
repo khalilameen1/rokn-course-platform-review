@@ -27,6 +27,10 @@ const writeLock = (t, lockfile) => {
   );
   t.after(() => fs.rmSync(directory, {recursive: true, force: true}));
   fs.writeFileSync(
+    path.join(directory, 'package.json'),
+    JSON.stringify({name: 'notices-fixture', version: '1.0.0', ...lockfile.packages['']}),
+  );
+  fs.writeFileSync(
     path.join(directory, 'package-lock.json'),
     JSON.stringify(lockfile),
   );

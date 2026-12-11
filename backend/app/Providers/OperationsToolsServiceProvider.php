@@ -16,6 +16,8 @@ final class OperationsToolsServiceProvider extends ServiceProvider
     {
         // Do not inherit either package's development-environment bypass.
         Gate::define('viewPulse', fn (?User $user): bool => $user?->active && app(AdminPermissionMatrix::class)->allows($user, 'admin.product-operations.index', 'GET'));
-        Horizon::auth(fn ($request): bool => $request->user()?->active && app(AdminPermissionMatrix::class)->allows($request->user(), 'admin.product-operations.index', 'GET'));
+        Horizon::auth(fn ($request): bool => ! $request->routeIs('horizon.retry-jobs.show', 'horizon.jobs-batches.retry')
+            && $request->user()?->active
+            && app(AdminPermissionMatrix::class)->allows($request->user(), 'admin.product-operations.index', 'GET'));
     }
 }

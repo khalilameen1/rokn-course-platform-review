@@ -1,3 +1,4 @@
+import {createSingleFlight} from '../../utils/singleFlight';
 import {publicRequest} from '../../constants/api';
 import {
   assertAccountSessionBoundary,
@@ -36,7 +37,6 @@ export type CoinTask = {
   id: string;
   serverId: string;
   title: string;
-  description: string;
   reward: number;
   url?: string;
   claimCheckAt?: number;
@@ -58,16 +58,8 @@ const claimCheckAt = (seconds: unknown) =>
     ? Date.now() + seconds * 1000
     : undefined;
 
-const startFlights = new Map<string, Promise<CoinTaskStartResult>>();
-const claimFlights = new Map<string, Promise<CoinTaskClaimResult>>();
-
-const taskDescription = (actionKey: string) => {
-  if (actionKey === 'link_whatsapp') return 'تواصل مع ركن من واتساب';
-  if (actionKey.toLowerCase().includes('coin_guide')) {
-    return 'اعرف كيف تستخدم عملاتك';
-  }
-  return '';
-};
+const startFlights = createSingleFlight<CoinTaskStartResult>();
+const claimFlights = createSingleFlight<CoinTaskClaimResult>();
 
 const coinTaskTitle = (item: CoinTaskDto) =>
   [item.title_ar, item.title_en]
@@ -126,7 +118,6 @@ export const getCoinTasks = async (): Promise<CoinTask[]> => {
       serverId,
       title: coinTaskTitle(item),
       claimCheckAt: claimCheckAt(item.claim_wait_seconds),
-      description: taskDescription(actionKey),
       reward: Number(item.coins_amount),
       url:
         typeof item.action_url === 'string' && item.action_url.trim()
@@ -156,9 +147,7 @@ export const startCoinTask = async (
   }
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   const flightKey = `${boundary.scope}:${boundary.epoch}:${task.serverId}`;
-  const existing = startFlights.get(flightKey);
-  if (existing) return existing;
-  const flight = (async () => {
+  return startFlights(flightKey, async () => {
     assertAccountSessionBoundary(boundary);
     const data = payload(
       await publicRequest.post(`coin-earning-methods/${task.serverId}/start`, {
@@ -195,11 +184,7 @@ export const startCoinTask = async (
       throw new Error('API_CONTRACT_INVALID_COIN_TASK_START');
     }
     return {status, url, claimCheckAt: claimCheckAt(data.claim_wait_seconds)};
-  })().finally(() => {
-    if (startFlights.get(flightKey) === flight) startFlights.delete(flightKey);
   });
-  startFlights.set(flightKey, flight);
-  return flight;
 };
 
 export const claimCoinTask = async (
@@ -211,9 +196,7 @@ export const claimCoinTask = async (
   }
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   const flightKey = `${boundary.scope}:${boundary.epoch}:${task.serverId}`;
-  const existing = claimFlights.get(flightKey);
-  if (existing) return existing;
-  const flight = (async () => {
+  return claimFlights(flightKey, async () => {
     assertAccountSessionBoundary(boundary);
     const data = payload(
       await publicRequest.post('claim-coins', {
@@ -239,9 +222,5 @@ export const claimCoinTask = async (
     notifyWalletSettlement(boundary);
     assertAccountSessionBoundary(boundary);
     return result;
-  })().finally(() => {
-    if (claimFlights.get(flightKey) === flight) claimFlights.delete(flightKey);
   });
-  claimFlights.set(flightKey, flight);
-  return flight;
 };

@@ -54,7 +54,7 @@ test('history queries inspect shared blobs once without omitting revisions or bi
               return {status: 1, stdout: '', stderr: ''};
             },
           }
-        : require(name),
+        : require("node:module").createRequire(path.resolve(__dirname, "../verify-repository-secrets.js"))(name),
     {main: {}},
   );
   vm.runInNewContext(source, context);
@@ -112,7 +112,7 @@ test('history inspection fails closed and cleans its own workspace on Git failur
               return {status: 2, stderr: 'private contents must not be logged'};
             },
           }
-        : require(name),
+        : require("node:module").createRequire(path.resolve(__dirname, "../verify-repository-secrets.js"))(name),
     {main: {}},
   );
   vm.runInNewContext(source, context);

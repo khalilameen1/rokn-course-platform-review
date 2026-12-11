@@ -149,7 +149,6 @@ final class CourseController extends Controller
         Course $course,
         AdminCourseReportService $reports
     ) {
-        abort_unless($this->isAdministrator(), 403);
         $filters = $request->validated();
 
         return $reports->csv($course, ReportPeriod::fromKey($filters['period'] ?? 'all'));
@@ -218,6 +217,11 @@ final class CourseController extends Controller
         if ($result['status'] === 'catalog_not_ready') {
             return redirect()->route('admin.courses.show', $course)
                 ->with('error', 'تم حفظ التعديلات، لكن بطاقة قريبًا ما زالت مخفية حتى تكتمل بياناتها.')
+                ->with('publishing_issues', $result['issues']);
+        }
+        if ($result['status'] === 'catalog_changes_not_ready') {
+            return redirect()->route('admin.courses.show', $course)
+                ->with('error', 'تم حفظ المسودة لكن بطاقة قريبًا لم تتغير لأن بياناتها ناقصة')
                 ->with('publishing_issues', $result['issues']);
         }
         if ($result['status'] === 'hero_failed') {

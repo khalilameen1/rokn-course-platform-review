@@ -20,9 +20,7 @@ final class CourseModuleRequest extends FormRequest
         $creating = $this->isMethod('POST');
 
         return [
-            'title_ar' => $creating
-                ? ['required', 'string', 'max:255']
-                : ['sometimes', 'required', 'string', 'max:255'],
+            'title_ar' => ['sometimes', 'nullable', 'string', 'max:255'],
             'title_en' => $creating
                 ? ['nullable', 'string', 'max:255']
                 : ['sometimes', 'nullable', 'string', 'max:255'],
@@ -38,7 +36,7 @@ final class CourseModuleRequest extends FormRequest
     {
         $normalized = [];
         if ($this->exists('title_ar')) {
-            $normalized['title_ar'] = UnicodeText::clean($this->input('title_ar'), false);
+            $normalized['title_ar'] = $this->filled('title_ar') ? UnicodeText::clean($this->input('title_ar'), false) : null;
         }
         if ($this->exists('title_en')) {
             $normalized['title_en'] = $this->filled('title_en')

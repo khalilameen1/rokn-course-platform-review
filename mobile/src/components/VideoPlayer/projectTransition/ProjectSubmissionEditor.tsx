@@ -1,7 +1,8 @@
+import Paperclip from 'lucide-react-native/icons/paperclip';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import {Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
 import {RasterImage as Image} from '../../ui/RasterImage';
-import Svg, {Path} from 'react-native-svg';
 import {
   Palette,
   Type,
@@ -39,16 +40,7 @@ type Props = {
 
 import {toArabicDigits} from '../../../constants/arabicFormatting';
 const AttachmentIcon = () => (
-  <Svg width={22} height={22} viewBox="0 0 24 24">
-    <Path
-      d="m8 12 6-6a3.5 3.5 0 0 1 5 5l-8 8a5 5 0 0 1-7-7l8-8m-6 10 7-7"
-      fill="none"
-      stroke={Palette.textMuted}
-      strokeWidth={1.7}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
+  <Paperclip size={22} color={Palette.textMuted} strokeWidth={1.7} />
 );
 
 const ProjectSubmissionEditor = ({
@@ -193,21 +185,7 @@ const ProjectSubmissionEditor = ({
               disabled={sending || revisionUpdating}
               style={styles.removeButton}
               onPress={() => onRemoveFile(file)}>
-              <Svg
-                accessible={false}
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-                width={20}
-                height={20}
-                viewBox="0 0 24 24">
-                <Path
-                  d="m6 6 12 12M6 18 18 6"
-                  fill="none"
-                  stroke={Palette.textMuted}
-                  strokeWidth={1.8}
-                  strokeLinecap="round"
-                />
-              </Svg>
+              <X accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" size={20} color={Palette.textMuted} strokeWidth={1.8} />
             </Pressable>
           </View>
         ))}

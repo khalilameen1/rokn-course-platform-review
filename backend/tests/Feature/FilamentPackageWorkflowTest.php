@@ -46,14 +46,28 @@ final class FilamentPackageWorkflowTest extends TestCase
         Livewire::test(ViewPackage::class, ['record' => $package->id])->assertSee('rokn.native.900');
     }
 
-    public function test_both_package_editors_reject_prices_the_database_cannot_store_exactly(): void
+    public function test_edit_preserves_position_until_staff_changes_it_to_zero(): void
+    {
+        Livewire::test(CreatePackage::class)->fillForm([...$this->fields(), 'sort_order' => 3, 'is_active' => false])
+            ->call('create')->assertHasNoFormErrors();
+        $package = Package::query()->sole();
+        self::assertFalse($package->is_active);
+        self::assertFalse($package->google_enabled);
+        $editor = Livewire::test(EditPackage::class, ['record' => $package->id]);
+        $editor->fillForm(['price' => 150, 'name_ar' => 'حزمة محدثة'])->call('save')->assertHasNoFormErrors();
+        self::assertSame('حزمة محدثة', $package->fresh()->name_ar);
+        self::assertSame('150.00', $package->fresh()->price);
+        self::assertSame(3, $package->fresh()->sort_order);
+        $editor->fillForm(['sort_order' => 0])->call('save')->assertHasNoFormErrors();
+        self::assertSame(0, $package->fresh()->sort_order);
+    }
+
+    public function test_package_editor_rejects_prices_the_database_cannot_store_exactly(): void
     {
         $this->withoutMiddleware(RequireAdminMfa::class);
         foreach (['12.345', '100000000', '0'] as $price) {
             $fields = [...$this->fields(), 'price' => $price];
             Livewire::test(CreatePackage::class)->fillForm($fields)->call('create')->assertHasFormErrors(['price']);
-            $this->post(route('admin.packages.store'), $fields + ['authoring_request_id' => (string) \Illuminate\Support\Str::uuid()])
-                ->assertSessionHasErrors('price');
         }
         self::assertSame(0, Package::query()->count());
         Livewire::test(CreatePackage::class)->fillForm([...$this->fields(), 'price' => '12.34'])
@@ -76,11 +90,9 @@ final class FilamentPackageWorkflowTest extends TestCase
 
     public function test_direct_checkout_does_not_make_enabled_store_ids_optional(): void
     {
-        $this->withoutMiddleware(RequireAdminMfa::class)
-            ->post(route('admin.packages.store'), [...$this->fields(),
-                'direct_enabled' => '1', 'google_enabled' => '1', 'apple_enabled' => '1',
-                'authoring_request_id' => (string) \Illuminate\Support\Str::uuid(),
-            ])->assertSessionHasErrors(['google_product_id', 'apple_product_id']);
+        Livewire::test(CreatePackage::class)->fillForm([...$this->fields(),
+            'direct_enabled' => true, 'google_enabled' => true, 'apple_enabled' => true,
+        ])->call('create')->assertHasFormErrors(['google_product_id', 'apple_product_id']);
         self::assertSame(0, Package::query()->count());
     }
 

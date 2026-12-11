@@ -112,22 +112,6 @@ export const getEngagementMessage = async (
   return message;
 };
 
-export const getNextEngagementMessage = async (
-  ownerBoundary?: AccountSessionBoundary,
-): Promise<EngagementMessage | null> => {
-  const boundary = ownerBoundary || (await captureAccountSessionBoundary());
-  assertAccountSessionBoundary(boundary);
-  const response = await publicRequest.get('engagement/next');
-  assertAccountSessionBoundary(boundary);
-  const item = payload<EngagementMessageDto | null>(response);
-  const message = mapEngagementMessage(item, 'coin_offer');
-  // A template by itself is not an eligible task. Home only presents the
-  // personalized candidate whose one-time identity the backend selected.
-  const eligible = message?.taskId && message.campaignKey ? message : null;
-  assertAccountSessionBoundary(boundary);
-  return eligible;
-};
-
 /** A read-only, course-bound task opportunity, not a checkout or a local estimate. */
 export const getCoursePurchaseExitOffer = async (
   courseId: string,

@@ -19,7 +19,7 @@
 @endphp
 @if($draftFormId)
 <script type="module">
-import { createDraftStore } from '{{ versioned_asset('js/authoring-draft.js') }}';
+import { createDraftStore, scheduleDraftSnapshot } from '{{ versioned_asset('js/authoring-draft.js') }}';
 document.addEventListener('DOMContentLoaded', async function () {
     const form = document.getElementById(@json($draftFormId));
     if (!form) return;
@@ -204,18 +204,17 @@ document.addEventListener('DOMContentLoaded', async function () {
         form.prepend(recovery);
     }
 
-    let timer;
+    const scheduleSnapshot = scheduleDraftSnapshot(snapshot);
     form.addEventListener('input', () => {
         dirty = true;
-        clearTimeout(timer);
-        timer = setTimeout(snapshot, 250);
+        scheduleSnapshot();
     });
     form.addEventListener('change', () => {
         dirty = true;
         snapshot();
     });
     form.addEventListener('reset', () => enqueueDraftMicrotask(() => {
-        clearTimeout(timer);
+        scheduleSnapshot.cancel();
         dirty = false;
         forgetDraft();
     }));

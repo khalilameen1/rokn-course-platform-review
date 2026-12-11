@@ -17,6 +17,7 @@ return [
     'posthog' => [
         'host' => env('POSTHOG_INGEST_HOST'),
         'project_token' => env('POSTHOG_PROJECT_TOKEN'),
+        'dashboard_url' => env('POSTHOG_DASHBOARD_URL'),
     ],
 
     'chatwoot' => [
@@ -25,6 +26,8 @@ return [
         'identity_secret' => env('CHATWOOT_IDENTITY_SECRET'),
         'account_id' => env('CHATWOOT_ACCOUNT_ID'),
         'api_token' => env('CHATWOOT_API_TOKEN'),
+        'report_inbox_id' => env('CHATWOOT_REPORT_INBOX_ID'),
+        'report_webhook_secret' => env('CHATWOOT_REPORT_WEBHOOK_SECRET'),
     ],
 
     'mailgun' => [

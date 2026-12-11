@@ -9,7 +9,6 @@ jest.mock('../src/services/roknApi', () => ({
 }));
 
 import {usePublishedCourseCatalogue} from '../src/screens/home/usePublishedCourseCatalogue';
-import {searchHomeCatalogue} from '../src/screens/home/homeCatalogue';
 
 type Catalogue = ReturnType<typeof usePublishedCourseCatalogue>;
 type Page = Awaited<
@@ -73,13 +72,7 @@ describe('home catalogue query ownership', () => {
       await act(async () => jest.advanceTimersByTime(350));
     }
   };
-  const resultIds = (query: string) =>
-    searchHomeCatalogue({
-      catalogue: current.browseCourses,
-      remoteCourses: current.courses,
-      loadedSearchQuery: current.loadedSearchQuery,
-      searchQuery: query,
-    }).map(course => course.id);
+  const resultIds = () => (current.courses ?? []).map(course => course.id);
 
   let client = createTestQueryClient();
   beforeEach(() => {
@@ -108,12 +101,12 @@ describe('home catalogue query ownership', () => {
       await change('تصميم');
       expect(signal.aborted).toBe(true);
       expect(current.loading).toBe(false);
-      expect(resultIds('تصميم')).toEqual(['design']);
+      expect(resultIds()).toEqual(['design']);
       await act(async () => {
         if (outcome === 'fulfilled') abandoned.resolve(page('programming'));
         else abandoned.reject(new Error('offline'));
       });
-      expect(resultIds('تصميم')).toEqual(['design']);
+      expect(resultIds()).toEqual(['design']);
       expect(current.error).toBe('');
 
       mockPage.mockResolvedValueOnce(page('design-next', 2));
@@ -121,7 +114,7 @@ describe('home catalogue query ownership', () => {
       expect(mockPage).toHaveBeenLastCalledWith(
         expect.objectContaining({search: 'تصميم', page: 2, revision: 12}),
       );
-      expect(resultIds('تصميم')).toEqual(['design', 'design-next']);
+      expect(resultIds()).toEqual(['design', 'design-next']);
     },
   );
 
@@ -135,7 +128,7 @@ describe('home catalogue query ownership', () => {
     expect(mockPage).toHaveBeenLastCalledWith(
       expect.objectContaining({search: prefix}),
     );
-    expect(resultIds(prefix + 'ب')).toEqual(['design']);
+    expect(resultIds()).toEqual(['design']);
   });
 
   it('cancels the debounce when returning to the loaded query without a new request', async () => {
@@ -146,7 +139,7 @@ describe('home catalogue query ownership', () => {
     await change('تصميم');
     expect(mockPage).toHaveBeenCalledTimes(2);
     expect(current.loading).toBe(false);
-    expect(resultIds('تصميم')).toEqual(['design']);
+    expect(resultIds()).toEqual(['design']);
   });
 
   it('does not confuse an empty query with a successfully loaded home page', async () => {
@@ -179,7 +172,7 @@ describe('home catalogue query ownership', () => {
     expect(mockPage).toHaveBeenCalledTimes(2);
     mockPage.mockResolvedValueOnce(page('programming'));
     await act(async () => jest.advanceTimersByTime(350));
-    expect(resultIds('برمجة')).toEqual(['programming']);
+    expect(resultIds()).toEqual(['programming']);
   });
 
   it('keeps loaded search results even when the home page never loaded', async () => {
@@ -190,12 +183,12 @@ describe('home catalogue query ownership', () => {
     const abandoned = deferred();
     mockPage.mockReturnValueOnce(abandoned.promise);
     await change('برمجة');
-    expect(resultIds('برمجة')).toEqual([]);
+    expect(resultIds()).toEqual([]);
     await change('تصميم');
-    expect(resultIds('تصميم')).toEqual(['design']);
+    expect(resultIds()).toEqual(['design']);
     expect(current.loading).toBe(false);
     await act(async () => abandoned.resolve(page('programming')));
-    expect(resultIds('تصميم')).toEqual(['design']);
+    expect(resultIds()).toEqual(['design']);
   });
 
   it('retains pagination for loaded results when another search fails', async () => {
@@ -214,11 +207,7 @@ describe('home catalogue query ownership', () => {
     expect(mockPage).toHaveBeenLastCalledWith(
       expect.objectContaining({search: 'تصميم', page: 3, revision: 12}),
     );
-    expect(resultIds('تصميم')).toEqual([
-      'design',
-      'design-second',
-      'design-third',
-    ]);
+    expect(resultIds()).toEqual(['design', 'design-second', 'design-third']);
   });
 
   it('projects a new search as pending on its first render before the debounce effect', async () => {
@@ -267,7 +256,7 @@ describe('home catalogue query ownership', () => {
     await act(async () => jest.advanceTimersByTime(350));
     expect(current.searchResultsReady).toBe(true);
     expect(current.error).toBe('');
-    expect(resultIds('برمجة')).toEqual([]);
+    expect(resultIds()).toEqual([]);
   });
 
   it('restores completed results immediately while abandoning the other query', async () => {
@@ -284,8 +273,8 @@ describe('home catalogue query ownership', () => {
         .slice(begin)
         .every(frame => !frame.loading && !frame.error && frame.ready),
     ).toBe(true);
-    expect(resultIds('تصميم')).toEqual(['design']);
+    expect(resultIds()).toEqual(['design']);
     await act(async () => abandoned.resolve(page('old-programming')));
-    expect(resultIds('تصميم')).toEqual(['design']);
+    expect(resultIds()).toEqual(['design']);
   });
 });

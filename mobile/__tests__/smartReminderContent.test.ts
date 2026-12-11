@@ -1,12 +1,18 @@
-const mockSchedule = jest.fn(async (..._args: unknown[]) => true);
+const mockSchedule = jest.fn(
+  async (request: {
+    identifier: string;
+    content: {body: string; data: Record<string, string>};
+  }) => request.identifier,
+);
 const mockToken = jest.fn(() => '');
-jest.mock('react-native', () => ({
-  Platform: {OS: 'android'},
-  NativeModules: {
-    RoknReminders: {schedule: (...args: unknown[]) => mockSchedule(...args)},
-  },
+jest.mock('react-native', () => ({Platform: {OS: 'android'}}));
+jest.mock('expo-notifications', () => ({
+  SchedulableTriggerInputTypes: {DATE: 'date'},
+  getAllScheduledNotificationsAsync: async () => [],
+  setNotificationCategoryAsync: async () => undefined,
+  scheduleNotificationAsync: (request: Parameters<typeof mockSchedule>[0]) =>
+    mockSchedule(request),
 }));
-jest.mock('expo-notifications', () => ({}));
 jest.mock('../src/services/accountStorage', () => ({
   AsyncKeys: {USER_DATA: 'user'},
   accountScopedStorageKey: async (key: string) => key,
@@ -34,18 +40,21 @@ describe('local learning reminder authored content', () => {
         nextReelTitle: 'Blender Studio 4',
       }),
     ).resolves.toBe(true);
-    const [id, , body, , courseId, link] = mockSchedule.mock.calls[0];
-    expect(id).toBe(8101);
+    const {
+      identifier,
+      content: {body, data},
+    } = mockSchedule.mock.calls[0][0];
+    expect(identifier).toBe('rokn-local-8101');
     expect(cleanUnicodeText(body)).toBe(
       'ريلز 2026\nتوقفت عند Blender Studio 4\nأكمل عندما يناسبك',
     );
-    expect(courseId).toBe('7');
-    expect(link).toBe('rokn://course/7/watch');
+    expect(data.course_id).toBe('7');
+    expect(data.link).toBe('rokn://course/7/watch');
   });
 
   it('continues to localize the app-owned streak count', async () => {
     await scheduleNextLearningReminder({courseId: '7', streakDays: 3});
-    expect(mockSchedule.mock.calls[0][2]).toBe(
+    expect(mockSchedule.mock.calls[0][0].content.body).toBe(
       'مقطع واحد يحافظ على استمرارية ٣ أيام',
     );
   });

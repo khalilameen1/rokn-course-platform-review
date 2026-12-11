@@ -6,6 +6,7 @@ namespace App\Http\Controllers\API;
 
 use App\Support\CoachMessageLimits;
 use App\Exceptions\AiChatDailyLimitReachedException;
+use App\Exceptions\StudentCoachPausedException;
 use App\Http\Controllers\Controller;
 use App\Models\AiInputAttachment;
 use App\Models\Course;
@@ -66,6 +67,9 @@ final class CourseChatController extends Controller
         );
         if ($result['state'] === 'not_found') {
             abort(404);
+        }
+        if ($result['state'] === 'student_coach_paused') {
+            return $this->responses->error('الشات متوقف حاليًا على حسابك', 403, null, ['code' => 'student_coach_paused']);
         }
         if ($result['state'] === 'not_included') {
             return $this->responses->error('المرفقات غير متاحة في فئتك الحالية', 403, null, ['code' => 'chat_attachments_not_included']);
@@ -179,6 +183,7 @@ final class CourseChatController extends Controller
             ->values();
 
         return $this->responses->success([
+            'coach_paused' => (bool) $user->coach_paused,
             'messages' => $messages,
             'next_cursor' => $page->nextCursor()?->encode(),
         ], 'تم تحميل المحادثة');
@@ -189,6 +194,35 @@ final class CourseChatController extends Controller
      * A pure read (RFC 9110 safe method): stuck turns are recovered by the
      * scheduled ai:recover-chat-turns command, not by the poll.
      */
+    public function events(string $clientRequestId): \Symfony\Component\HttpFoundation\Response
+    {
+        $snapshot = $this->status($clientRequestId);
+        if (! $snapshot->isSuccessful()) {
+            return $snapshot;
+        }
+
+        $response = response()->eventStream(function () use ($snapshot, $clientRequestId): \Generator {
+            $deadline = microtime(true) + 6;
+            $previous = null;
+            do {
+                $body = $snapshot->getData(true);
+                if ($body !== $previous) {
+                    yield $body;
+                    $previous = $body;
+                }
+                if (! in_array($body['data']['turn_status'] ?? null, ['queued', 'streaming'], true)
+                    || microtime(true) >= $deadline || connection_aborted()) {
+                    break;
+                }
+                usleep(750000);
+                $snapshot = $this->status($clientRequestId);
+            } while ($snapshot->isSuccessful());
+        }, endStreamWith: null);
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
+    }
+
     public function status(string $clientRequestId): JsonResponse
     {
         if (! Str::isUuid($clientRequestId)) {
@@ -234,6 +268,7 @@ final class CourseChatController extends Controller
                 'unavailable' => false,
                 'can_retry' => true,
                 'retry_after_seconds' => $partial !== '' ? 1 : 2,
+                'event_stream' => true,
                 'poll_window_seconds' => $this->pollWindowSeconds(),
                 'client_request_id' => (string) $turn->client_request_id,
                 'turn_status' => (string) $turn->status,
@@ -245,7 +280,7 @@ final class CourseChatController extends Controller
         }
 
         $failureCode = (string) ($turn->error_code ?: 'chat_turn_failed');
-        if (in_array($failureCode, [AiChatDailyLimitReachedException::ERROR_CODE, 'chat_lesson_locked'], true)) {
+        if (in_array($failureCode, [AiChatDailyLimitReachedException::ERROR_CODE, 'chat_lesson_locked', StudentCoachPausedException::CODE, 'chat_plan_limit_reached'], true) && ! $this->failedAnswerText($turn)) {
             return $this->terminalFailureResponse($turn, $clientRequestId);
         }
         $failure = $this->failurePolicy->describe($failureCode);
@@ -394,6 +429,9 @@ final class CourseChatController extends Controller
             AiConsentService::onDemand($request)
         );
         $turn = $admission->turn;
+        if ($admission->state === StudentCoachPausedException::CODE) {
+            return $this->responses->error(StudentCoachPausedException::MESSAGE, 403, null, ['code' => StudentCoachPausedException::CODE]);
+        }
         if ($admission->state === 'expired') {
             return $this->expiredResponse();
         }
@@ -481,6 +519,7 @@ final class CourseChatController extends Controller
             'retry_after_seconds' => $inProgress
                 ? max(1, $retryAfter)
                 : $failure['retry_after_seconds'],
+            'event_stream' => $inProgress,
             'poll_window_seconds' => $inProgress
                 ? $this->pollWindowSeconds()
                 : null,
@@ -502,6 +541,8 @@ final class CourseChatController extends Controller
         $message = match ($code) {
             AiChatDailyLimitReachedException::ERROR_CODE => CourseChatDispatchResult::DAILY_LIMIT_MESSAGE,
             'chat_lesson_locked' => self::LESSON_LOCKED_MESSAGE,
+            StudentCoachPausedException::CODE => StudentCoachPausedException::MESSAGE,
+            'chat_plan_limit_reached' => 'استخدمت رسائل الشات المتاحة في اشتراكك',
             default => $failure['can_retry']
                 ? "لم تكتمل الإجابة السابقة\nأرسل السؤال مرة أخرى"
                 : 'تعذّر تأكيد نتيجة الإجابة السابقة',

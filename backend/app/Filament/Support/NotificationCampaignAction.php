@@ -10,6 +10,7 @@ use App\Services\NotificationCampaignService;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Support\Exceptions\Halt;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 
 /** Native confirmation only; the existing compare-and-set owner decides the transition. */
 final class NotificationCampaignAction
@@ -28,6 +29,9 @@ final class NotificationCampaignAction
             ->modalDescription($operation === 'cancel' ? 'لن تُرسل الحملة ولا يمكن استئنافها بعد الإلغاء' : 'يُستكمل الإرسال دون تكرار الإشعارات المسجلة')
             ->action(function (NotificationCampaign $record) use ($operation): void {
                 abort_unless(NotificationCampaignResource::allows($operation), 403);
+                if ($operation === 'retry') {
+                    app(ThrottleRequests::class)->handle(request(), fn () => response()->noContent(), 'admin-bulk');
+                }
                 $owner = app(NotificationCampaignService::class);
                 $changed = $operation === 'cancel' ? $owner->cancel($record) : $owner->retry($record);
                 if (! $changed) {

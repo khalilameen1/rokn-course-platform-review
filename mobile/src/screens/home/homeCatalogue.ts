@@ -1,9 +1,10 @@
+import uniqBy from 'lodash/uniqBy';
 import type {SearchEntry} from '../../services/searchHistory';
-import {catalogueSearchTerm} from '../../utils/searchText';
 import type {Course} from '../../types/Course';
 
 export type HomeCourseSection = {
   id: string;
+  classificationId: string;
   title: string;
   data: Course[];
 };
@@ -15,32 +16,31 @@ const byHomeOrder = (first: Course, second: Course) =>
 
 export const buildHomeSections = ({
   catalogue,
+  directory,
 }: {
   catalogue: Course[];
+  directory?: Course['homeRows'];
 }): HomeCourseSection[] => {
-  const rowMap = new Map<
-    string,
-    {id: string; title: string; order: number; data: Course[]}
-  >();
+  const rowMap = new Map<string, HomeCourseSection & {order: number}>();
+  const rows = directory ?? catalogue.flatMap(course => course.homeRows ?? []);
+  for (const row of rows) {
+    rowMap.set(row.id, {
+      id: `classification-${row.id}`,
+      classificationId: row.id,
+      title: row.title,
+      order: row.order,
+      data: [],
+    });
+  }
 
   catalogue.forEach(course => {
     course.homeRows?.forEach(row => {
-      const current = rowMap.get(row.id) ?? {
-        id: `classification-${row.id}`,
-        title: row.title,
-        order: row.order,
-        data: [],
-      };
-      if (!current.data.some(item => item.id === course.id)) {
-        current.data.push(course);
-      }
-      current.order = Math.min(current.order, row.order);
-      rowMap.set(row.id, current);
+      rowMap.get(row.id)?.data.push(course);
     });
   });
 
   const configuredRows = [...rowMap.values()]
-    .map(row => ({...row, data: row.data.sort(byHomeOrder)}))
+    .map(row => ({...row, data: uniqBy(row.data, 'id').sort(byHomeOrder)}))
     .sort(
       (first, second) =>
         first.order - second.order ||
@@ -61,61 +61,36 @@ export const withoutHeroInFirstRail = (
 ): HomeCourseSection[] => {
   if (!heroCourses.length || !sections.length) return sections;
   const heroIds = new Set(heroCourses.map(course => String(course.id)));
-  const [first, ...rest] = sections;
-  const data = first.data.filter(course => !heroIds.has(String(course.id)));
-  if (data.length === first.data.length) return sections;
-  return data.length
-    ? [{...first, data}, ...rest]
-    : withoutHeroInFirstRail(rest, heroCourses);
+  let result = sections;
+  for (const [index, section] of sections.entries()) {
+    const data = section.data.filter(course => !heroIds.has(String(course.id)));
+    if (data.length !== section.data.length) {
+      if (result === sections) result = [...sections];
+      result[index] = {...section, data};
+    }
+    if (data.length) break;
+  }
+  return result;
 };
 
 export const selectHeroCourses = (catalogue: Course[]): Course[] =>
-  catalogue.filter(
-    course => course.published !== false && course.isMainCourse === true,
-  ).slice(0, 1);
+  catalogue
+    .filter(
+      course => course.published !== false && course.isMainCourse === true,
+    )
+    .slice(0, 1);
 
 export const buildQuickSearches = (
-  catalogue: Course[],
-  defaults: string[],
+  sections: HomeCourseSection[],
 ): SearchEntry[] => {
   const suggestions = new Map<string, SearchEntry>();
-  for (const course of catalogue) {
-    for (const row of course.homeRows ?? []) {
-      if (row.title && !suggestions.has(row.title)) {
-        suggestions.set(row.title, {label: row.title, classificationId: row.id});
-      }
+  for (const row of sections) {
+    if (!suggestions.has(row.title)) {
+      suggestions.set(row.title, {
+        label: row.title,
+        classificationId: row.classificationId,
+      });
     }
   }
-  for (const label of defaults) {
-    if (label && !suggestions.has(label)) suggestions.set(label, {label});
-  }
   return [...suggestions.values()].slice(0, 6);
-};
-
-export const searchHomeCatalogue = ({
-  catalogue,
-  remoteCourses,
-  searchQuery,
-  loadedSearchQuery,
-}: {
-  catalogue: Course[];
-  remoteCourses: Course[] | null;
-  searchQuery: string;
-  loadedSearchQuery: string;
-}): Course[] => {
-  const query = catalogueSearchTerm(searchQuery);
-  if (!query) return [];
-  const resultQuery = catalogueSearchTerm(loadedSearchQuery);
-  const remoteBelongsToCurrentQuery =
-    remoteCourses !== null && resultQuery === query;
-
-  // A server search may match keywords and descriptions that are deliberately
-  // absent from the compact card. Filtering that result again on the phone
-  // creates false empty states. Once the response arrives, it is authoritative.
-  if (remoteBelongsToCurrentQuery) {
-    return Array.from(
-      new Map(catalogue.map(course => [course.id, course])).values(),
-    );
-  }
-  return [];
 };

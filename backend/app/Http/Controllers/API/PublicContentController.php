@@ -48,6 +48,7 @@ final class PublicContentController extends Controller
 
         $managedBody = $managedContent->body($page, $locale);
         $payload['managed_body'] = $managedBody;
+        $payload['managed_html'] = $managedContent->html($managedBody);
         $payload['source'] = $managedBody !== null ? 'dashboard' : 'application';
 
         if ($page === 'contact') {

@@ -5,8 +5,8 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: (...args: unknown[]) => mockStorageGet(...args),
   setItem: (...args: unknown[]) => mockStorageSet(...args),
 }));
-jest.mock('../src/utils/secureRandom', () => ({
-  secureRandomUuid: jest.fn(() => '11111111-1111-4111-8111-111111111111'),
+jest.mock('expo-crypto', () => ({
+  randomUUID: jest.fn(() => '11111111-1111-4111-8111-111111111111'),
 }));
 
 import {

@@ -99,15 +99,14 @@ final class CourseReelUploadQueueTest extends TestCase
         $xpath = new \DOMXPath($document);
 
         self::assertSame(1, $xpath->query(sprintf(
-            '//*[@data-module-actions="%d"]/button[@data-reel-queue-open and @data-module-id="%d"]',
+            '//*[@data-course-module-id="%d"]//button[@data-reel-queue-open and @data-module-id="%d"]',
             $module->id,
             $module->id
         ))->length);
-        $picker = $xpath->query('//*[@id="studioReelQueue"]//input[@id="studioReelQueueInput"]')->item(0);
-        self::assertInstanceOf(\DOMElement::class, $picker);
-        self::assertTrue($picker->hasAttribute('multiple'));
-        self::assertSame('video/mp4,video/quicktime,video/x-msvideo,video/webm', $picker->getAttribute('accept'));
-        self::assertSame(2, $xpath->query('//*[@id="studioReelQueue"]//button[@data-upload-escape]')->length);
+        $panel = $xpath->query('//*[@id="studioReelQueue"]')->item(0);
+        self::assertInstanceOf(\DOMElement::class, $panel);
+        self::assertSame(\App\Services\BunnyDirectUploadService::MIME_BY_EXTENSION, json_decode($panel->getAttribute('data-video-mimes'), true));
+        self::assertSame(route('admin.courses.sections.video-uploads.store', $course), $panel->getAttribute('data-bunny-upload-init'));
 
         $scripts = array_map(
             fn (\DOMElement $script): string => (string) parse_url($script->getAttribute('src'), PHP_URL_PATH),
@@ -117,19 +116,13 @@ final class CourseReelUploadQueueTest extends TestCase
             fn (string $src): bool => str_ends_with($src, $suffix),
             $scripts
         ), true);
-        self::assertNotFalse($position('/vendor/tus-js-client/tus.min.js'));
-        self::assertLessThan(
-            $position('/course-studio-bunny-upload-transfer.js'),
-            $position('/vendor/tus-js-client/tus.min.js')
-        );
-        self::assertNotFalse($position('/course-studio-bunny-upload-queue.js'));
+        self::assertNotFalse($position('/course-studio-bunny-upload-transfer.js'));
         self::assertNotFalse($position('/course-studio-reel-queue.js'));
-        self::assertStringContainsString(sprintf('ownerId: "%d"', $admin->id), $html);
+        self::assertStringContainsString(sprintf('data-actor-id="%d"', $admin->id), $html);
     }
 
     private function queueSave(Course $course, CourseModule $module, string $title, string $claim, int $version, int $order)
     {
-        // The exact fields course-studio-section-editor.js createLesson sends.
         return $this->postJson(route('admin.courses.sections.store', $course), [
             'authoring_request_id' => (string) Str::uuid(),
             'authoring_version' => $version,

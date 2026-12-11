@@ -22,10 +22,9 @@ const deployment = new Set([
 ]);
 
 function walk(path) {
-    return readdirSync(path, { withFileTypes: true }).flatMap(entry => {
-        const child = resolve(path, entry.name);
-        return entry.isDirectory() ? walk(child) : [child];
-    });
+    return readdirSync(path, { recursive: true, withFileTypes: true })
+        .filter(entry => !entry.isDirectory())
+        .map(entry => resolve(entry.parentPath, entry.name));
 }
 
 function repoPath(path) {

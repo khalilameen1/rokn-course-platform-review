@@ -71,6 +71,8 @@ final class CommercialLearnerSummaryService
             'coins' => (int) $rows->sum('total_coins'),
             'discount_coins' => (int) $rows->sum('discount_coins'),
             'gross_egp' => Money::sum($rows->pluck('cash_gross_egp'))->toFloat(),
+            'cash_gross_complete' => $rows->every(fn (array $row): bool => ($row['cash_gross_complete'] ?? false)
+                && ($row['coin_allocation_complete'] ?? false)),
             'net_egp' => $net,
             'ai_requests' => $aiRequests,
             'ai_failed_requests' => $aiFailedRequests,

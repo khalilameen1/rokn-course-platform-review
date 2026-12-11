@@ -35,7 +35,7 @@ export const projectFeedbackFailureText = (
     return 'اكتملت رسائل متابعة المشروع في هذه الفئة';
   }
   if (normalized === 'ai_consent_required') {
-    return 'أعد طلب مراجعة المشروع';
+    return 'أعد إرسال سؤالك';
   }
   if (normalized === 'provider_outcome_unknown') {
     return 'تعذّر تأكيد الرد الآن';

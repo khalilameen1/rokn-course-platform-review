@@ -6,7 +6,7 @@
 
 This file is bound to the resolved Gradle releaseRuntimeClasspath and retains package-specific LICENSE and NOTICE documents from the distributed artifacts.
 
-- Dependencies: 260
+- Dependencies: 266
 - npm source-project components: 25
 - Retained unique legal texts: 28
 
@@ -325,6 +325,20 @@ This file is bound to the resolved Gradle releaseRuntimeClasspath and retains pa
 - POM SHA-256: `57d644ebb37d309ad959d740157d8e8424e273b9c672842e4f4c758edc6d30e7`
 - Retained legal document(s): `283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b`, `4bf96504d6e83ce5c6fc7167f1795d9ceaa68e70ab86bc5d08ab93184262bbbe`
 
+### androidx.credentials:credentials-play-services-auth:1.5.0
+
+- Platform: Android
+- Selected license(s): Apache-2.0
+- POM SHA-256: `2745d811313c5677032e0cf5617a15b1da9e1e1a1bf013f9f2e924a6cc5f2f08`
+- Retained legal document(s): `283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b`, `4bf96504d6e83ce5c6fc7167f1795d9ceaa68e70ab86bc5d08ab93184262bbbe`
+
+### androidx.credentials:credentials:1.5.0
+
+- Platform: Android
+- Selected license(s): Apache-2.0
+- POM SHA-256: `82517e0abdd6b5385b2eec2026af5f7e391049bdcd32970b16ffe3b2050b72df`
+- Retained legal document(s): `283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b`, `4bf96504d6e83ce5c6fc7167f1795d9ceaa68e70ab86bc5d08ab93184262bbbe`
+
 ### androidx.cursoradapter:cursoradapter:1.0.0
 
 - Platform: Android
@@ -443,6 +457,13 @@ This file is bound to the resolved Gradle releaseRuntimeClasspath and retains pa
 - Selected license(s): Apache-2.0
 - POM SHA-256: `c12fa903ba53005962a72405f37896608718f41673fc4a62312e4536132f6f45`
 - Retained legal document(s): `283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b`
+
+### androidx.dynamicanimation:dynamicanimation-ktx:1.1.0
+
+- Platform: Android
+- Selected license(s): Apache-2.0
+- POM SHA-256: `9badb55aaf1983f85b4881b16ddcd4e526ebd56f4f117460e259232f73732a90`
+- Retained legal document(s): `283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b`, `4bf96504d6e83ce5c6fc7167f1795d9ceaa68e70ab86bc5d08ab93184262bbbe`
 
 ### androidx.dynamicanimation:dynamicanimation:1.1.0
 
@@ -1260,6 +1281,14 @@ This file is bound to the resolved Gradle releaseRuntimeClasspath and retains pa
 - Exact reviewed absence: Google Play services artifact reviewed under the Google APIs/Android SDK terms; its resolved artifact and POM publish no standalone legal file.
 - Retained legal document(s): none (exact reviewed absence above)
 
+### com.google.android.gms:play-services-auth-blockstore:16.4.0
+
+- Platform: Android
+- Selected license(s): LicenseRef-Android-SDK
+- POM SHA-256: `0b2d13c0ad3d5142085c3a455f239419dffd4867cb41fce313d5c2c0de5cc475`
+- Exact reviewed absence: The POM links the Android SDK License. The AAR includes third-party notices and no separate license for the Google component itself.
+- Retained legal document(s): none (exact reviewed absence above)
+
 ### com.google.android.gms:play-services-auth:21.5.0
 
 - Platform: Android
@@ -1292,12 +1321,20 @@ This file is bound to the resolved Gradle releaseRuntimeClasspath and retains pa
 - Exact reviewed absence: Google Play services artifact reviewed under the Google APIs/Android SDK terms; its resolved artifact and POM publish no standalone legal file.
 - Retained legal document(s): none (exact reviewed absence above)
 
-### com.google.android.gms:play-services-fido:20.0.1
+### com.google.android.gms:play-services-fido:21.0.0
 
 - Platform: Android
 - Selected license(s): LicenseRef-Android-SDK
-- POM SHA-256: `f2e38c39d300961c9ab771a4e3c781aab18e7cf547450846682a0a81eb30ce88`
-- Exact reviewed absence: Google Play services artifact reviewed under the Google APIs/Android SDK terms; its resolved artifact and POM publish no standalone legal file.
+- POM SHA-256: `232d7f09fb0e5975796eaaa4576d0b3728b36563ac537ec21dd381d773932fa6`
+- Exact reviewed absence: The POM links the Android SDK License. The AAR includes third-party notices and no separate license for the Google component itself.
+- Retained legal document(s): none (exact reviewed absence above)
+
+### com.google.android.gms:play-services-identity-credentials:16.0.0-alpha02
+
+- Platform: Android
+- Selected license(s): LicenseRef-Android-SDK
+- POM SHA-256: `9c007787a411a93b791179d5fe17eb9aac561504b1c4729b63ca6ca9592e372a`
+- Exact reviewed absence: The POM links the Android SDK License. The AAR includes third-party notices and no separate license for the Google component itself.
 - Retained legal document(s): none (exact reviewed absence above)
 
 ### com.google.android.gms:play-services-location:19.0.0
@@ -1330,6 +1367,14 @@ This file is bound to the resolved Gradle releaseRuntimeClasspath and retains pa
 - Selected license(s): LicenseRef-Android-SDK
 - POM SHA-256: `5e2631340ca2a8b85fe4a928fd7f272aa13527c75654b21232c14763c14f0eb3`
 - Exact reviewed absence: Google Play services artifact reviewed under the Google APIs/Android SDK terms; its resolved artifact and POM publish no standalone legal file.
+- Retained legal document(s): none (exact reviewed absence above)
+
+### com.google.android.libraries.identity.googleid:googleid:1.1.1
+
+- Platform: Android
+- Selected license(s): LicenseRef-Android-SDK
+- POM SHA-256: `02748e4194bbe52d389f934c538355c35fa17facd53724c232b47d7690479773`
+- Exact reviewed absence: The POM links the Android SDK License. The AAR includes third-party notices and no separate license for the Google component itself.
 - Retained legal document(s): none (exact reviewed absence above)
 
 ### com.google.android.material:material:1.13.0
@@ -1955,19 +2000,19 @@ This file is bound to the resolved Gradle releaseRuntimeClasspath and retains pa
 - Classified npm production source: `react-native-gesture-handler@2.30.0`
 - Retained legal document(s): `8f08c824b2bb54eda2b6ee6053d2eeed46877b3b7b2ef3f60fc2b9fa580f54b2`, `cf926c5c74ae12435b1cbe9be06ddf6cb10a0db5d9c03b089041bb30aae945f6`
 
-### gradle-project:::react-native-google-signin_google-signin
-
-- Platform: Android project
-- Selected license(s): MIT
-- Classified npm production source: `@react-native-google-signin/google-signin@16.1.2`
-- Retained legal document(s): `8f08c824b2bb54eda2b6ee6053d2eeed46877b3b7b2ef3f60fc2b9fa580f54b2`, `f1a3c53ad33fb021326fcb7764df848688bd93f1a4d9e415d9d4ff01f4ca1b32`
-
 ### gradle-project:::react-native-image-picker
 
 - Platform: Android project
 - Selected license(s): MIT
 - Classified npm production source: `react-native-image-picker@8.2.1`
 - Retained legal document(s): `212dbf14b113759356207347826f21ac3c81151943fdb89ce25da5dc6214831c`, `8f08c824b2bb54eda2b6ee6053d2eeed46877b3b7b2ef3f60fc2b9fa580f54b2`
+
+### gradle-project:::react-native-keyboard-controller
+
+- Platform: Android project
+- Selected license(s): MIT
+- Classified npm production source: `react-native-keyboard-controller@1.20.7`
+- Retained legal document(s): `53a5febacd8d261babd140312796e68df45114d84f48f69f7084999b318c85d5`, `8f08c824b2bb54eda2b6ee6053d2eeed46877b3b7b2ef3f60fc2b9fa580f54b2`
 
 ### gradle-project:::react-native-linear-gradient
 
@@ -2600,7 +2645,7 @@ SOFTWARE.
 
 ### 4bf96504d6e83ce5c6fc7167f1795d9ceaa68e70ab86bc5d08ab93184262bbbe
 
-Source(s): `androidx.annotation:annotation-jvm:1.9.1/annotation-jvm-1.9.1.jar/META-INF/androidx/annotation/annotation/LICENSE.txt`, `androidx.collection:collection-jvm:1.5.0/collection-jvm-1.5.0.jar/META-INF/androidx/collection/collection/LICENSE.txt`, `androidx.collection:collection-ktx:1.5.0/collection-ktx-1.5.0.jar/META-INF/androidx/collection/collection-ktx/LICENSE.txt`, `androidx.compose.runtime:runtime-android:1.11.4/runtime.aar/META-INF/androidx/compose/runtime/runtime/LICENSE.txt`, `androidx.compose.runtime:runtime-annotation-android:1.11.4/runtime-annotation.aar/META-INF/androidx/compose/runtime/runtime-annotation/LICENSE.txt`, `androidx.compose.runtime:runtime-retain-android:1.11.4/runtime-retain.aar/META-INF/androidx/compose/runtime/runtime-retain/LICENSE.txt`, `androidx.compose.runtime:runtime-saveable-android:1.11.4/runtime-saveable.aar/META-INF/androidx/compose/runtime/runtime-saveable/LICENSE.txt`, `androidx.compose.ui:ui-android:1.11.4/ui.aar/META-INF/androidx/compose/ui/ui/LICENSE.txt`, `androidx.compose.ui:ui-geometry-android:1.11.4/ui-geometry.aar/META-INF/androidx/compose/ui/ui-geometry/LICENSE.txt`, `androidx.compose.ui:ui-graphics-android:1.11.4/ui-graphics.aar/META-INF/androidx/compose/ui/ui-graphics/LICENSE.txt`, `androidx.compose.ui:ui-text-android:1.11.4/ui-text.aar/META-INF/androidx/compose/ui/ui-text/LICENSE.txt`, `androidx.compose.ui:ui-unit-android:1.11.4/ui-unit.aar/META-INF/androidx/compose/ui/ui-unit/LICENSE.txt`, `androidx.compose.ui:ui-util-android:1.11.4/ui-util.aar/META-INF/androidx/compose/ui/ui-util/LICENSE.txt`, `androidx.core:core-ktx:1.18.0/core-ktx-1.18.0.aar/META-INF/androidx/core/core-ktx/LICENSE.txt`, `androidx.core:core-splashscreen:1.2.0/core-splashscreen-1.2.0.aar/META-INF/androidx/core/core-splashscreen/LICENSE.txt`, `androidx.core:core-viewtree:1.0.0/core-viewtree-1.0.0.aar/META-INF/androidx/core/core-viewtree/LICENSE.txt`, `androidx.core:core:1.18.0/core-1.18.0.aar/META-INF/androidx/core/core/LICENSE.txt`, `androidx.documentfile:documentfile:1.1.0/documentfile-1.1.0.aar/META-INF/androidx/documentfile/documentfile/LICENSE.txt`, `androidx.dynamicanimation:dynamicanimation:1.1.0/dynamicanimation-1.1.0.aar/META-INF/androidx/dynamicanimation/dynamicanimation/LICENSE.txt`, `androidx.graphics:graphics-shapes-android:1.0.1/graphics-shapes-release.aar/META-INF/androidx/graphics/graphics-shapes/LICENSE.txt`, `androidx.lifecycle:lifecycle-common-java8:2.10.0/lifecycle-common-java8-2.10.0.jar/META-INF/androidx/lifecycle/lifecycle-common-java8/LICENSE.txt`, `androidx.lifecycle:lifecycle-common-jvm:2.10.0/lifecycle-common-jvm-2.10.0.jar/META-INF/androidx/lifecycle/lifecycle-common/LICENSE.txt`, `androidx.lifecycle:lifecycle-livedata-core-ktx:2.10.0/lifecycle-livedata-core-ktx-2.10.0.aar/META-INF/androidx/lifecycle/lifecycle-livedata-core-ktx/LICENSE.txt`, `androidx.lifecycle:lifecycle-livedata-core:2.10.0/lifecycle-livedata-core-2.10.0.aar/META-INF/androidx/lifecycle/lifecycle-livedata-core/LICENSE.txt`, `androidx.lifecycle:lifecycle-process:2.10.0/lifecycle-process-2.10.0.aar/META-INF/androidx/lifecycle/lifecycle-process/LICENSE.txt`, `androidx.lifecycle:lifecycle-runtime-android:2.10.0/lifecycle-runtime.aar/META-INF/androidx/lifecycle/lifecycle-runtime/LICENSE.txt`, `androidx.lifecycle:lifecycle-runtime-compose-android:2.10.0/lifecycle-runtime-compose.aar/META-INF/androidx/lifecycle/lifecycle-runtime-compose/LICENSE.txt`, `androidx.lifecycle:lifecycle-runtime-ktx-android:2.10.0/lifecycle-runtime-ktx.aar/META-INF/androidx/lifecycle/lifecycle-runtime-ktx/LICENSE.txt`, `androidx.lifecycle:lifecycle-viewmodel-android:2.10.0/lifecycle-viewmodel.aar/META-INF/androidx/lifecycle/lifecycle-viewmodel/LICENSE.txt`, `androidx.lifecycle:lifecycle-viewmodel-ktx:2.10.0/lifecycle-viewmodel-ktx-2.10.0.aar/META-INF/androidx/lifecycle/lifecycle-viewmodel-ktx/LICENSE.txt`, `androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.10.0/lifecycle-viewmodel-savedstate.aar/META-INF/androidx/lifecycle/lifecycle-viewmodel-savedstate/LICENSE.txt`, `androidx.lifecycle:lifecycle-viewmodel:2.10.0/lifecycle-viewmodel-2.10.0.aar/META-INF/androidx/lifecycle/lifecycle-viewmodel/LICENSE.txt`, `androidx.profileinstaller:profileinstaller:1.4.0/profileinstaller-1.4.0.aar/META-INF/androidx/profileinstaller/profileinstaller/LICENSE.txt`, `androidx.savedstate:savedstate-android:1.4.0/savedstate.aar/META-INF/androidx/savedstate/savedstate/LICENSE.txt`, `androidx.savedstate:savedstate-compose-android:1.4.0/savedstate-compose.aar/META-INF/androidx/savedstate/savedstate-compose/LICENSE.txt`, `androidx.savedstate:savedstate-ktx:1.4.0/savedstate-ktx-1.4.0.aar/META-INF/androidx/savedstate/savedstate-ktx/LICENSE.txt`, `androidx.transition:transition:1.6.0/transition-1.6.0.aar/META-INF/androidx/transition/transition/LICENSE.txt`, `androidx.window:window-core-android:1.5.0/window-core.aar/META-INF/androidx/window/window-core/LICENSE.txt`, `androidx.window:window:1.5.0/window-1.5.0.aar/META-INF/androidx/window/window/LICENSE.txt`
+Source(s): `androidx.annotation:annotation-jvm:1.9.1/annotation-jvm-1.9.1.jar/META-INF/androidx/annotation/annotation/LICENSE.txt`, `androidx.collection:collection-jvm:1.5.0/collection-jvm-1.5.0.jar/META-INF/androidx/collection/collection/LICENSE.txt`, `androidx.collection:collection-ktx:1.5.0/collection-ktx-1.5.0.jar/META-INF/androidx/collection/collection-ktx/LICENSE.txt`, `androidx.compose.runtime:runtime-android:1.11.4/runtime.aar/META-INF/androidx/compose/runtime/runtime/LICENSE.txt`, `androidx.compose.runtime:runtime-annotation-android:1.11.4/runtime-annotation.aar/META-INF/androidx/compose/runtime/runtime-annotation/LICENSE.txt`, `androidx.compose.runtime:runtime-retain-android:1.11.4/runtime-retain.aar/META-INF/androidx/compose/runtime/runtime-retain/LICENSE.txt`, `androidx.compose.runtime:runtime-saveable-android:1.11.4/runtime-saveable.aar/META-INF/androidx/compose/runtime/runtime-saveable/LICENSE.txt`, `androidx.compose.ui:ui-android:1.11.4/ui.aar/META-INF/androidx/compose/ui/ui/LICENSE.txt`, `androidx.compose.ui:ui-geometry-android:1.11.4/ui-geometry.aar/META-INF/androidx/compose/ui/ui-geometry/LICENSE.txt`, `androidx.compose.ui:ui-graphics-android:1.11.4/ui-graphics.aar/META-INF/androidx/compose/ui/ui-graphics/LICENSE.txt`, `androidx.compose.ui:ui-text-android:1.11.4/ui-text.aar/META-INF/androidx/compose/ui/ui-text/LICENSE.txt`, `androidx.compose.ui:ui-unit-android:1.11.4/ui-unit.aar/META-INF/androidx/compose/ui/ui-unit/LICENSE.txt`, `androidx.compose.ui:ui-util-android:1.11.4/ui-util.aar/META-INF/androidx/compose/ui/ui-util/LICENSE.txt`, `androidx.core:core-ktx:1.18.0/core-ktx-1.18.0.aar/META-INF/androidx/core/core-ktx/LICENSE.txt`, `androidx.core:core-splashscreen:1.2.0/core-splashscreen-1.2.0.aar/META-INF/androidx/core/core-splashscreen/LICENSE.txt`, `androidx.core:core-viewtree:1.0.0/core-viewtree-1.0.0.aar/META-INF/androidx/core/core-viewtree/LICENSE.txt`, `androidx.core:core:1.18.0/core-1.18.0.aar/META-INF/androidx/core/core/LICENSE.txt`, `androidx.credentials:credentials-play-services-auth:1.5.0/credentials-play-services-auth-1.5.0.aar/META-INF/androidx/credentials/credentials-play-services-auth/LICENSE.txt`, `androidx.credentials:credentials:1.5.0/credentials-1.5.0.aar/META-INF/androidx/credentials/credentials/LICENSE.txt`, `androidx.documentfile:documentfile:1.1.0/documentfile-1.1.0.aar/META-INF/androidx/documentfile/documentfile/LICENSE.txt`, `androidx.dynamicanimation:dynamicanimation-ktx:1.1.0/dynamicanimation-ktx-1.1.0.aar/META-INF/androidx/dynamicanimation/dynamicanimation-ktx/LICENSE.txt`, `androidx.dynamicanimation:dynamicanimation:1.1.0/dynamicanimation-1.1.0.aar/META-INF/androidx/dynamicanimation/dynamicanimation/LICENSE.txt`, `androidx.graphics:graphics-shapes-android:1.0.1/graphics-shapes-release.aar/META-INF/androidx/graphics/graphics-shapes/LICENSE.txt`, `androidx.lifecycle:lifecycle-common-java8:2.10.0/lifecycle-common-java8-2.10.0.jar/META-INF/androidx/lifecycle/lifecycle-common-java8/LICENSE.txt`, `androidx.lifecycle:lifecycle-common-jvm:2.10.0/lifecycle-common-jvm-2.10.0.jar/META-INF/androidx/lifecycle/lifecycle-common/LICENSE.txt`, `androidx.lifecycle:lifecycle-livedata-core-ktx:2.10.0/lifecycle-livedata-core-ktx-2.10.0.aar/META-INF/androidx/lifecycle/lifecycle-livedata-core-ktx/LICENSE.txt`, `androidx.lifecycle:lifecycle-livedata-core:2.10.0/lifecycle-livedata-core-2.10.0.aar/META-INF/androidx/lifecycle/lifecycle-livedata-core/LICENSE.txt`, `androidx.lifecycle:lifecycle-process:2.10.0/lifecycle-process-2.10.0.aar/META-INF/androidx/lifecycle/lifecycle-process/LICENSE.txt`, `androidx.lifecycle:lifecycle-runtime-android:2.10.0/lifecycle-runtime.aar/META-INF/androidx/lifecycle/lifecycle-runtime/LICENSE.txt`, `androidx.lifecycle:lifecycle-runtime-compose-android:2.10.0/lifecycle-runtime-compose.aar/META-INF/androidx/lifecycle/lifecycle-runtime-compose/LICENSE.txt`, `androidx.lifecycle:lifecycle-runtime-ktx-android:2.10.0/lifecycle-runtime-ktx.aar/META-INF/androidx/lifecycle/lifecycle-runtime-ktx/LICENSE.txt`, `androidx.lifecycle:lifecycle-viewmodel-android:2.10.0/lifecycle-viewmodel.aar/META-INF/androidx/lifecycle/lifecycle-viewmodel/LICENSE.txt`, `androidx.lifecycle:lifecycle-viewmodel-ktx:2.10.0/lifecycle-viewmodel-ktx-2.10.0.aar/META-INF/androidx/lifecycle/lifecycle-viewmodel-ktx/LICENSE.txt`, `androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.10.0/lifecycle-viewmodel-savedstate.aar/META-INF/androidx/lifecycle/lifecycle-viewmodel-savedstate/LICENSE.txt`, `androidx.lifecycle:lifecycle-viewmodel:2.10.0/lifecycle-viewmodel-2.10.0.aar/META-INF/androidx/lifecycle/lifecycle-viewmodel/LICENSE.txt`, `androidx.profileinstaller:profileinstaller:1.4.0/profileinstaller-1.4.0.aar/META-INF/androidx/profileinstaller/profileinstaller/LICENSE.txt`, `androidx.savedstate:savedstate-android:1.4.0/savedstate.aar/META-INF/androidx/savedstate/savedstate/LICENSE.txt`, `androidx.savedstate:savedstate-compose-android:1.4.0/savedstate-compose.aar/META-INF/androidx/savedstate/savedstate-compose/LICENSE.txt`, `androidx.savedstate:savedstate-ktx:1.4.0/savedstate-ktx-1.4.0.aar/META-INF/androidx/savedstate/savedstate-ktx/LICENSE.txt`, `androidx.transition:transition:1.6.0/transition-1.6.0.aar/META-INF/androidx/transition/transition/LICENSE.txt`, `androidx.window:window-core-android:1.5.0/window-core.aar/META-INF/androidx/window/window-core/LICENSE.txt`, `androidx.window:window:1.5.0/window-1.5.0.aar/META-INF/androidx/window/window/LICENSE.txt`
 
 ```text
 Apache License
@@ -2779,6 +2824,34 @@ Apache License
       of your accepting any such warranty or additional liability.
 
    END OF TERMS AND CONDITIONS
+```
+
+### 53a5febacd8d261babd140312796e68df45114d84f48f69f7084999b318c85d5
+
+Source(s): `npm:react-native-keyboard-controller@1.20.7/LICENSE`
+
+```text
+MIT License
+
+Copyright (c) 2021 Kiryl Ziusko
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ### 5b06c05c66fe9d520eab80b2b212d9c14932ec63a7e51d36f6214f72695a07bb
@@ -3678,34 +3751,6 @@ Source(s): `npm:react-native-worklets@0.7.4/LICENSE`
 MIT License
 
 Copyright (c) 2024 nobody
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-### f1a3c53ad33fb021326fcb7764df848688bd93f1a4d9e415d9d4ff01f4ca1b32
-
-Source(s): `npm:@react-native-google-signin/google-signin@16.1.2/LICENSE`
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2015 Apptailor
-
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights

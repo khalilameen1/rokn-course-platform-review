@@ -54,7 +54,7 @@ final class AdminOperatingCostAuthoringService
     {
         DB::transaction(function () use ($rate, $editorVersion): void {
             AdminSingletonLock::acquire('settings');
-            $setting = Setting::query()->lockForUpdate()->first() ?? new Setting;
+            $setting = Setting::query()->lockForUpdate()->firstOrNew([]);
             if (! hash_equals(OperatingCostEditorVersion::exchangeRate($setting), $editorVersion)) {
                 throw ValidationException::withMessages([
                     'editor_version' => "تغيّر سعر التحويل منذ فتح الصفحة\nأعد تحميلها قبل الحفظ",

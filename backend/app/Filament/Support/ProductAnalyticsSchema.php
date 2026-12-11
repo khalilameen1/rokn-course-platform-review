@@ -17,7 +17,7 @@ use Filament\Schemas\Schema;
 final class ProductAnalyticsSchema
 {
     public const EVENTS = [
-        'course_impression' => 'ظهر الكورس', 'course_opened' => 'فتح الكورس',
+        'course_opened' => 'فتح الكورس',
         'sample_started' => 'بدأ العينة', 'sample_completed' => 'أكمل العينة', 'paywall_viewed' => 'فتح نافذة الاشتراك',
         'earn_tasks_opened' => 'فتح مهام العملات', 'checkout_quoted' => 'طلب تفاصيل الاشتراك', 'purchase_started' => 'بدأ الشراء',
         'purchase_completed' => 'اكتمل الشراء', 'project_submitted' => 'سلّم مشروعًا', 'project_passed' => 'اجتاز مشروعًا', 'certificate_issued' => 'صدرت شهادة',
@@ -29,6 +29,7 @@ final class ProductAnalyticsSchema
         $ai = $analytics['ai'];
         $invoice = $report['invoiceReport'];
         $channels = $report['paymentChannelReport'];
+        $conversionTiming = $report['period']->end === null ? '' : '، حتى لو حدث بعد نهاية الفترة وقبل وقت إعداد التقرير';
 
         $report['analytics']['purchase_funnel']['steps'] = collect($analytics['purchase_funnel']['steps'])->map(fn (array $row): array => array_replace($row, [
             'conversion_from_previous' => self::percentValue($row['conversion_from_previous']),
@@ -56,15 +57,17 @@ final class ProductAnalyticsSchema
         }
 
         return $schema->state($report)->components([
-            Section::make('الاستخدام المرصود')->columns(['default' => 2, 'md' => 3])->schema([
-                ...self::numbers(['analytics.quality.actors' => 'أشخاص', 'analytics.quality.sessions' => 'جلسات', 'analytics.quality.events' => 'أحداث']),
-                ...collect(['actors' => 'تغير الأشخاص', 'sessions' => 'تغير الجلسات', 'events' => 'تغير الأحداث'])
-                    ->map(fn (string $label, string $key): TextEntry => TextEntry::make('change_'.$key)->label($label)->state(self::change($analytics['changes'][$key])))->values()->all(),
-            ]),
+            Section::make('الاستخدام المرصود')
+                ->description('الإجماليات تشمل كل أحداث القياس المسجلة في الفترة، وليس فقط ما يظهر في جدول النشاط')
+                ->columns(['default' => 2, 'md' => 3])->schema([
+                    ...self::numbers(['analytics.quality.actors' => 'أشخاص', 'analytics.quality.sessions' => 'جلسات', 'analytics.quality.events' => 'أحداث']),
+                    ...collect(['actors' => 'تغير الأشخاص', 'sessions' => 'تغير الجلسات', 'events' => 'تغير الأحداث'])
+                        ->map(fn (string $label, string $key): TextEntry => TextEntry::make('change_'.$key)->label($label)->state(self::change($analytics['changes'][$key])))->values()->all(),
+                ]),
             Tabs::make('analytics-sections')->persistTabInQueryString('tab')->tabs([
                 Tab::make('التعلّم')->schema([
                     Section::make('مسار شراء الكورس المرصود')
-                        ->description('طلبوا تفاصيل الاشتراك ثم بدأوا الشراء وأكملوه لنفس الكورس خلال '.$analytics['purchase_funnel']['window_days'].' يومًا')->schema([
+                        ->description('تخص الفترة المعروضة طلب تفاصيل الاشتراك. يُحتسب إكمال الشراء لنفس الكورس خلال '.$analytics['purchase_funnel']['window_days'].' يومًا من الطلب'.$conversionTiming)->schema([
                             self::rows('analytics.purchase_funnel.steps', [
                                 self::event(), ...self::numbers(['actors' => 'هويات مميزة', 'not_reached_yet' => 'لم يصلوا بعد']),
                                 self::percent('conversion_from_previous', 'من الخطوة السابقة'), self::percent('conversion_from_entry', 'من بداية المسار'),
@@ -75,7 +78,7 @@ final class ProductAnalyticsSchema
                             ]),
                         ]),
                     Section::make('إكمال الدروس المرصود')
-                        ->description('بدأوا المتابعة خلال الفترة وبلغوا حد الإكمال خلال '.$analytics['lesson_completion']['window_days'].' يومًا')->schema([
+                        ->description('تخص الفترة المعروضة بداية المتابعة. يُحتسب إكمال الدرس خلال '.$analytics['lesson_completion']['window_days'].' يومًا من البداية'.$conversionTiming)->schema([
                             self::rows('analytics.lesson_completion.rows', [
                                 TextEntry::make('course_title')->label('الكورس'), TextEntry::make('lesson_title')->label('الدرس'),
                                 TextEntry::make('archive')->label('حالة الدرس'),
@@ -91,14 +94,12 @@ final class ProductAnalyticsSchema
                         ]),
                 ]),
                 Tab::make('النشاط')->schema([
-                    Section::make('نشاط الاستخدام')->schema([
-                        self::rows('analytics.activity', [self::event(), ...self::numbers(['total' => 'أحداث', 'unique_actors' => 'أشخاص']),
-                            TextEntry::make('change')->label('تغير الأحداث')]),
-                    ]),
-                    Section::make('فتح الكورسات وعمليات الشراء')->description('تظهر الحملة عند فتح الكورس ويسجل الشراء دون إسناده لحملة')->schema([
-                        self::rows('analytics.attribution', [TextEntry::make('source')->label('المصدر'), TextEntry::make('campaign')->label('الحملة')->default('غير منسوب'), self::event(), ...self::numbers(['actors' => 'أشخاص'])]),
-                        TextEntry::make('no_attribution')->hiddenLabel()->state('لا توجد أحداث منسوبة في هذه الفترة')->visible($analytics['attribution']->isEmpty()),
-                    ]),
+                    Section::make('نشاط الاستخدام')
+                        ->description('يُحسب كل صف حسب تاريخ الحدث نفسه داخل الفترة. أرقام تسليم المشروع واجتيازه وإصدار الشهادة من سجلات ركن ولا تُرسل إلى PostHog')
+                        ->schema([
+                            self::rows('analytics.activity', [self::event(), ...self::numbers(['total' => 'أحداث', 'unique_actors' => 'أشخاص']),
+                                TextEntry::make('change')->label('تغير الأحداث')]),
+                        ]),
                     Section::make('دفعات الاكتساب')->schema([
                         self::rows('cohorts', [TextEntry::make('date')->label('أول ظهور'), ...self::numbers(['actors' => 'أشخاص جدد'])])->state($analytics['cohorts']->reverse()->take(31)->values()->all()),
                         TextEntry::make('no_cohorts')->hiddenLabel()->state('لا توجد بيانات اكتساب في هذه الفترة')->visible($analytics['cohorts']->isEmpty()),
@@ -108,42 +109,44 @@ final class ProductAnalyticsSchema
                         TextEntry::make('received')->label('آخر وصول')->state(BusinessClock::format($analytics['quality']['last_received_at']) ?: 'غير متاح'),
                     ]),
                 ]),
-                Tab::make('التكلفة')->schema([
-                    Section::make('تكلفة الذكاء الاصطناعي')->columns(2)->schema([
-                        TextEntry::make('ai_unavailable')->hiddenLabel()->state('القياس غير متاح في قاعدة البيانات الحالية')->visible(! $ai['available']),
-                        ...self::numbers(['analytics.ai.completed_requests' => 'ردود مكتملة', 'analytics.ai.unanswered_requests' => 'محاولات بلا إجابة مسلّمة',
-                            'analytics.ai.failed_requests' => 'محاولات فاشلة أو ملغاة', 'analytics.ai.tokens' => 'التوكنز']),
-                        TextEntry::make('confirmed_ai_cost')->label('الاستهلاك المؤكد بالدولار')->state($ai['cost_usd'] === null || (! $ai['cost_complete'] && $ai['provider_cost_requests'] === 0 && $ai['cost_usd'] == 0) ? 'غير متاح' : number_format($ai['cost_usd'], 6)),
-                        TextEntry::make('ai_change')->label('تغير الاستهلاك')->state(self::change($analytics['changes']['cost_usd'])),
-                        TextEntry::make('ai_measurement')->hiddenLabel()->columnSpanFull()->state($ai['cost_complete'] ? 'القياس مؤكد من المزود أو من إجابة محفوظة بلا تكلفة' : 'قياس جزئي · '.$ai['estimated_cost_requests'].' طلبًا بلا تكلفة مؤكدة ولا يدخل تقديره في المبلغ'),
-                    ]),
-                    Section::make('فواتير التشغيل المسجلة')->visible($invoice !== null)->schema([
-                        TextEntry::make('invoice_basis')->hiddenLabel()->state('فواتير نهائية حسب نهاية فترة الفاتورة دون توزيع تقديري على الأيام أو الطلاب'),
-                        TextEntry::make('no_invoices')->hiddenLabel()->state('لم تسجل فواتير لهذه الفترة بعد وهذا لا يعني أن التشغيل بلا تكلفة')->visible(! ($invoice['has_invoices'] ?? false)),
-                        TextEntry::make('invoice_total')->label('القيمة المكتملة بالجنيه')->state(number_format($invoice['known_total_egp'] ?? 0, 2))->visible($invoice['has_invoices'] ?? false),
-                        TextEntry::make('missing_fx')->label('فواتير تنتظر سعر تحويل')->state($invoice['missing_fx'] ?? 0)->visible(($invoice['missing_fx'] ?? 0) > 0),
-                        self::rows('invoiceReport.services', [TextEntry::make('label')->label('الخدمة'), ...self::numbers(['invoices' => 'الفواتير']),
-                            TextEntry::make('actual_egp')->label('القيمة بالجنيه')])->visible($invoice['has_invoices'] ?? false),
-                    ]),
-                ]),
-                Tab::make('التحصيل')->schema([
-                    TextEntry::make('course_cash')->hiddenLabel()->state('تحصيل باقات العملات على مستوى المنصة لا يُنسب إلى كورس بعينه')->visible($channels === null),
-                    Section::make('الإجمالي بالجنيه')->visible($channels !== null)->columns(['default' => 1, 'md' => 3])
-                        ->description('لا تُجمع العملات المختلفة أو العمليات التي لم تصل عملتها مع الجنيه')->schema(array_map(
-                            fn (string $kind, string $label): TextEntry => TextEntry::make('total_'.$kind)->label($label)
-                                ->state($channels !== null ? PaymentReportPresentation::amount(PaymentReportPresentation::egp($channels), $kind) : '')
-                                ->helperText($channels !== null ? PaymentReportPresentation::detail(PaymentReportPresentation::egp($channels), $kind) : null),
-                            ['gross', 'fee', 'net'], ['إجمالي مؤكد', 'رسوم مؤكدة', 'صافي مؤكد'],
-                        )),
-                    Section::make('التحصيل حسب القناة')->visible($channels !== null)->description('الاختبار والتقديرات لا يدخلان في المبالغ المؤكدة')->schema([
-                        self::rows('paymentChannelReport.rows', [TextEntry::make('label')->label('القناة'), TextEntry::make('currency')->label('العملة'),
-                            ...self::numbers(['live_count' => 'عمليات حقيقية', 'live_coins' => 'عملات مُصدرة', 'test_count' => 'عمليات اختبار', 'test_coins' => 'عملات الاختبار']),
-                            ...array_map(fn (string $kind, string $label): TextEntry => TextEntry::make('amount_'.$kind)->label($label), ['gross', 'fee', 'net'], ['إجمالي مؤكد', 'رسوم مؤكدة', 'صافي مؤكد']),
+                ...($report['includeFinance'] ? [
+                    Tab::make('التكلفة')->schema([
+                        Section::make('تكلفة الذكاء الاصطناعي')->columns(2)->schema([
+                            TextEntry::make('ai_unavailable')->hiddenLabel()->state('القياس غير متاح في قاعدة البيانات الحالية')->visible(! $ai['available']),
+                            ...self::numbers(['analytics.ai.completed_requests' => 'ردود مكتملة', 'analytics.ai.unanswered_requests' => 'محاولات بلا إجابة مسلّمة',
+                                'analytics.ai.failed_requests' => 'محاولات فاشلة أو ملغاة', 'analytics.ai.tokens' => 'التوكنز']),
+                            TextEntry::make('confirmed_ai_cost')->label('الاستهلاك المؤكد بالدولار')->state($ai['cost_usd'] === null || (! $ai['cost_complete'] && $ai['provider_cost_requests'] === 0 && $ai['cost_usd'] == 0) ? 'غير متاح' : number_format($ai['cost_usd'], 6)),
+                            TextEntry::make('ai_change')->label('تغير الاستهلاك')->state(self::change($analytics['changes']['cost_usd'])),
+                            TextEntry::make('ai_measurement')->hiddenLabel()->columnSpanFull()->state($ai['cost_complete'] ? 'القياس مؤكد من المزود أو من إجابة محفوظة بلا تكلفة' : 'قياس جزئي · '.$ai['estimated_cost_requests'].' طلبًا بلا تكلفة مؤكدة ولا يدخل تقديره في المبلغ'),
                         ]),
-                        TextEntry::make('gross_change')->label('تغير التحصيل')->state(self::change($report['paymentChanges']['gross'])),
-                        TextEntry::make('net_change')->label('تغير الصافي')->state(self::change($report['paymentChanges']['net'])),
+                        Section::make('فواتير التشغيل المسجلة')->visible($invoice !== null)->schema([
+                            TextEntry::make('invoice_basis')->hiddenLabel()->state('فواتير نهائية حسب نهاية فترة الفاتورة دون توزيع تقديري على الأيام أو الطلاب'),
+                            TextEntry::make('no_invoices')->hiddenLabel()->state('لم تسجل فواتير لهذه الفترة بعد وهذا لا يعني أن التشغيل بلا تكلفة')->visible(! ($invoice['has_invoices'] ?? false)),
+                            TextEntry::make('invoice_total')->label('القيمة المكتملة بالجنيه')->state(number_format($invoice['known_total_egp'] ?? 0, 2))->visible($invoice['has_invoices'] ?? false),
+                            TextEntry::make('missing_fx')->label('فواتير تنتظر سعر تحويل')->state($invoice['missing_fx'] ?? 0)->visible(($invoice['missing_fx'] ?? 0) > 0),
+                            self::rows('invoiceReport.services', [TextEntry::make('label')->label('الخدمة'), ...self::numbers(['invoices' => 'الفواتير']),
+                                TextEntry::make('actual_egp')->label('القيمة بالجنيه')])->visible($invoice['has_invoices'] ?? false),
+                        ]),
                     ]),
-                ]),
+                    Tab::make('التحصيل')->schema([
+                        TextEntry::make('course_cash')->hiddenLabel()->state('تحصيل باقات العملات على مستوى المنصة لا يُنسب إلى كورس بعينه')->visible($channels === null),
+                        Section::make('الإجمالي بالجنيه')->visible($channels !== null)->columns(['default' => 1, 'md' => 3])
+                            ->description('لا تُجمع العملات المختلفة أو العمليات التي لم تصل عملتها مع الجنيه')->schema(array_map(
+                                fn (string $kind, string $label): TextEntry => TextEntry::make('total_'.$kind)->label($label)
+                                    ->state($channels !== null ? PaymentReportPresentation::amount(PaymentReportPresentation::egp($channels), $kind) : '')
+                                    ->helperText($channels !== null ? PaymentReportPresentation::detail(PaymentReportPresentation::egp($channels), $kind) : null),
+                                ['gross', 'fee', 'net'], ['إجمالي مؤكد', 'رسوم مؤكدة', 'صافي مؤكد'],
+                            )),
+                        Section::make('التحصيل حسب القناة')->visible($channels !== null)->description('الاختبار والتقديرات لا يدخلان في المبالغ المؤكدة')->schema([
+                            self::rows('paymentChannelReport.rows', [TextEntry::make('label')->label('القناة'), TextEntry::make('currency')->label('العملة'),
+                                ...self::numbers(['live_count' => 'عمليات حقيقية', 'live_coins' => 'عملات مُصدرة', 'test_count' => 'عمليات اختبار', 'test_coins' => 'عملات الاختبار']),
+                                ...array_map(fn (string $kind, string $label): TextEntry => TextEntry::make('amount_'.$kind)->label($label), ['gross', 'fee', 'net'], ['إجمالي مؤكد', 'رسوم مؤكدة', 'صافي مؤكد']),
+                            ]),
+                            TextEntry::make('gross_change')->label('تغير التحصيل')->state(self::change($report['paymentChanges']['gross'])),
+                            TextEntry::make('net_change')->label('تغير الصافي')->state(self::change($report['paymentChanges']['net'])),
+                        ]),
+                    ]),
+                ] : []),
             ])->columnSpanFull(),
         ])->columns(1);
     }

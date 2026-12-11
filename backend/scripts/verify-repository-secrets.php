@@ -130,7 +130,7 @@ if ($scanHistory) {
     ));
 
     foreach ($scanner->historyContentPatterns() as $rule => $pattern) {
-        if ($sharedHistoryScan && in_array($rule, ['aws_access_key', 'github_access_token', 'stripe_live_secret', 'slack_access_token'], true)) {
+        if ($sharedHistoryScan && isset(RepositorySecretScanner::providerPatterns()[$rule])) {
             continue;
         }
         foreach (array_chunk($commits, 50) as $commitChunk) {

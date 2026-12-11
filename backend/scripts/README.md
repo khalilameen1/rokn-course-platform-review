@@ -4,8 +4,10 @@
 
 `load-public-journey.mjs` models the read-only journey used by a guest in the
 mobile app: settings, sign-in methods, classifications, paths, catalogue,
-dynamic course details, and coin packages. It uses Node's built-in `fetch` and
-adds no package dependency.
+dynamic course details, and coin packages. Locust runs the users and collects per-endpoint latency histograms.
+Install its pinned test dependency in a Python virtual environment with
+`python -m pip install -r scripts/load/requirements.txt` and set `LOAD_TEST_PYTHON`
+to that interpreter if it is not the active one.
 
 The command is a dry-run unless `--execute` is present. A dry-run prints the
 complete profile without making a network request:
@@ -14,7 +16,7 @@ complete profile without making a network request:
 node scripts/load-public-journey.mjs
 ```
 
-For a one-user local smoke journey:
+The smoke profile lets one guest finish the journey before it stops:
 
 ```bash
 node scripts/load-public-journey.mjs --execute --profile=smoke \
@@ -50,3 +52,9 @@ Thresholds can be adjusted for an explicitly agreed environment with
 `LOAD_TEST_P95_MS`, `LOAD_TEST_P99_MS`, and
 `LOAD_TEST_MAX_ERROR_RATE` (a fraction such as `0.01`). Request timeout defaults
 to eight seconds and can be changed with `--request-timeout-ms=...`.
+
+## Credential history
+
+The first local history check downloads the pinned Gitleaks release and verifies
+its SHA-256. For an offline installation set `ROKN_GITLEAKS` to Gitleaks 8.30.1. The backend and mobile checks use the same Gitleaks rules as
+CI. The offline checks also cover restricted file paths and product settings.

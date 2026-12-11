@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Data\NotificationAuthoringInput;
+use App\Filament\Resources\NotificationCampaignResource;
+use App\Filament\Resources\NotificationCampaignResource\Pages\CreateNotificationCampaign;
 use App\Http\Controllers\Admin\NotificationsController;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Jobs\SendStudentNotification;
@@ -12,16 +14,15 @@ use App\Models\NotificationCampaign;
 use App\Models\User;
 use App\Services\AdminAuthoringCreateIntentService;
 use App\Services\AdminNotificationCampaignAuthoringService;
-use App\Support\PublicDiskUrl;
+use Filament\Facades\Filament;
 use Illuminate\Database\QueryException;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Tests\TestCase;
 
@@ -127,15 +128,19 @@ final class NotificationAuthoringApplicationTest extends TestCase
         Queue::assertNotPushed(SendStudentNotification::class);
     }
 
-    public function test_http_receipt_failure_then_retry_persists_one_campaign_and_one_completed_receipt(): void
+    public function test_native_receipt_failure_then_retry_persists_one_campaign_and_one_completed_receipt(): void
     {
+        $this->travelTo(Carbon::parse('2026-12-08 12:00', 'Africa/Cairo'));
         $this->actingAs($this->author(), 'web')->withoutMiddleware(RequireAdminMfa::class);
-        $payload = $this->payload();
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        $payload = [...$this->payload(), 'confirm_send' => true];
+        $editor = Livewire::test(CreateNotificationCampaign::class)->fillForm($payload);
+        $intent = $editor->get('creationIntent');
         $this->withoutExceptionHandling();
         DB::statement("CREATE TRIGGER reject_notification_application_receipt BEFORE UPDATE ON admin_authoring_create_intents
             WHEN NEW.status = 'completed' BEGIN SELECT RAISE(ABORT, 'receipt unavailable'); END");
         try {
-            $this->post(route('admin.notifications.store'), $payload);
+            $editor->call('create');
             self::fail('Receipt storage failure must not report a completed request.');
         } catch (QueryException $error) {
             self::assertStringContainsString('receipt unavailable', $error->getMessage());
@@ -146,42 +151,16 @@ final class NotificationAuthoringApplicationTest extends TestCase
         self::assertSame('failed', DB::table('admin_authoring_create_intents')->value('status'));
         Queue::assertNotPushed(SendStudentNotification::class);
 
-        $this->post(route('admin.notifications.store'), $payload)->assertRedirect(route('admin.notifications.index'));
+        $editor->call('create')->assertHasNoFormErrors();
         $campaign = NotificationCampaign::query()->sole();
         $receipt = DB::table('admin_authoring_create_intents')->sole();
         self::assertSame('completed', $receipt->status);
-        self::assertSame('redirect', $receipt->response_kind);
+        self::assertSame('json', $receipt->response_kind);
         self::assertSame((string) $campaign->id, (string) $receipt->resource_id);
-        $this->post(route('admin.notifications.store'), $payload)->assertRedirect(route('admin.notifications.index'));
+        Livewire::test(CreateNotificationCampaign::class)->call('restoreAuthoringDraft', [
+            'version' => '', 'receipt' => $intent, 'values' => $payload,
+        ])->assertReturned(['state' => 'completed', 'url' => NotificationCampaignResource::getUrl('view', ['record' => $campaign->id])]);
         self::assertSame(1, NotificationCampaign::query()->count());
-        Queue::assertPushed(SendStudentNotification::class, 1);
-        Http::assertNothingSent();
-    }
-
-    public function test_http_image_and_authenticated_author_reach_the_campaign_and_replay_once(): void
-    {
-        Storage::fake('public', ['url' => 'https://rokn.test/storage']);
-        $author = $this->author();
-        $this->actingAs($author, 'web')->withoutMiddleware(RequireAdminMfa::class);
-        $image = UploadedFile::fake()->image('notice.png', 120, 80);
-        $payload = [
-            ...$this->payload(),
-            // Match a real multipart upload. Laravel's fake has a public stream
-            // resource that real UploadedFile objects never include in payloads.
-            'image' => new UploadedFile($image->getPathname(), 'notice.png', 'image/png', null, true),
-            'authored_by' => 999, 'author_id' => 888,
-        ];
-        $this->post(route('admin.notifications.store'), $payload)->assertRedirect(route('admin.notifications.index'));
-        $campaign = NotificationCampaign::query()->sole();
-        self::assertSame((int) $author->id, (int) $campaign->authored_by);
-        $path = PublicDiskUrl::pathFrom($campaign->image_url);
-        self::assertNotNull($path);
-        Storage::disk('public')->assertExists($path);
-        self::assertSame('completed', DB::table('admin_authoring_create_intents')->value('status'));
-
-        $this->post(route('admin.notifications.store'), $payload)->assertRedirect(route('admin.notifications.index'));
-        self::assertSame(1, NotificationCampaign::query()->count());
-        self::assertSame([$path], Storage::disk('public')->files('student-notifications'));
         Queue::assertPushed(SendStudentNotification::class, 1);
         Http::assertNothingSent();
     }

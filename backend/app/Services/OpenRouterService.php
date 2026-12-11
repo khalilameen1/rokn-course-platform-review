@@ -6,16 +6,13 @@ namespace App\Services;
 
 use App\Exceptions\AiProviderUnavailableException;
 use GuzzleHttp\Handler\CurlHandler;
-use GuzzleHttp\Promise\PromiseInterface;
-use GuzzleHttp\Psr7\FnStream;
-use GuzzleHttp\Psr7\Utils;
 use GuzzleHttp\TransferStats;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Psr\Http\Message\RequestInterface;
-use Psr\Http\Message\ResponseInterface;
 use Throwable;
 
 final class OpenRouterService
@@ -77,6 +74,7 @@ final class OpenRouterService
         }
 
         $eventStream = $onPartial !== null ? new OpenRouterEventStream($onPartial, $model) : null;
+        $completion = null;
         $transportStats = [];
         try {
             $request = Http::withToken($apiKey)
@@ -119,10 +117,18 @@ final class OpenRouterService
                     50,
                     (int) config('openrouter.timeout_seconds', 45)
                 )));
-            // cURL owns the whole connect/headers/body deadline. When streaming,
-            // its sink delivers small SSE fragments without a blocking body read.
             $request->setHandler($this->generationHandler($eventStream));
-            $response = $request->post((string) config('openrouter.endpoint'), $payload);
+            $endpoint = (string) config('openrouter.endpoint');
+            if ($eventStream) {
+                $response = $request->post($endpoint, $payload);
+            } else {
+                try {
+                    $completion = (new OpenRouterCompletion(app(Dispatcher::class), $request))->complete($payload, $model, $endpoint);
+                    $response = $completion->raw ?? throw new AiProviderUnavailableException(false, outcomeUnknown: true);
+                } catch (RequestException $rejection) {
+                    $response = $rejection->response;
+                }
+            }
         } catch (ConnectionException $exception) {
             $this->logTransportFailure(
                 $requestIdentity,
@@ -214,7 +220,7 @@ final class OpenRouterService
             // decoder. Live cURL responses have already delivered each frame.
             try {
                 if (! $eventStream->receivedFragments()) {
-                    $eventStream->append($response->body());
+                    $eventStream->readBuffered($response->body());
                 }
                 $body = $eventStream->finish();
             } catch (AiProviderUnavailableException $exception) {
@@ -250,7 +256,8 @@ final class OpenRouterService
         $result = $this->responses->decode(
             $body, $model,
             $response->header('X-Generation-Id'),
-            $response->header('X-OpenRouter-Cache-Status')
+            $response->header('X-OpenRouter-Cache-Status'),
+            $completion
         );
         $this->recordSuccess();
         if ($formatReply !== null) {
@@ -271,71 +278,9 @@ final class OpenRouterService
 
     private function generationHandler(?OpenRouterEventStream $stream): callable
     {
-        $handler = new CurlHandler(['handle_factory' => new OpenRouterCurlFactory]);
-        if ($stream === null) {
-            return $handler;
-        }
-
-        return static function (RequestInterface $request, array $options) use ($stream, $handler): PromiseInterface {
-            $body = Utils::streamFor();
-            $headers = null;
-            $isEventStream = false;
-            $decoderFailure = null;
-            $options['on_headers'] = static function (ResponseInterface $response) use ($stream, &$headers, &$isEventStream): void {
-                $headers = $response;
-                $stream->captureGenerationId($response->getHeaderLine('X-Generation-Id'));
-                if ($response->getStatusCode() >= 400) {
-                    // Rejection is already known. Waiting for an optional error
-                    // body can turn a silent keep-alive into an unknown timeout.
-                    throw new \RuntimeException('Provider rejected the request headers.');
-                }
-                $isEventStream = $response->getStatusCode() >= 200
-                    && $response->getStatusCode() < 300
-                    && str_contains(strtolower($response->getHeaderLine('Content-Type')), 'text/event-stream');
-            };
-            $options['sink'] = FnStream::decorate($body, [
-                'write' => static function (string $chunk) use ($stream, $body, &$isEventStream, &$decoderFailure): int {
-                    try {
-                        if (! $isEventStream) {
-                            $written = $body->write($chunk);
-                            $stream->rejectJsonError((string) $body);
-
-                            return $written;
-                        }
-                        $stream->append($chunk);
-                    } catch (Throwable $exception) {
-                        $decoderFailure = $exception;
-
-                        return 0;
-                    }
-
-                    // A terminal SSE marker is enough. Do not wait for a
-                    // provider to close a keep-alive connection after DONE.
-                    return $stream->completed() ? 0 : strlen($chunk);
-                },
-            ]);
-
-            return $handler($request, $options)->then(
-                null,
-                static function (Throwable $exception) use ($stream, &$headers, &$decoderFailure): ResponseInterface {
-                    if ($decoderFailure !== null) {
-                        throw $decoderFailure;
-                    }
-                    if ($headers !== null && $headers->getStatusCode() >= 400) {
-                        return $headers;
-                    }
-                    if ($stream->completed() && $headers !== null) {
-                        return $headers;
-                    }
-                    throw new AiProviderUnavailableException(
-                        false,
-                        'AI provider stream was interrupted.',
-                        previous: $exception,
-                        outcomeUnknown: true
-                    );
-                }
-            );
-        };
+        return $stream === null
+            ? new CurlHandler(['handle_factory' => new OpenRouterCurlFactory])
+            : new OpenRouterStreamTransport($stream);
     }
 
     /**

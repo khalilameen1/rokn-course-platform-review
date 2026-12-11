@@ -2,13 +2,13 @@
   "info": {
     "_postman_id": "rokn-full-api-collection",
     "name": "Rokn API - Full Collection",
-    "description": "Complete API endpoints for the Rokn educational platform: authentication, courses, certificates, levels, grades, paths, notifications, and more.",
+    "description": "Example API requests for the Rokn educational platform: authentication, courses, certificates, levels, grades, paths, notifications, and more.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "base_url", "value": "http://localhost/Rokn/public/api", "type": "string" },
+    { "key": "base_url", "value": "http://127.0.0.1:8000/api/v1", "type": "string" },
     { "key": "api_token", "value": "", "type": "string" },
-    { "key": "phone", "value": "01234567890", "type": "string" },
+    { "key": "google_id_token", "value": "", "type": "string" },
     { "key": "rating_version", "value": "0", "type": "string" },
     { "key": "course_id", "value": "1", "type": "string" },
     { "key": "section_id", "value": "1", "type": "string" },
@@ -18,90 +18,21 @@
   "item": [
     {
       "name": "Authentication",
-      "description": "User registration, login, phone verification, and password management.",
+      "description": "Social sign-in and account management.",
       "item": [
         {
-          "name": "1. Register",
-          "event": [{ "listen": "test", "script": { "exec": ["var jsonData = pm.response.json();", "if (jsonData.data && jsonData.data.user && jsonData.data.user.api_token) { pm.collectionVariables.set('api_token', jsonData.data.user.api_token); }", "if (jsonData.data && jsonData.data.user && jsonData.data.user.phone) { pm.collectionVariables.set('phone', jsonData.data.user.phone); }"], "type": "text/javascript" } }],
+          "name": "Social Login",
           "request": {
             "method": "POST",
             "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n    \"name\": \"Test User\",\n    \"phone\": \"{{phone}}\",\n    \"password\": \"password123\",\n    \"password_confirmation\": \"password123\"\n}" },
-            "url": { "raw": "{{base_url}}/register", "host": ["{{base_url}}"], "path": ["register"] },
-            "description": "Register a new user. A verification code is sent via WhatsApp."
-          },
-          "response": []
-        },
-        {
-          "name": "2. Send Verification Code",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n    \"phone\": \"{{phone}}\"\n}" },
-            "url": { "raw": "{{base_url}}/send-verification", "host": ["{{base_url}}"], "path": ["send-verification"] },
-            "description": "Resend verification code via WhatsApp."
-          },
-          "response": []
-        },
-        {
-          "name": "3. Verify Phone",
-          "event": [{ "listen": "test", "script": { "exec": ["var jsonData = pm.response.json();", "if (jsonData.data && jsonData.data.api_token) { pm.collectionVariables.set('api_token', jsonData.data.api_token); }"], "type": "text/javascript" } }],
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n    \"phone\": \"{{phone}}\",\n    \"code\": \"123456\"\n}" },
-            "url": { "raw": "{{base_url}}/verify-phone", "host": ["{{base_url}}"], "path": ["verify-phone"] },
-            "description": "Verify phone with the code received via WhatsApp."
-          },
-          "response": []
-        },
-        {
-          "name": "4. Login",
-          "event": [{ "listen": "test", "script": { "exec": ["var jsonData = pm.response.json();", "if (jsonData.data && jsonData.data.api_token) { pm.collectionVariables.set('api_token', jsonData.data.api_token); }"], "type": "text/javascript" } }],
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n    \"phone\": \"{{phone}}\",\n    \"password\": \"password123\"\n}" },
-            "url": { "raw": "{{base_url}}/login", "host": ["{{base_url}}"], "path": ["login"] },
-            "description": "Login with phone and password. Phone must be verified first."
-          },
-          "response": []
-        },
-        {
-          "name": "5. Social Login",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n    \"provider\": \"google\",\n    \"social_id\": \"GOOGLE_USER_ID\",\n    \"email\": \"user@gmail.com\",\n    \"name\": \"Test User\"\n}" },
+            "body": { "mode": "raw", "raw": "{\n    \"provider\": \"google\",\n    \"token\": \"{{google_id_token}}\"\n}" },
             "url": { "raw": "{{base_url}}/social-login", "host": ["{{base_url}}"], "path": ["social-login"] },
-            "description": "Login via social provider (google, facebook, apple)."
+            "description": "Use a current Google identity token from an enabled sign-in provider."
           },
           "response": []
         },
         {
-          "name": "6. Forgot Password",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n    \"phone\": \"{{phone}}\"\n}" },
-            "url": { "raw": "{{base_url}}/forgot-password", "host": ["{{base_url}}"], "path": ["forgot-password"] },
-            "description": "Request password reset code via WhatsApp."
-          },
-          "response": []
-        },
-        {
-          "name": "7. Reset Password",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n    \"phone\": \"{{phone}}\",\n    \"code\": \"123456\",\n    \"password\": \"newpassword123\",\n    \"password_confirmation\": \"newpassword123\"\n}" },
-            "url": { "raw": "{{base_url}}/reset-password", "host": ["{{base_url}}"], "path": ["reset-password"] },
-            "description": "Reset password with verification code."
-          },
-          "response": []
-        },
-        {
-          "name": "8. Logout",
+          "name": "Logout",
           "request": {
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{api_token}}", "type": "string" }] },
             "method": "POST",
@@ -112,7 +43,7 @@
           "response": []
         },
         {
-          "name": "9. Delete Account",
+          "name": "Delete Account",
           "request": {
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{api_token}}", "type": "string" }] },
             "method": "POST",
@@ -188,27 +119,6 @@
           "response": []
         },
         {
-          "name": "Get Courses (All)",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": {
-              "raw": "{{base_url}}/courses?grade_id=&course_type=&search=&per_page=20&page=1",
-              "host": ["{{base_url}}"],
-              "path": ["courses"],
-              "query": [
-                { "key": "grade_id", "value": "" },
-                { "key": "course_type", "value": "" },
-                { "key": "search", "value": "" },
-                { "key": "per_page", "value": "20" },
-                { "key": "page", "value": "1" }
-              ]
-            },
-            "description": "Returns paginated courses using BaseCourseResource. Includes is_coming_soon flag for each course."
-          },
-          "response": []
-        },
-        {
           "name": "Get Course Details",
           "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": ["const version = pm.response.json().data?.rating_eligibility?.version;", "if (Number.isInteger(version)) pm.collectionVariables.set('rating_version', version); else pm.collectionVariables.unset('rating_version');"]}}],
           "request": {
@@ -217,16 +127,6 @@
             "header": [{ "key": "Accept", "value": "application/json" }],
             "url": { "raw": "{{base_url}}/courses/{{course_id}}/details", "host": ["{{base_url}}"], "path": ["courses", "{{course_id}}", "details"] },
             "description": "Get full course details. If enrolled: returns full CourseResource with locked section status and video URLs. If not enrolled: returns BaseCourseResource preview. Includes is_coming_soon flag."
-          },
-          "response": []
-        },
-        {
-          "name": "Get Course (Legacy)",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/course/{{course_id}}", "host": ["{{base_url}}"], "path": ["course", "{{course_id}}"] },
-            "description": "Legacy endpoint. Returns BaseCourseResource or CourseResource based on enrollment."
           },
           "response": []
         },
@@ -253,16 +153,6 @@
           "response": []
         },
         {
-          "name": "Get Best Students",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/courses/{{course_id}}/best-students", "host": ["{{base_url}}"], "path": ["courses", "{{course_id}}", "best-students"] },
-            "description": "Get top-performing students in a course (public endpoint)."
-          },
-          "response": []
-        },
-        {
           "name": "Rate a Course",
           "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": ["pm.test('Rating was saved', () => { pm.response.to.have.status(200); const data = pm.response.json().data; pm.expect(data.version).to.be.a('number'); pm.collectionVariables.set('rating_version', data.version); });"]}}],
           "request": {
@@ -272,101 +162,6 @@
             "body": { "mode": "raw", "raw": "{\n    \"rating\": 5,\n    \"version\": {{rating_version}},\n    \"comment\": \"Excellent course!\"\n}" },
             "url": { "raw": "{{base_url}}/courses/{{course_id}}/rate", "host": ["{{base_url}}"], "path": ["courses", "{{course_id}}", "rate"] },
             "description": "After enrolling and finishing a lesson, run Get Course Details for the same learner and course to set rating_version."
-          },
-          "response": []
-        },
-        {
-          "name": "Get Project Evaluations for Course",
-          "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{api_token}}", "type": "string" }] },
-            "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/courses/{{course_id}}/project-evaluations", "host": ["{{base_url}}"], "path": ["courses", "{{course_id}}", "project-evaluations"] },
-            "description": "Get all project evaluations for the current user in a specific course."
-          },
-          "response": []
-        }
-      ]
-    },
-    {
-      "name": "Course Authorization & Enrollment",
-      "description": "Purchase courses with coins, check access, and view billing history.",
-      "item": [
-        {
-          "name": "Get Payment Methods",
-          "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{api_token}}", "type": "string" }] },
-            "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/courses/payment-methods", "host": ["{{base_url}}"], "path": ["courses", "payment-methods"] },
-            "description": "Get all active payment methods available for course purchase."
-          },
-          "response": []
-        },
-        {
-          "name": "Authorize / Purchase Course",
-          "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{api_token}}", "type": "string" }] },
-            "method": "POST",
-            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n    \"course_id\": {{course_id}},\n    \"payment_method\": \"wallet\",\n    \"coupon_code\": \"\",\n    \"notes\": \"\"\n}" },
-            "url": { "raw": "{{base_url}}/courses/authorize", "host": ["{{base_url}}"], "path": ["courses", "authorize"] },
-            "description": "Purchase course access using wallet coins. Deducts coins, creates order, bill, and enrollment. payment_method: wallet | online | course_code."
-          },
-          "response": []
-        },
-        {
-          "name": "Check Course Access",
-          "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{api_token}}", "type": "string" }] },
-            "method": "POST",
-            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n    \"course_id\": {{course_id}}\n}" },
-            "url": { "raw": "{{base_url}}/courses/check-access", "host": ["{{base_url}}"], "path": ["courses", "check-access"] },
-            "description": "Check if the current user has direct or parent-course access to a course. Returns has_access, access_type (direct|parent), and enrollment details."
-          },
-          "response": []
-        },
-        {
-          "name": "My Enrollments",
-          "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{api_token}}", "type": "string" }] },
-            "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/courses/my-enrollments", "host": ["{{base_url}}"], "path": ["courses", "my-enrollments"] },
-            "description": "List all active course enrollments for the current user with per-course progress percentage."
-          },
-          "response": []
-        },
-        {
-          "name": "My Course Orders",
-          "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{api_token}}", "type": "string" }] },
-            "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": {
-              "raw": "{{base_url}}/courses/my-orders?per_page=15&page=1",
-              "host": ["{{base_url}}"],
-              "path": ["courses", "my-orders"],
-              "query": [{ "key": "per_page", "value": "15" }, { "key": "page", "value": "1" }]
-            },
-            "description": "Get all course purchase orders for the current user with pagination."
-          },
-          "response": []
-        },
-        {
-          "name": "My Bills",
-          "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{api_token}}", "type": "string" }] },
-            "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": {
-              "raw": "{{base_url}}/courses/my-bills?per_page=15&page=1",
-              "host": ["{{base_url}}"],
-              "path": ["courses", "my-bills"],
-              "query": [{ "key": "per_page", "value": "15" }, { "key": "page", "value": "1" }]
-            },
-            "description": "Get billing history for the current user with payment status and bill numbers."
           },
           "response": []
         }
@@ -436,17 +231,6 @@
             "header": [{ "key": "Accept", "value": "application/json" }],
             "url": { "raw": "{{base_url}}/courses/{{course_id}}/pdfs/1", "host": ["{{base_url}}"], "path": ["courses", "{{course_id}}", "pdfs", "1"] },
             "description": "Get details for a specific PDF. Requires enrollment."
-          },
-          "response": []
-        },
-        {
-          "name": "Stream PDF",
-          "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{api_token}}", "type": "string" }] },
-            "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/pdf" }],
-            "url": { "raw": "{{base_url}}/courses/{{course_id}}/pdfs/1/stream", "host": ["{{base_url}}"], "path": ["courses", "{{course_id}}", "pdfs", "1", "stream"] },
-            "description": "Stream/download a PDF securely. Requires enrollment. No direct file URL exposed."
           },
           "response": []
         }
@@ -558,16 +342,6 @@
       "description": "Browse and update user interest classifications.",
       "item": [
         {
-          "name": "List Interests",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/interests", "host": ["{{base_url}}"], "path": ["interests"] },
-            "description": "List all available interest classifications (public)."
-          },
-          "response": []
-        },
-        {
           "name": "List Classifications",
           "request": {
             "method": "GET",
@@ -625,28 +399,6 @@
       "name": "Notifications",
       "description": "Student notification management.",
       "item": [
-        {
-          "name": "Get Unread Count",
-          "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{api_token}}", "type": "string" }] },
-            "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/notifications/unread-count", "host": ["{{base_url}}"], "path": ["notifications", "unread-count"] },
-            "description": "Get the number of unread notifications. Used for the bell icon badge."
-          },
-          "response": []
-        },
-        {
-          "name": "Get Last 10 Notifications",
-          "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{api_token}}", "type": "string" }] },
-            "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/notifications/last-ten", "host": ["{{base_url}}"], "path": ["notifications", "last-ten"] },
-            "description": "Get the 10 most recent notifications for the dropdown/bell icon."
-          },
-          "response": []
-        },
         {
           "name": "Get All Notifications",
           "request": {
@@ -916,18 +668,6 @@
             "description": "Get project requirements, instructions, and AI model configuration."
           },
           "response": []
-        },
-        {
-          "name": "Submit Project for Evaluation",
-          "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{api_token}}", "type": "string" }] },
-            "method": "POST",
-            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n    \"submission_text\": \"My project solution goes here...\"\n}" },
-            "url": { "raw": "{{base_url}}/projects/1/evaluate", "host": ["{{base_url}}"], "path": ["projects", "1", "evaluate"] },
-            "description": "Submit project answer for AI evaluation. Returns score (0-100) and passed boolean."
-          },
-          "response": []
         }
       ]
     },
@@ -956,14 +696,72 @@
           "response": []
         },
         {
-          "name": "Initiate Kashier Payment",
+          "name": "Quote Course Subscription",
           "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{api_token}}", "type": "string" }] },
             "method": "POST",
-            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n    \"package_id\": 1\n}" },
-            "url": { "raw": "{{base_url}}/payment/initiate", "host": ["{{base_url}}"], "path": ["payment", "initiate"] },
-            "description": "Initiate a Kashier payment for a package. Returns a checkout_url to open in a WebView."
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/course-checkouts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "course-checkouts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"course_id\": \"{{course_id}}\",\n  \"access_plan_code\": \"basic\",\n  \"mode\": \"purchase\",\n  \"channel\": \"direct\",\n  \"funding_mode\": \"course_payment\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset(\"checkout_id\");",
+                  "if (pm.response.code === 200) pm.collectionVariables.set(\"checkout_id\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Authorize the Quoted Course Subscription",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/course-checkouts/{{checkout_id}}/authorize",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "course-checkouts",
+                "{{checkout_id}}",
+                "authorize"
+              ]
+            }
           },
           "response": []
         },
@@ -975,79 +773,6 @@
             "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{api_token}}" }],
             "url": { "raw": "{{base_url}}/payment/status/ORDER-REF-HERE", "host": ["{{base_url}}"], "path": ["payment", "status", "ORDER-REF-HERE"] },
             "description": "Poll payment status by order reference after WebView returns. Returns order state."
-          },
-          "response": []
-        }
-      ]
-    },
-    {
-      "name": "Centers & Groups",
-      "description": "Physical learning centers and student groups.",
-      "item": [
-        {
-          "name": "List Centers",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/centers", "host": ["{{base_url}}"], "path": ["centers"] },
-            "description": "List all learning centers."
-          },
-          "response": []
-        },
-        {
-          "name": "Get Center Details",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/centers/1", "host": ["{{base_url}}"], "path": ["centers", "1"] },
-            "description": "Get details of a specific center including address and contact info."
-          },
-          "response": []
-        },
-        {
-          "name": "Get Groups by Center",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/centers/1/groups", "host": ["{{base_url}}"], "path": ["centers", "1", "groups"] },
-            "description": "Get all student groups belonging to a specific center."
-          },
-          "response": []
-        }
-      ]
-    },
-    {
-      "name": "Attendance",
-      "description": "QR code-based attendance recording for groups.",
-      "item": [
-        {
-          "name": "Get User QR Code",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/users/1/qr-code", "host": ["{{base_url}}"], "path": ["users", "1", "qr-code"] },
-            "description": "Get the QR code image for a user's attendance token. Replace 1 with user ID."
-          },
-          "response": []
-        },
-        {
-          "name": "Get User Attendance",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{base_url}}/users/1/attendance", "host": ["{{base_url}}"], "path": ["users", "1", "attendance"] },
-            "description": "Get attendance records for a specific user."
-          },
-          "response": []
-        },
-        {
-          "name": "Record Attendance",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n    \"qr_token\": \"USER_QR_TOKEN_HERE\",\n    \"group_id\": 1\n}" },
-            "url": { "raw": "{{base_url}}/attendance/record", "host": ["{{base_url}}"], "path": ["attendance", "record"] },
-            "description": "Record attendance by scanning QR code token. Used by teacher devices."
           },
           "response": []
         }

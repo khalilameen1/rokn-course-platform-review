@@ -34,20 +34,10 @@ final class AiConsentAndReportingTest extends TestCase
         Queue::fake();
     }
 
-    public function test_consent_requires_current_version_is_account_bound_and_can_be_withdrawn(): void
+    public function test_trainer_privacy_has_no_separate_consent_endpoints(): void
     {
-        $learner = $this->learner();
-        $other = $this->learner();
-        $token = $learner->generateApiToken();
-        $this->withToken($token)->getJson('/api/v1/ai-consent')->assertOk()->assertJsonPath('data.accepted', false);
-        $this->withToken($token)->putJson('/api/v1/ai-consent', ['version' => 'old', 'accepted' => true])->assertUnprocessable();
-        $this->withToken($token)->putJson('/api/v1/ai-consent', ['version' => AiConsentService::VERSION, 'accepted' => true])
-            ->assertOk()->assertJsonPath('data.accepted', true);
-        self::assertFalse(app(AiConsentService::class)->accepted($other->id));
-        $this->withToken($token)->putJson('/api/v1/ai-consent', ['version' => AiConsentService::VERSION, 'accepted' => false])
-            ->assertOk()->assertJsonPath('data.accepted', false);
-        self::assertNull($learner->fresh()->ai_consent_accepted_at);
-        Http::assertNothingSent();
+        $this->getJson('/api/v1/ai-consent')->assertNotFound();
+        $this->putJson('/api/v1/ai-consent', ['accepted' => false])->assertNotFound();
     }
 
     public function test_queued_provider_attempt_requires_consent_but_a_landed_answer_is_recoverable(): void
@@ -161,8 +151,7 @@ final class AiConsentAndReportingTest extends TestCase
         $thread = ProjectFeedbackThread::query()->create([
             'public_id' => (string) Str::uuid(), 'submission_id' => $submission->id,
             'user_id' => $user->id, 'course_id' => $course->id, 'project_id' => $project->id,
-            'feedback_level' => 'report',
-        ]);
+            ]);
         $message = ProjectFeedbackMessage::query()->create([
             'public_id' => (string) Str::uuid(), 'thread_id' => $thread->id,
             'role' => 'assistant', 'body' => 'تقرير المشروع', 'status' => 'completed',

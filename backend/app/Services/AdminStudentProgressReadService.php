@@ -40,7 +40,7 @@ final class AdminStudentProgressReadService
         // Filter by course enrollment
         if (! empty($filters['course_id'])) {
             $query->whereHas('enrollments', function ($q) use ($filters) {
-                $q->active()->where('course_id', $filters['course_id']);
+                $q->availableForLearning()->where('course_id', $filters['course_id']);
             });
         }
 
@@ -53,7 +53,7 @@ final class AdminStudentProgressReadService
 
         // Get all active enrollments for the user
         $enrollments = CourseEnrollment::where('user_id', $userId)
-            ->active()
+            ->availableForLearning()
             ->with(['course', 'order'])
             ->orderBy('enrolled_at', 'desc')
             ->orderByDesc('id')

@@ -7,6 +7,13 @@ namespace App\Services;
 use App\Support\PlaybackQuality;
 use App\Support\BunnyStoragePath;
 use Exception;
+use GuzzleHttp\Client;
+use GuzzleHttp\Exception\RequestException;
+use League\Flysystem\Filesystem;
+use PlatformCommunity\Flysystem\BunnyCDN\BunnyCDNAdapter;
+use PlatformCommunity\Flysystem\BunnyCDN\BunnyCDNClient;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -22,7 +29,8 @@ class BunnyService
 {
     public function __construct(
         private readonly BunnyConfiguration $configuration,
-        private readonly BunnyMediaRegistry $mediaRegistry
+        private readonly BunnyMediaRegistry $mediaRegistry,
+        private readonly Client $storageHttp,
     ) {}
 
     public const TUS_UPLOAD_ENDPOINT = 'https://video.bunnycdn.com/tusupload';
@@ -478,26 +486,9 @@ class BunnyService
                 throw new RuntimeException('Unable to open the uploaded file stream.');
             }
 
-            $response = Http::withHeaders([
-                'AccessKey' => $password,
-                'Content-Type' => $mimeType,
-            ])
-                ->connectTimeout(max(1, (int) config('bunny.connect_timeout_seconds', 15)))
-                ->timeout(max(1, (int) config('bunny.upload_timeout_seconds', 3600)))
-                ->withBody(
-                    $stream,
-                    $mimeType
-                )->put("https://storage.bunnycdn.com/{$storageZone}/{$path}");
-            if ($response->successful()) {
-                return $path;
-            }
+            $this->storage($storageZone, $password, $mimeType)->writeStream($path, $stream);
 
-            Log::error('Bunny Storage upload failed', [
-                'status' => $response->status(),
-                'response_fingerprint' => hash('sha256', $response->body()),
-            ]);
-
-            return null;
+            return $path;
         } catch (Throwable $e) {
             Log::error('Bunny Storage upload exception', [
                 'exception' => $e::class,
@@ -553,13 +544,9 @@ class BunnyService
         }
 
         try {
-            $response = $this->client()->withHeaders([
-                'AccessKey' => $password,
-            ])->delete("https://storage.bunnycdn.com/{$storageZone}/{$path}");
+            $this->storage($storageZone, $password)->delete($path);
 
-            // Missing already means the requested end state and makes retries
-            // safe if a worker died after Bunny deleted the object.
-            return $response->successful() || $response->status() === 404;
+            return true;
         } catch (Exception $e) {
             Log::error('Bunny Storage delete exception', [
                 'exception' => $e::class,
@@ -567,6 +554,34 @@ class BunnyService
 
             return false;
         }
+    }
+
+    private function storage(string $zone, string $password, ?string $uploadMime = null): Filesystem
+    {
+        $client = new BunnyCDNClient($zone, $password);
+        $transport = $this->storageHttp->getConfig('handler');
+        // The SDK sets a binary content type and its own timeouts on every upload.
+        $policy = static function (RequestInterface $request, array $options) use ($uploadMime, $transport) {
+            $options['connect_timeout'] = max(1, (int) config('bunny.connect_timeout_seconds', 15));
+            $options['timeout'] = $uploadMime === null ? 30 : max(1, (int) config('bunny.upload_timeout_seconds', 3600));
+            if ($uploadMime !== null) {
+                $request = $request->withHeader('Content-Type', $uploadMime);
+            }
+
+            return $transport($request, $options)->then(static function (ResponseInterface $response) use ($request) {
+                if ($response->getStatusCode() >= 300 && $response->getStatusCode() < 400) {
+                    throw new RequestException('Unexpected storage redirect.', $request, $response);
+                }
+
+                return $response;
+            });
+        };
+        $client->guzzleClient = new Client([
+            'handler' => $policy,
+            'allow_redirects' => false,
+        ]);
+
+        return new Filesystem(new BunnyCDNAdapter($client));
     }
 
     private function client(int $timeoutSeconds = 30): PendingRequest

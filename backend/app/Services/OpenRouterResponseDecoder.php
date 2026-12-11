@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Support\CoachMessageLimits;
 use App\Exceptions\AiProviderUnavailableException;
 use Illuminate\Support\Facades\Log;
+use Laravel\Ai\Gateway\StepResponse;
 
 /** Learner-visible output and evidenced usage, independent of HTTP and settlement. */
 final class OpenRouterResponseDecoder
@@ -15,9 +16,10 @@ final class OpenRouterResponseDecoder
         mixed $body,
         string $model,
         ?string $generationId = null,
-        ?string $cacheStatus = null
+        ?string $cacheStatus = null,
+        ?StepResponse $completion = null
     ): array {
-        $content = self::withoutReasoningPrefix($this->learnerVisibleContent(
+        $content = self::withoutReasoningPrefix($completion?->text ?? $this->learnerVisibleContent(
             data_get($body, 'choices.0.message.content')
         ));
         if ($content === '') {
@@ -53,7 +55,10 @@ final class OpenRouterResponseDecoder
 
         $providerCost = data_get($body, 'usage.cost');
         $annotations = data_get($body, 'choices.0.message.annotations');
-        $annotations = is_array($annotations) ? array_values($annotations) : [];
+        [$citations, $fileAnnotations] = collect(is_array($annotations) ? $annotations : [])->partition(
+            static fn (mixed $annotation): bool => is_array($annotation)
+                && strtolower((string) ($annotation['type'] ?? '')) === 'url_citation'
+        );
 
         $result = [
             'message' => $content,
@@ -63,8 +68,8 @@ final class OpenRouterResponseDecoder
             // response. Persist the real amount; never infer margin from a
             // model name that can change price later.
             'usage' => [
-                'prompt_tokens' => max(0, (int) data_get($body, 'usage.prompt_tokens', 0)),
-                'completion_tokens' => max(0, (int) data_get($body, 'usage.completion_tokens', 0)),
+                'prompt_tokens' => max(0, $completion?->usage->inputTokens ?? (int) data_get($body, 'usage.prompt_tokens', 0)),
+                'completion_tokens' => max(0, $completion?->usage->outputTokens ?? (int) data_get($body, 'usage.completion_tokens', 0)),
                 'total_tokens' => max(0, (int) data_get($body, 'usage.total_tokens', 0)),
                 'cost' => is_numeric($providerCost) ? max(0, (float) $providerCost) : 0,
                 // Zero is a valid provider-reported cost (for example a free
@@ -74,16 +79,8 @@ final class OpenRouterResponseDecoder
             // URL citations belong to the generated answer rather than to an
             // uploaded learner file. Keeping them separate prevents web-search
             // metadata from being written onto attachment records.
-            'response_annotations' => array_values(array_filter(
-                $annotations,
-                static fn (mixed $annotation): bool => is_array($annotation)
-                    && strtolower((string) ($annotation['type'] ?? '')) === 'url_citation'
-            )),
-            'file_annotations' => array_values(array_filter(
-                $annotations,
-                static fn (mixed $annotation): bool => ! is_array($annotation)
-                    || strtolower((string) ($annotation['type'] ?? '')) !== 'url_citation'
-            )),
+            'response_annotations' => $citations->values()->all(),
+            'file_annotations' => $fileAnnotations->values()->all(),
             'provider_transport' => [
                 'generation_id' => substr(
                     (string) ($generationId ?: data_get($body, 'id', '')),

@@ -8,17 +8,20 @@ use App\Models\BunnyStorageCleanupCandidate;
 use App\Services\BunnyConfiguration;
 use App\Services\BunnyMediaRegistry;
 use App\Services\BunnyService;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Mockery;
 use RuntimeException;
+use Tests\Support\FakesBunnyStorage;
 use Tests\TestCase;
 
 final class BunnyMediaRegistryTest extends TestCase
 {
     use RefreshDatabase;
+    use FakesBunnyStorage;
 
     protected function setUp(): void
     {
@@ -85,24 +88,25 @@ final class BunnyMediaRegistryTest extends TestCase
         $configuration->shouldReceive('getStoragePassword')->andReturn('test-secret');
         $configuration->shouldReceive('getStorageCdnHostname')->andReturn('assets.example.test');
         $this->app->instance(BunnyConfiguration::class, $configuration);
-        Http::fake(function ($request) {
+        $checkReservation = function ($request) {
             $candidate = BunnyStorageCleanupCandidate::query()->whereNull('last_attempt_at')->sole();
             self::assertSame('unpublished_storage_upload', $candidate->reason);
-            self::assertStringEndsWith('/'.$candidate->path, $request->url());
+            self::assertStringEndsWith('/'.$candidate->path, (string) $request->getUri());
 
-            return Http::response('', 201);
-        });
+            return new Response(201);
+        };
+        $requests = $this->fakeStorageResponses([$checkReservation, $checkReservation]);
         $file = UploadedFile::fake()->createWithContent('work.txt', 'A durable learner attachment');
         $service = app(BunnyService::class);
         $path = $service->uploadFileToStorage($file, 'portfolio');
         self::assertNotNull($path);
-        Http::assertSentCount(1);
+        self::assertCount(1, $requests);
         BunnyStorageCleanupCandidate::query()->sole()->update(['last_attempt_at' => now()]);
 
         $retryPath = $service->uploadFileToStorage($file, 'portfolio');
         self::assertNotNull($retryPath);
         self::assertNotSame($path, $retryPath);
         self::assertSame(2, BunnyStorageCleanupCandidate::query()->count());
-        Http::assertSentCount(2);
+        self::assertCount(0, $requests);
     }
 }

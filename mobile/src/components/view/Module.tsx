@@ -1,3 +1,4 @@
+import {ProgressBar} from 'react-native-paper';
 import {useNavigation} from '@react-navigation/native';
 import React, {useEffect, useMemo, useState} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
@@ -117,13 +118,12 @@ const Module = ({
         <StepIcon kind={expanded ? 'open' : 'closed'} />
       </Pressable>
       {orderedSteps.length > 0 && (
-        <View
-          accessibilityRole="progressbar"
-          accessibilityValue={{min: 0, max: 100, now: percentage}}
+        <ProgressBar
           accessibilityLabel="تقدم الوحدة"
-          style={styles.progressTrack}>
-          <View style={[styles.progressFill, {width: `${percentage}%`}]} />
-        </View>
+          progress={percentage / 100}
+          color={Palette.primary}
+          style={styles.progressTrack}
+        />
       )}
       {expanded && (
         <View style={styles.content}>
@@ -280,7 +280,6 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   progressTrack: {height: 2, backgroundColor: Palette.lineSoft},
-  progressFill: {height: '100%', backgroundColor: Palette.primary},
   content: {paddingTop: 6, paddingBottom: 12},
   row: {
     ...rtlRowStyle,

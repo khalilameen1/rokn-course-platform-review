@@ -41,6 +41,8 @@ final class FilamentCourseCodeListWorkflowTest extends TestCase
         self::assertSame(route('admin.course-codes.export', $filters), $page->instance()->exportUrl('csv'));
         self::assertSame(route('admin.course-codes.export-pdf', $filters), $page->instance()->exportUrl('pdf'));
         $this->get(route('admin.course-codes.index', $filters))->assertRedirect(CourseCodeResource::listUrl($filters));
+        $pdf = $this->get($page->instance()->exportUrl('pdf'))->assertOk()->assertHeader('content-type', 'application/pdf');
+        self::assertStringStartsWith('%PDF-', $pdf->getContent());
         $this->get($page->instance()->exportUrl('csv'))->assertOk()->assertStreamedContent($this->csv($filters));
     }
 
@@ -73,6 +75,8 @@ final class FilamentCourseCodeListWorkflowTest extends TestCase
             self::assertCount(2, $csv);
             self::assertSame($code->code, $csv[1][0]);
             self::assertSame($csvStatus, $csv[1][10]);
+            self::assertSame(\App\Support\BusinessClock::format($code->start_date), $csv[1][4]);
+            self::assertSame(\App\Support\BusinessClock::format($code->expiry_date), $csv[1][5]);
         }
     }
 

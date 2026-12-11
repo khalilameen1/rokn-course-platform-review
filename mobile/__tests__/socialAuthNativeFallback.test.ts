@@ -1,3 +1,4 @@
+const mockChooseAccount = jest.fn();
 const mockOpenAndroidAuthSession = jest.fn();
 const mockPost = jest.fn();
 const mockSaveSession = jest.fn();
@@ -6,6 +7,7 @@ let mockCommittedSession: Record<string, unknown> | null = null;
 
 jest.mock('react-native', () => ({
   Platform: {OS: 'android'},
+  NativeModules: {RoknGoogleSignIn: {signIn: (...args: unknown[]) => mockChooseAccount(...args)}},
 }));
 
 jest.mock('expo-crypto', () => ({
@@ -100,7 +102,30 @@ describe('canonical browser social transport', () => {
     });
   });
 
-  it('uses browser PKCE even when a native Google bridge is installed', async () => {
+  it('cancels account selection and signs in on the next tap with a fresh server nonce', async () => {
+    const nativeMethods = {...methods, googleAndroid: true};
+    const first = {nonce: 'A'.repeat(64), code: 'a'.repeat(72), client_id: 'web-client'};
+    const second = {nonce: 'B'.repeat(64), code: 'b'.repeat(72), client_id: 'web-client'};
+    mockPost.mockResolvedValueOnce({data: {data: first}})
+      .mockResolvedValueOnce({data: {data: second}})
+      .mockResolvedValueOnce({data: {status: 200, success: true, data: {
+        api_token: 'rokn-session-token',
+        user: {id: 7, name: 'Learner', email: null, social_provider: 'google'},
+      }}});
+    mockChooseAccount.mockRejectedValueOnce({code: 'LOGIN_CANCELLED'})
+      .mockResolvedValueOnce('header.payload.signature');
+    await expect(signInWithSocialProvider('google', nativeMethods)).rejects.toThrow('LOGIN_CANCELLED');
+    expect(mockPendingAttempt).toBeNull();
+    expect(mockSaveSession).not.toHaveBeenCalled();
+    await expect(signInWithSocialProvider('google', nativeMethods)).resolves.toMatchObject({api_token: 'rokn-session-token'});
+    expect(mockChooseAccount).toHaveBeenLastCalledWith(second.client_id, second.nonce);
+    expect(mockPost).toHaveBeenLastCalledWith('social-auth/complete',
+      expect.objectContaining({id_token: 'header.payload.signature', code: second.code}), expect.anything());
+    expect(mockOpenAndroidAuthSession).not.toHaveBeenCalled();
+    expect(mockSaveSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses browser PKCE when the server only offers browser login', async () => {
     mockOpenAndroidAuthSession.mockImplementation(
       async (_url: string, _returnUrl: string, challenge: string) => ({
         type: 'success',
@@ -153,6 +178,7 @@ describe('canonical browser social transport', () => {
       ),
       'rokn://auth',
       expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+      'login',
     );
     expect(mockPost).not.toHaveBeenCalled();
     expect(mockSaveSession).not.toHaveBeenCalled();

@@ -11,7 +11,6 @@ use App\Models\Course;
 use App\Services\CertificateArtworkRenderer;
 use App\Services\CertificateIssuanceSnapshotService;
 use App\Services\CourseRevisionResolver;
-use App\Support\UnicodeText;
 use Illuminate\Http\Response;
 
 final class CourseCertificatePreviewController extends Controller
@@ -24,9 +23,9 @@ final class CourseCertificatePreviewController extends Controller
         CertificateArtworkRenderer $renderer
     ): Response {
         // A GET can read an existing draft, never create one or issue a credential.
-        $previewCourse = $revisions->activeDraftFor($course) ?: $course;
+        $previewCourse = $revisions->authoringCourseFor($course);
         $snapshot = $snapshots->forPreview($previewCourse);
-        $courseName = UnicodeText::limit(UnicodeText::clean($previewCourse->name_ar, false), 255);
+        $courseName = $snapshots->courseName($previewCourse);
         $hasPassageProjects = $snapshot['certificate_completion_text'] !== '';
 
         if (! $request->boolean('image')) {
@@ -49,11 +48,12 @@ final class CourseCertificatePreviewController extends Controller
             'certificate_completion_text' => $snapshot['certificate_completion_text'],
             'generated_at' => now(),
         ]);
+        $hasProjects = $snapshot['has_projects'];
         $png = $renderer->render($certificate, [
             // A sample must not link to a real learner or a valid credential.
-            'url' => $hasPassageProjects ? 'https://preview.invalid/portfolio' : 'https://preview.invalid/certificate',
-            'type' => $hasPassageProjects ? 'portfolio' : 'certificate',
-            'title' => $hasPassageProjects ? 'أعمال الطالب' : 'التحقق من الشهادة',
+            'url' => $hasProjects ? 'https://preview.invalid/portfolio' : 'https://preview.invalid/certificate',
+            'type' => $hasProjects ? 'portfolio' : 'certificate',
+            'title' => $hasProjects ? 'أعمال الطالب' : 'التحقق من الشهادة',
             'hint' => 'معاينة فقط',
         ]);
 

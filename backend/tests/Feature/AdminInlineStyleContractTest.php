@@ -61,8 +61,7 @@ final class AdminInlineStyleContractTest extends TestCase
     public function test_rendered_admin_pages_have_no_inline_styles(): void
     {
         foreach ($this->renderedPages() as $page => $html) {
-            $xpath = $this->dom($html);
-            self::assertSame(0, $xpath->query('//*[@id="courseStudio" or @id="courseForm" or @id="loginForm"]//*[@style]')->length, $page);
+            $this->assertWorkspaceStyleAttributes($this->dom($html), $page);
         }
     }
 
@@ -106,7 +105,7 @@ final class AdminInlineStyleContractTest extends TestCase
         $html = (string) $this->adminGet($admin, route('admin.courses.show', $course))->assertOk()->getContent();
         $xpath = $this->dom($html);
 
-        self::assertSame(1, $xpath->query('//section[@id="studioCourseAttachments"]')->length);
+        self::assertSame(1, $xpath->query('//*[@role="dialog" and @id="studioCourseAttachments"]')->length);
         $graph = json_decode(
             (string) $xpath->evaluate('string(//script[@id="coursePdfAuthoringGraph"])'),
             true,
@@ -114,7 +113,7 @@ final class AdminInlineStyleContractTest extends TestCase
         );
         self::assertSame(route('admin.courses.pdfs.store', $course), $graph['store_url']);
         self::assertSame(route('admin.courses.pdfs.reorder', $course), $graph['reorder_url']);
-        self::assertGreaterThan(0, $xpath->query('//section[@id="studioCourseAttachments"]//form')->length);
+        self::assertGreaterThan(0, $xpath->query('//*[@role="dialog" and @id="studioCourseAttachments"]//form')->length);
         // The retired standalone attachments page now lands on this panel.
         $this->get(route('admin.courses.pdfs.index', $course))
             ->assertRedirect(route('admin.courses.show', $course).'#studioCourseAttachments');

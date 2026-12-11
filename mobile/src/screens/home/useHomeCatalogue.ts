@@ -47,11 +47,12 @@ export const useHomeCatalogue = ({
     searchQuery,
     classificationId,
   });
-  const courseIds = [...new Set([
-    ...publicCatalogue.browseCourses.map(course => String(course.id)),
-    ...(publicCatalogue.courses ?? []).map(course => String(course.id)),
-    ...(campaignId ? [campaignId] : []),
-  ])].sort();
+  const courseIds = [
+    ...new Set([
+      ...(publicCatalogue.courses ?? []).map(course => String(course.id)),
+      ...(campaignId ? [campaignId] : []),
+    ]),
+  ].sort();
   const access = useCourseAccessOverlay({
     courseIds,
     active,
@@ -69,11 +70,14 @@ export const useHomeCatalogue = ({
       ),
     [access.courses],
   );
-  const campaignPlaybackTarget = useCallback((id: Course['id']) => {
-    const course = accessByCourse.get(String(id));
-    if (!access.accessConfirmed || !course) return null;
-    return learningResumeTarget(course, true) ?? {courseId: course.id};
-  }, [access.accessConfirmed, accessByCourse]);
+  const campaignPlaybackTarget = useCallback(
+    (id: Course['id']) => {
+      const course = accessByCourse.get(String(id));
+      if (!access.accessConfirmed || !course) return null;
+      return learningResumeTarget(course, true) ?? {courseId: course.id};
+    },
+    [access.accessConfirmed, accessByCourse],
+  );
   const catalogue = useMemo(
     () => addAccess(publicCatalogue.browseCourses, accessByCourse),
     [accessByCourse, publicCatalogue.browseCourses],
@@ -101,6 +105,7 @@ export const useHomeCatalogue = ({
   return {
     campaignPlaybackTarget,
     catalogue,
+    homeRows: publicCatalogue.homeRows,
     error: publicCatalogue.error,
     handleScroll: publicCatalogue.handleScroll,
     hasMore: publicCatalogue.hasMore,
@@ -108,7 +113,6 @@ export const useHomeCatalogue = ({
     loading: publicCatalogue.loading,
     loadingMore: publicCatalogue.loadingMore,
     loadMoreError: publicCatalogue.loadMoreError,
-    loadedSearchQuery: publicCatalogue.loadedSearchQuery,
     refresh,
     remoteCourses,
     searchResultsReady: publicCatalogue.searchResultsReady,

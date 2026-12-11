@@ -7,10 +7,11 @@ namespace App\Filament\Pages;
 use App\Auth\AdminPermissionMatrix;
 use App\Filament\Support\FormValidation;
 use App\Services\AdminPublicContentAuthoringService;
+use App\Services\ManagedPublicContentService;
 use App\Support\ManagedContentPage;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
-use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\MarkdownEditor;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Tabs;
@@ -35,6 +36,10 @@ final class PublicContent extends Page
     #[Locked]
     public string $editorVersion;
 
+    /** @var list<string> */
+    #[Locked]
+    public array $publishedFields = [];
+
     public static function canAccess(): bool
     {
         return app(AdminPermissionMatrix::class)->allows(auth('web')->user(), 'admin.about', 'GET');
@@ -55,7 +60,13 @@ final class PublicContent extends Page
     {
         $state = app(AdminPublicContentAuthoringService::class)->editorState();
         $this->editorVersion = $state['editorVersion'];
-        $this->form->fill($state['about']->only(ManagedContentPage::fields()));
+        $content = $state['about']->only(ManagedContentPage::fields());
+        $this->publishedFields = array_keys(array_filter(
+            $content,
+            fn (?string $text, string $field): bool => ManagedPublicContentService::publishedBody($field, $text) !== null,
+            ARRAY_FILTER_USE_BOTH,
+        ));
+        $this->form->fill($content);
     }
 
     public function form(Schema $schema): Schema
@@ -63,11 +74,31 @@ final class PublicContent extends Page
         return $schema->statePath('data')->disabled(fn (): bool => ! $this->canSave())->components([
             Tabs::make('published-content')->persistTabInQueryString('tab')->tabs(
                 array_map(fn (ManagedContentPage $page): Tab => Tab::make($page->label())->key($page->tab(), isInheritable: false)->schema([
-                    Textarea::make($page->field('ar'))->label($page->label().' بالعربية')->rows(15)->maxLength(AdminPublicContentAuthoringService::MAX_TEXT_LENGTH),
-                    Textarea::make($page->field('en'))->label($page->label().' بالإنجليزية')->rows(15)->maxLength(AdminPublicContentAuthoringService::MAX_TEXT_LENGTH)->extraInputAttributes(['dir' => 'ltr']),
+                    $this->translationField($page, 'ar'),
+                    $this->translationField($page, 'en')->extraAttributes(['dir' => 'ltr']),
                 ]), ManagedContentPage::cases())
             ),
         ])->columns(1);
+    }
+
+    private function translationField(ManagedContentPage $page, string $locale): MarkdownEditor
+    {
+        $field = $page->field($locale);
+
+        return MarkdownEditor::make($field)
+            ->extraFieldWrapperAttributes(['data-translation-field' => $field])
+            ->label($page->label().($locale === 'ar' ? ' بالعربية' : ' بالإنجليزية'))
+            ->toolbarButtons(['bold', 'italic', 'heading', 'bulletList', 'orderedList', 'link', 'undo', 'redo'])
+            ->maxLength(AdminPublicContentAuthoringService::MAX_TEXT_LENGTH)
+            ->hint($page === ManagedContentPage::About ? null :
+                'نشر نص مخصص بيستبدل الوثيقة كلها بالمحتوى اللي كتبته في الموقع والتطبيق')
+            ->helperText(fn (): string => in_array($field, $this->publishedFields, true)
+                ? 'النص المحفوظ منشور من الداش'
+                : 'مفيش نص منشور من الداش باللغة دي والصفحة بتعرض النص الافتراضي')
+            ->hintAction(Action::make('preview-'.$field)
+                ->label('معاينة النص الظاهر')
+                ->url(fn (): string => route($page->value, ['lang' => $locale]))
+                ->openUrlInNewTab());
     }
 
     protected function getHeaderActions(): array
@@ -91,6 +122,6 @@ final class PublicContent extends Page
             throw FormValidation::forRecord($exception);
         }
         $this->fillStoredContent();
-        Notification::make()->title('تم حفظ النص المنشور')->success()->send();
+        Notification::make()->title('تم حفظ التغييرات')->success()->send();
     }
 }

@@ -55,13 +55,10 @@ import {
   removeLearnerDraftFile,
   retainLearnerDraftFiles,
 } from '../src/services/learnerDraftFiles';
-import {useFeedbackComposer} from '../src/screens/feedback/useFeedbackComposer';
 import {useFeedbackCases} from '../src/screens/feedback/useFeedbackCases';
 import {pickFeedbackScreenshot} from '../src/screens/feedback/pickFeedbackScreenshot';
 import {
-  loadProductFeedbackDraft,
   loadProductFeedbackReplyDraft,
-  saveProductFeedbackDraft,
   saveProductFeedbackReplyDraft,
 } from '../src/services/productFeedback';
 
@@ -97,17 +94,11 @@ const deferred = <T,>() => {
 const drain = async () => {
   for (let index = 0; index < 100; index += 1) await Promise.resolve();
 };
-const mountComposer = async (sourceScreen = 'settings') => {
-  let composer!: ReturnType<typeof useFeedbackComposer>;
+const mountReply = async (initialCaseId = caseId) => {
+  let routeId = initialCaseId;
   let cases!: ReturnType<typeof useFeedbackCases>;
   const Harness = () => {
-    composer = useFeedbackComposer({
-      focused: mockFocused,
-      identityKey: mockBoundary.scope,
-      locale: 'ar',
-      sourceScreen,
-    });
-    cases = useFeedbackCases(mockBoundary.scope, '', mockFocused);
+    cases = useFeedbackCases(mockBoundary.scope, routeId, mockFocused);
     return null;
   };
   let renderer!: TestRenderer.ReactTestRenderer;
@@ -116,18 +107,19 @@ const mountComposer = async (sourceScreen = 'settings') => {
     await drain();
   });
   return {
-    get current() {
-      return composer;
-    },
     get cases() {
       return cases;
     },
     renderer,
     Harness,
+    routeTo: (id: string) => {
+      routeId = id;
+      renderer.update(withQueryClient(<Harness />, feedbackClient));
+    },
   };
 };
 
-const mountAttachedDraft = async (kind: string) => {
+const mountAttachedDraft = async () => {
   const attachment = {uri: 'file:///draft/saved.png', type: 'image/png'};
   const draft = {
     attachment,
@@ -137,19 +129,11 @@ const mountAttachedDraft = async (kind: string) => {
     message: 'مسودة محفوظة قبل تغيير الصورة',
     updatedAt: Date.now(),
   };
-  if (kind === 'reply')
-    await saveProductFeedbackReplyDraft(caseId, draft, mockBoundary);
-  else await saveProductFeedbackDraft(draft, mockBoundary);
-  const view = await mountComposer();
-  if (kind === 'reply') {
+  await saveProductFeedbackReplyDraft(caseId, draft, mockBoundary);
+  const view = await mountReply();
+  {
     await act(async () => {
-      await view.cases.reloadCases(caseId, {
-        ...receipt,
-        caseNumber: receipt.case_number,
-        publicId: caseId,
-        createdAt: receipt.created_at,
-        replayed: false,
-      });
+      await view.cases.reloadCases();
       await drain();
     });
   }
@@ -157,28 +141,18 @@ const mountAttachedDraft = async (kind: string) => {
     view,
     attachment,
     choose: () =>
-      kind === 'reply'
-        ? view.cases.chooseReplyScreenshot()
-        : view.current.chooseScreenshot(),
+      view.cases.chooseReplyScreenshot(),
     key:
-      kind === 'reply'
-        ? `@rokn/product-feedback-reply/v1:${caseId}:${mockBoundary.scope}`
-        : `@rokn/product-feedback-draft/v1:${mockBoundary.scope}`,
+      `@rokn/product-feedback-reply/v1:${caseId}:${mockBoundary.scope}`,
   };
 };
 
 const openReplyCase = async (
-  view: Awaited<ReturnType<typeof mountComposer>>,
+  view: Awaited<ReturnType<typeof mountReply>>,
   publicId = caseId,
 ) => {
   await act(async () => {
-    await view.cases.reloadCases(publicId, {
-      ...receipt,
-      publicId,
-      caseNumber: receipt.case_number,
-      createdAt: receipt.created_at,
-      replayed: false,
-    });
+    await view.routeTo(publicId);
     await drain();
   });
 };
@@ -240,7 +214,7 @@ describe('support report and reply delivery', () => {
   });
 
   it('saves the latest same-batch reply on back rather than the previous rendered closure', async () => {
-    const {view, attachment} = await mountAttachedDraft('reply');
+    const {view, attachment} = await mountAttachedDraft();
     act(() => {
       view.cases.setReply('آخر كتابة قبل الرجوع من المحادثة');
       view.renderer.unmount();
@@ -258,12 +232,12 @@ describe('support report and reply delivery', () => {
   it.each(['replace', 'remove'])(
     'saves a reply screenshot %s before render/debounce and restores it on immediate reopening',
     async operation => {
-      const {view, attachment} = await mountAttachedDraft('reply');
+      const {view, attachment} = await mountAttachedDraft();
       const selected = {
         uri: 'file:///draft/reply-on-back.jpg',
         type: 'image/jpeg',
       };
-      let reopened: Awaited<ReturnType<typeof mountComposer>> | undefined;
+      let reopened: Awaited<ReturnType<typeof mountReply>> | undefined;
       try {
         if (operation === 'replace') {
           jest.mocked(pickFeedbackScreenshot).mockResolvedValueOnce(selected);
@@ -277,7 +251,7 @@ describe('support report and reply delivery', () => {
             view.renderer.unmount();
           });
         }
-        reopened = await mountComposer();
+        reopened = await mountReply();
         await openReplyCase(reopened);
         expect(reopened.cases.replyReady).toBe(true);
         expect(reopened.cases.replyMessage).toBe(
@@ -302,7 +276,7 @@ describe('support report and reply delivery', () => {
   it.each(['background', 'blur'])(
     'saves a reply on %s and does not rewrite it during an unrelated clean render',
     async departure => {
-      const {view, key} = await mountAttachedDraft('reply');
+      const {view, key} = await mountAttachedDraft();
       try {
         await act(async () => {
           view.cases.setReply('مسودة الرد قبل مغادرة المحادثة');
@@ -341,9 +315,9 @@ describe('support report and reply delivery', () => {
   );
 
   it('reserves the existing draft queue before a departure boundary resolves so reopening cannot read the older draft', async () => {
-    const {view} = await mountAttachedDraft('reply');
+    const {view} = await mountAttachedDraft();
     const capture = deferred<typeof mockBoundary>();
-    let reopened: Awaited<ReturnType<typeof mountComposer>> | undefined;
+    let reopened: Awaited<ReturnType<typeof mountReply>> | undefined;
     try {
       jest
         .mocked(captureAccountSessionBoundary)
@@ -352,7 +326,7 @@ describe('support report and reply delivery', () => {
         view.cases.setReply('النص النهائي قبل فتح المحادثة من جديد');
         view.renderer.unmount();
       });
-      reopened = await mountComposer();
+      reopened = await mountReply();
       await openReplyCase(reopened);
       expect(reopened.cases.replyReady).toBe(false);
       await act(async () => {
@@ -377,7 +351,7 @@ describe('support report and reply delivery', () => {
 
   it('does not enqueue rendered predecessor drafts and keeps each case reply independent when switching', async () => {
     const secondId = '01ARZ3NDEKTSV4RRFFQ69G5FB0';
-    const {view, attachment} = await mountAttachedDraft('reply');
+    const {view, attachment} = await mountAttachedDraft();
     jest.mocked(publicRequest.get).mockImplementation(
       async path =>
         ({
@@ -392,7 +366,7 @@ describe('support report and reply delivery', () => {
     try {
       await openReplyCase(view, secondId);
       await act(async () => {
-        view.cases.selectCase(caseId);
+        view.routeTo(caseId);
         await drain();
       });
       const staleSend = view.cases.sendReply;
@@ -401,7 +375,7 @@ describe('support report and reply delivery', () => {
       });
       act(() => {
         view.cases.setReply('آخر رد يخص الطلب الأول');
-        view.cases.selectCase(secondId);
+        view.routeTo(secondId);
       });
       await act(async () => {
         await drain();
@@ -419,7 +393,7 @@ describe('support report and reply delivery', () => {
       });
       expect(publicRequest.post).not.toHaveBeenCalled();
       act(() => {
-        view.cases.selectCase(caseId);
+        view.routeTo(caseId);
       });
       await act(async () => {
         await drain();
@@ -445,7 +419,7 @@ describe('support report and reply delivery', () => {
   });
 
   it('invalidates a captured earlier reply autosave when a newer edit departs', async () => {
-    const {view} = await mountAttachedDraft('reply');
+    const {view} = await mountAttachedDraft();
     const capture = deferred<typeof mockBoundary>();
     try {
       await act(async () => {
@@ -485,10 +459,10 @@ describe('support report and reply delivery', () => {
   });
 
   it('keeps a newly saved same-case reply and image when an accepted prior send returns after back and reopening', async () => {
-    const {view} = await mountAttachedDraft('reply');
+    const {view} = await mountAttachedDraft();
     const ack = deferred<unknown>();
     let sending: Promise<void> | undefined;
-    let reopened: Awaited<ReturnType<typeof mountComposer>> | undefined;
+    let reopened: Awaited<ReturnType<typeof mountReply>> | undefined;
     const newerImage = {
       uri: 'file:///draft/newer-reply.jpg',
       type: 'image/jpeg',
@@ -507,7 +481,7 @@ describe('support report and reply delivery', () => {
       });
       expect(publicRequest.post).toHaveBeenCalledTimes(1);
       act(() => view.renderer.unmount());
-      reopened = await mountComposer();
+      reopened = await mountReply();
       await openReplyCase(reopened);
       expect(reopened.cases.replyMessage).toBe('الرد السابق الجاري إرساله');
       jest.mocked(pickFeedbackScreenshot).mockResolvedValueOnce(newerImage);
@@ -626,8 +600,8 @@ describe('support report and reply delivery', () => {
       size: 20,
     };
     const ack = deferred<unknown>();
-    let view: Awaited<ReturnType<typeof mountComposer>> | undefined;
-    let reopened: Awaited<ReturnType<typeof mountComposer>> | undefined;
+    let view: Awaited<ReturnType<typeof mountReply>> | undefined;
+    let reopened: Awaited<ReturnType<typeof mountReply>> | undefined;
     let sending: Promise<void> | undefined;
     try {
       await saveProductFeedbackReplyDraft(
@@ -639,7 +613,7 @@ describe('support report and reply delivery', () => {
         },
         mockBoundary,
       );
-      view = await mountComposer();
+      view = await mountReply();
       await openReplyCase(view);
       expect(view.cases.replyReady).toBe(true);
       jest
@@ -651,7 +625,7 @@ describe('support report and reply delivery', () => {
       });
       expect(publicRequest.post).toHaveBeenCalledTimes(1);
       act(() => view!.renderer.unmount());
-      reopened = await mountComposer();
+      reopened = await mountReply();
       await openReplyCase(reopened);
       expect(reopened.cases.replyAttachment).toEqual(screenshot);
       // No image replacement and no advance of the 300 ms draft timer.
@@ -703,7 +677,7 @@ describe('support report and reply delivery', () => {
   });
 
   it('shows reply save failure without deleting the previous saved screenshot or sending the unsaved reply', async () => {
-    const {view, attachment, key} = await mountAttachedDraft('reply');
+    const {view, attachment, key} = await mountAttachedDraft();
     const previous = await originalGet(key);
     jest
       .mocked(AsyncStorage.setItem)
@@ -733,420 +707,12 @@ describe('support report and reply delivery', () => {
     }
   });
 
-  it('flushes the latest text and metadata on back before a render or debounce can commit', async () => {
-    const view = await mountComposer();
-    act(() => {
-      view.current.setMessage('رسالة جديدة سأكملها لاحقًا');
-      view.current.selectCategory('playback');
-      view.current.setIncludeDiagnostics(true);
-      view.renderer.unmount();
-    });
-    await drain();
-    const draft = await loadProductFeedbackDraft(mockBoundary);
-    expect(draft).toEqual(
-      expect.objectContaining({
-        message: 'رسالة جديدة سأكملها لاحقًا',
-        category: 'playback',
-        includeDiagnostics: true,
-        sourceScreen: 'settings',
-      }),
-    );
-    expect(publicRequest.post).not.toHaveBeenCalled();
-  });
-
-  it.each(['replace', 'remove'])(
-    'commits an adopted image %s on back without waiting for the debounce, and reopens the same draft',
-    async operation => {
-      const {view, attachment} = await mountAttachedDraft('new');
-      const selected = {
-        uri: 'file:///draft/ready-on-back.jpg',
-        type: 'image/jpeg',
-        fileName: 'ready.jpg',
-      };
-      let reopened: Awaited<ReturnType<typeof mountComposer>> | undefined;
-      try {
-        if (operation === 'replace') {
-          jest.mocked(pickFeedbackScreenshot).mockResolvedValueOnce(selected);
-          await act(async () => {
-            await view.current.chooseScreenshot();
-            view.renderer.unmount();
-          });
-        } else {
-          act(() => {
-            view.current.removeScreenshot();
-            view.renderer.unmount();
-          });
-        }
-        // Reopen directly; the real draft queue must order restoration behind save.
-        reopened = await mountComposer('feedback');
-        expect(reopened.current.message).toBe('مسودة محفوظة قبل تغيير الصورة');
-        expect(reopened.current.attachment).toEqual(
-          operation === 'replace' ? selected : undefined,
-        );
-        expect(removeLearnerDraftFile).toHaveBeenCalledWith(attachment);
-        expect(removeLearnerDraftFile).not.toHaveBeenCalledWith(selected);
-        expect(publicRequest.post).not.toHaveBeenCalled();
-      } finally {
-        act(() => {
-          view.renderer.unmount();
-          reopened?.renderer.unmount();
-        });
-        await drain();
-      }
-    },
-  );
-
-  it.each(['background', 'blur'])(
-    'flushes the current snapshot on %s and does not rewrite a clean draft at later unmount',
-    async departure => {
-      const view = await mountComposer();
-      try {
-        await act(async () => {
-          view.current.setMessage('مسودة قبل مغادرة المحرر');
-          await drain();
-        });
-        await act(async () => {
-          if (departure === 'background') mockForeground = false;
-          else mockFocused = false;
-          view.renderer.update(withQueryClient(<view.Harness />, feedbackClient));
-          await drain();
-        });
-        expect((await loadProductFeedbackDraft(mockBoundary))?.message).toBe(
-          'مسودة قبل مغادرة المحرر',
-        );
-        const writes = jest
-          .mocked(AsyncStorage.setItem)
-          .mock.calls.filter(call =>
-            call[0].includes('product-feedback-draft/v1'),
-          ).length;
-        act(() => view.renderer.unmount());
-        await drain();
-        expect(
-          jest
-            .mocked(AsyncStorage.setItem)
-            .mock.calls.filter(call =>
-              call[0].includes('product-feedback-draft/v1'),
-            ),
-        ).toHaveLength(writes);
-        expect(publicRequest.post).not.toHaveBeenCalled();
-      } finally {
-        act(() => view.renderer.unmount());
-        await drain();
-      }
-    },
-  );
-
-  it('does not let a late earlier autosave overwrite the latest departure snapshot', async () => {
-    const view = await mountComposer();
-    const capture = deferred<typeof mockBoundary>();
-    try {
-      await act(async () => {
-        view.current.setMessage('نسخة قديمة قبل آخر تعديل');
-        await drain();
-      });
-      jest
-        .mocked(captureAccountSessionBoundary)
-        .mockImplementationOnce(() => capture.promise);
-      await act(async () => {
-        jest.advanceTimersByTime(250);
-        await drain();
-      });
-      act(() => {
-        view.current.setMessage('آخر نسخة عند الرجوع من الصفحة');
-        view.renderer.unmount();
-      });
-      await drain();
-      expect((await loadProductFeedbackDraft(mockBoundary))?.message).toBe(
-        'آخر نسخة عند الرجوع من الصفحة',
-      );
-      capture.resolve({...mockBoundary});
-      await drain();
-      expect((await loadProductFeedbackDraft(mockBoundary))?.message).toBe(
-        'آخر نسخة عند الرجوع من الصفحة',
-      );
-    } finally {
-      capture.resolve({...mockBoundary});
-      await drain();
-      act(() => view.renderer.unmount());
-    }
-  });
-
-  it('does not let an earlier account save overwrite or flag the next account draft', async () => {
-    const view = await mountComposer();
-    const priorBoundary = {...mockBoundary};
-    const capture = deferred<typeof mockBoundary>();
-    const next = {
-      category: 'content' as const,
-      message: 'مسودة صاحب الحساب الثاني',
-      includeDiagnostics: false,
-      clientRequestId: '11111111-1111-4111-8111-000000000099',
-      updatedAt: Date.now(),
-    };
-    try {
-      await act(async () => {
-        view.current.setMessage('نص الحساب الأول قبل تغييره');
-        await drain();
-      });
-      jest
-        .mocked(captureAccountSessionBoundary)
-        .mockImplementationOnce(() => capture.promise);
-      await act(async () => {
-        jest.advanceTimersByTime(250);
-        await drain();
-      });
-      mockBoundary = {scope: 'user-2', epoch: mockBoundary.epoch + 1};
-      await saveProductFeedbackDraft(next, mockBoundary);
-      await act(async () => {
-        view.renderer.update(withQueryClient(<view.Harness />, feedbackClient));
-        await drain();
-      });
-      expect(view.current.message).toBe(next.message);
-      await act(async () => {
-        capture.resolve(priorBoundary);
-        await drain();
-      });
-      expect(view.current.message).toBe(next.message);
-      expect(view.current.draftSaveError).toBe(false);
-      expect(await loadProductFeedbackDraft(mockBoundary)).toEqual(next);
-      expect(publicRequest.post).not.toHaveBeenCalled();
-    } finally {
-      capture.resolve(priorBoundary);
-      await drain();
-      act(() => view.renderer.unmount());
-      await drain();
-    }
-  });
-
-  it('does not clear a stored draft when leaving before restoration completes', async () => {
-    const saved = {
-      category: 'problem' as const,
-      message: 'رسالة محفوظة قبل الاستعادة',
-      attachment: {uri: 'file:///draft/existing.jpg', type: 'image/jpeg'},
-      includeDiagnostics: false,
-      clientRequestId: '11111111-1111-4111-8111-000000000099',
-      updatedAt: Date.now(),
-    };
-    await saveProductFeedbackDraft(saved, mockBoundary);
-    const reading = deferred<void>();
-    jest.mocked(AsyncStorage.getItem).mockImplementation(async key => {
-      if (key.includes('product-feedback-draft/v1')) await reading.promise;
-      return originalGet(key);
-    });
-    const view = await mountComposer();
-    try {
-      expect(view.current.ready).toBe(false);
-      act(() => view.renderer.unmount());
-      reading.resolve();
-      await drain();
-      jest.mocked(AsyncStorage.getItem).mockImplementation(originalGet);
-      expect(await loadProductFeedbackDraft(mockBoundary)).toEqual(saved);
-      expect(removeLearnerDraftFile).not.toHaveBeenCalledWith(saved.attachment);
-      expect(publicRequest.post).not.toHaveBeenCalled();
-    } finally {
-      reading.resolve();
-      await drain();
-      jest.mocked(AsyncStorage.getItem).mockImplementation(originalGet);
-      act(() => view.renderer.unmount());
-    }
-  });
-
-  it('retains the prior durable screenshot if the departure save fails', async () => {
-    const {view, attachment, key} = await mountAttachedDraft('new');
-    const savedRaw = await originalGet(key);
-    jest
-      .mocked(AsyncStorage.setItem)
-      .mockImplementation(async (name, value) => {
-        if (name === key) throw new Error('disk-full');
-        return originalSet(name, value);
-      });
-    try {
-      act(() => {
-        view.current.removeScreenshot();
-        view.current.setMessage('آخر تعديل مع تعذر حفظ الجهاز');
-        view.renderer.unmount();
-      });
-      await drain();
-      expect(await originalGet(key)).toBe(savedRaw);
-      expect(removeLearnerDraftFile).not.toHaveBeenCalledWith(attachment);
-      expect(publicRequest.post).not.toHaveBeenCalled();
-    } finally {
-      jest.mocked(AsyncStorage.setItem).mockImplementation(originalSet);
-      act(() => view.renderer.unmount());
-      await drain();
-    }
-  });
-
-  it('does not recreate an accepted report draft on blur, background or unmount', async () => {
-    const view = await mountComposer();
-    try {
-      await act(async () => {
-        view.current.setMessage('رسالة تم إرسالها بالفعل');
-        await drain();
-      });
-      await act(async () => {
-        await view.current.submit();
-        await drain();
-      });
-      expect(view.current.sent).toBe(true);
-      await act(async () => {
-        mockForeground = false;
-        mockFocused = false;
-        view.renderer.update(withQueryClient(<view.Harness />, feedbackClient));
-        await drain();
-        view.renderer.unmount();
-        await drain();
-      });
-      expect(await loadProductFeedbackDraft(mockBoundary)).toBeNull();
-      expect(publicRequest.post).toHaveBeenCalledTimes(1);
-    } finally {
-      act(() => view.renderer.unmount());
-      await drain();
-    }
-  });
-
-  it(
-    'does not present an accepted report as undelivered when draft cleanup hangs',
-    async () => {
-      const view = await mountComposer();
-      const releaseStorage = deferred<void>();
-      let submission: Promise<void> | undefined;
-      try {
-        await act(async () => {
-          view.current.setMessage(
-            'يتوقف الفيديو عند الانتقال إلى المقطع التالي',
-          );
-          await drain();
-        });
-        expect(view.current.canSubmit).toBe(true);
-        jest.mocked(AsyncStorage.removeItem).mockImplementation(async key => {
-          if (
-            key.includes('product-feedback-draft/v1')
-          ) {
-            await releaseStorage.promise;
-          }
-          return originalRemove(key);
-        });
-        await act(async () => {
-          submission = view.current.submit();
-          void view.current.submit();
-          await drain();
-          jest.advanceTimersByTime(1000);
-          await drain();
-        });
-        expect(publicRequest.post).toHaveBeenCalledTimes(1);
-        expect(view.current.sent).toBe(true);
-        expect(view.current.receiptId).toBe('RKN12345');
-        expect(view.current.error).not.toContain('لم تصل الرسالة');
-        expect(view.current.busy).toBe(false);
-      } finally {
-        jest.mocked(AsyncStorage.setItem).mockImplementation(originalSet);
-        jest.mocked(AsyncStorage.getItem).mockImplementation(originalGet);
-        jest.mocked(AsyncStorage.removeItem).mockImplementation(originalRemove);
-        await act(async () => {
-          releaseStorage.resolve();
-          await submission;
-          await drain();
-          view.renderer.unmount();
-        });
-      }
-    },
-  );
-
-  it('keeps the same account request and multipart identity for retry and reopening from another screen', async () => {
-    const append = jest.spyOn(FormData.prototype, 'append');
-    const screenshot = {
-      uri: 'file:///private/support.jpg',
-      type: 'image/jpeg',
-      fileName: 'support.jpg',
-    };
-    jest.mocked(pickFeedbackScreenshot).mockResolvedValueOnce(screenshot);
-    jest
-      .mocked(publicRequest.post)
-      .mockRejectedValueOnce(new Error('response-lost'))
-      .mockResolvedValue({
-        status: 200,
-        data: {
-          data: {...receipt, replayed: true},
-        },
-      } as never);
-    const view = await mountComposer('settings');
-    let reopened: Awaited<ReturnType<typeof mountComposer>> | undefined;
-    try {
-      await act(async () => {
-        view.current.setMessage(casePayload.message);
-        view.current.setIncludeDiagnostics(true);
-        await view.current.chooseScreenshot();
-        await drain();
-      });
-      await act(async () => {
-        await view.current.submit();
-        await drain();
-      });
-      expect(view.current.sent).toBe(false);
-      expect(view.current.error).toContain('تعذّر تأكيد وصول الرسالة');
-      await act(async () => {
-        view.renderer.unmount();
-        await drain();
-      });
-      jest.mocked(AsyncStorage.setItem).mockImplementation(originalSet);
-      reopened = await mountComposer('privacy');
-      expect(reopened.current.message).toBe(casePayload.message);
-      expect(reopened.current.attachment).toEqual(screenshot);
-      await act(async () => {
-        await reopened!.current.submit();
-        await drain();
-      });
-      expect(reopened.current.sent).toBe(true);
-      expect(reopened.current.receipt?.replayed).toBe(true);
-      const bodies = jest
-        .mocked(publicRequest.post)
-        .mock.calls.map(call =>
-          Object.fromEntries(
-            append.mock.calls.filter(
-              (_field, index) => append.mock.contexts[index] === call[1],
-            ),
-          ),
-        );
-      expect(bodies).toHaveLength(2);
-      bodies.forEach(body =>
-        expect(body).toEqual(
-          expect.objectContaining({
-            client_request_id: bodies[0].client_request_id,
-            screen_key: 'settings',
-            message: casePayload.message,
-            screenshot: {
-              uri: screenshot.uri,
-              type: screenshot.type,
-              name: screenshot.fileName,
-            },
-          }),
-        ),
-      );
-    } finally {
-      append.mockRestore();
-      jest.mocked(AsyncStorage.setItem).mockImplementation(originalSet);
-      await act(async () => {
-        view.renderer.unmount();
-        reopened?.renderer.unmount();
-        await drain();
-      });
-    }
-  });
-
   it('finishes an accepted reply when native draft cleanup never settles', async () => {
-    const view = await mountComposer();
+    const view = await mountReply();
     const cleanup = deferred<void>();
     try {
       await act(async () => {
-        await view.cases.reloadCases(caseId, {
-          publicId: caseId,
-          caseNumber: 'RKN12345',
-          createdAt: receipt.created_at,
-          attachments: [],
-          messages: [],
-          replayed: false,
-          status: 'new',
-        });
+        await view.cases.reloadCases();
         await drain();
       });
       await act(async () => {
@@ -1200,30 +766,8 @@ describe('support report and reply delivery', () => {
     }
   });
 
-  it.each([{}, 's'.repeat(65)])(
-    'rejects an invalid persisted source screen %p',
-    async sourceScreen => {
-      const draft = {
-        category: 'problem' as const,
-        message: casePayload.message,
-        includeDiagnostics: true,
-        sourceScreen: sourceScreen as string,
-        clientRequestId: '11111111-1111-4111-8111-000000000099',
-        updatedAt: Date.now(),
-      };
-      await originalSet(
-        '@rokn/product-feedback-draft/v1:user-1',
-        JSON.stringify(draft),
-      );
-      expect(await loadProductFeedbackDraft(mockBoundary)).toBeNull();
-      await expect(
-        saveProductFeedbackDraft(draft, mockBoundary),
-      ).rejects.toThrow('INVALID_FEEDBACK_DRAFT');
-    },
-  );
-
   it.each(
-    ['new', 'reply'].flatMap(kind =>
+    ['reply'].flatMap(kind =>
       ['failure', 'successful-retry'].map(outcome => [kind, outcome]),
     ),
   )(
@@ -1261,7 +805,7 @@ describe('support report and reply delivery', () => {
       jest
         .mocked(removeLearnerDraftFile)
         .mockImplementation(actualFiles.removeLearnerDraftFile);
-      let view: Awaited<ReturnType<typeof mountComposer>> | undefined;
+      let view: Awaited<ReturnType<typeof mountReply>> | undefined;
       try {
         mockBoundary = {scope: originalScope, epoch: mockBoundary.epoch + 1};
         const draft = {
@@ -1279,35 +823,25 @@ describe('support report and reply delivery', () => {
           updatedAt: Date.now(),
         };
         const savedDraft =
-          kind === 'reply'
-            ? {
+          {
                 attachment: draft.attachment,
                 clientRequestId: draft.clientRequestId,
                 message: draft.message,
-              }
-            : draft;
-        if (kind === 'reply') {
+              };
+        {
           await saveProductFeedbackReplyDraft(caseId, draft, mockBoundary);
-        } else await saveProductFeedbackDraft(draft, mockBoundary);
+        }
         const key =
-          kind === 'reply'
-            ? `@rokn/product-feedback-reply/v1:${caseId}:user-1`
-            : '@rokn/product-feedback-draft/v1:user-1';
+          `@rokn/product-feedback-reply/v1:${caseId}:user-1`;
         expect(JSON.parse((await originalGet(key))!)).toEqual(savedDraft);
-        view = await mountComposer();
-        if (kind === 'reply') {
+        view = await mountReply();
+        {
           await act(async () => {
-            await view!.cases.reloadCases(caseId, {
-              ...receipt,
-              caseNumber: receipt.case_number,
-              publicId: caseId,
-              createdAt: receipt.created_at,
-              replayed: false,
-            });
+            await view!.cases.reloadCases();
             await drain();
           });
           expect(view.cases.replyAttachment).toEqual(draft.attachment);
-        } else expect(view.current.attachment).toEqual(draft.attachment);
+        }
         jest
           .mocked(AsyncStorage.setItem)
           .mockImplementation(async (name, value) => {
@@ -1315,24 +849,21 @@ describe('support report and reply delivery', () => {
             return originalSet(name, value);
           });
         await act(async () => {
-          if (kind === 'reply') view!.cases.removeReplyScreenshot();
-          else view!.current.removeScreenshot();
+          view!.cases.removeReplyScreenshot();
           await drain();
         });
         await act(async () => {
           jest.advanceTimersByTime(300);
           await drain();
         });
-        if (kind === 'new') expect(view.current.draftSaveError).toBe(true);
+
         expect(JSON.parse((await originalGet(key))!)).toEqual(savedDraft);
         expect(nativeFiles.has(path)).toBe(true);
         expect(publicRequest.post).not.toHaveBeenCalled();
         if (outcome === 'successful-retry') {
           jest.mocked(AsyncStorage.setItem).mockImplementation(originalSet);
           await act(async () => {
-            if (kind === 'reply')
-              view!.cases.setReply(`${draft.message} تعديل`);
-            else view!.current.setMessage(`${draft.message} تعديل`);
+            view!.cases.setReply(`${draft.message} تعديل`);
             await drain();
           });
           await act(async () => {
@@ -1349,9 +880,7 @@ describe('support report and reply delivery', () => {
         await drain();
         jest.mocked(AsyncStorage.setItem).mockImplementation(originalSet);
         const restored =
-          kind === 'reply'
-            ? await loadProductFeedbackReplyDraft(caseId, mockBoundary)
-            : await loadProductFeedbackDraft(mockBoundary);
+          await loadProductFeedbackReplyDraft(caseId, mockBoundary);
         if (outcome === 'failure') {
           expect({exists: nativeFiles.has(path), restored}).toEqual({
             exists: true,
@@ -1375,10 +904,10 @@ describe('support report and reply delivery', () => {
     },
   );
 
-  it.each(['new', 'reply'])(
+  it.each(['reply'])(
     'blocks %s send through the real picker adapter and deferred private-copy boundary, then replays the prepared multipart snapshot',
     async kind => {
-      const {view, choose} = await mountAttachedDraft(kind);
+      const {view, choose} = await mountAttachedDraft();
       const copy = deferred<{uri: string; type: string; fileName: string}>();
       const selected = {
         uri: 'file:///draft/prepared.jpg',
@@ -1410,7 +939,7 @@ describe('support report and reply delivery', () => {
         .mockResolvedValue({status: 200, data: {data: casePayload}} as never);
       const append = jest.spyOn(FormData.prototype, 'append');
       const staleSend =
-        kind === 'reply' ? view.cases.sendReply : view.current.submit;
+        view.cases.sendReply;
       let choosing: Promise<void> | undefined;
       try {
         // Start and send in the same render, before the disabled UI can update.
@@ -1427,17 +956,12 @@ describe('support report and reply delivery', () => {
           mockBoundary,
         );
         expect(
-          kind === 'reply'
-            ? view.cases.replyAttachmentBusy
-            : view.current.preparingAttachment,
+          view.cases.replyAttachmentBusy,
         ).toBe(true);
-        expect(view.current.busy).toBe(false);
         expect(view.cases.replyBusy).toBe(false);
-        if (kind === 'new') expect(view.current.canSubmit).toBe(false);
+
         await act(async () => {
-          if (kind === 'reply')
-            view.cases.setReply('نص أحدث أثناء تجهيز الصورة');
-          else view.current.setMessage('نص أحدث أثناء تجهيز الصورة');
+          view.cases.setReply('نص أحدث أثناء تجهيز الصورة');
           await staleSend();
           await drain();
         });
@@ -1451,19 +975,13 @@ describe('support report and reply delivery', () => {
         });
         expect(publicRequest.post).toHaveBeenCalledTimes(1);
         expect(
-          kind === 'reply'
-            ? view.cases.replyAttachment
-            : view.current.attachment,
+          view.cases.replyAttachment,
         ).toEqual(selected);
         expect(
-          kind === 'reply'
-            ? view.cases.replyAttachmentBusy
-            : view.current.preparingAttachment,
+          view.cases.replyAttachmentBusy,
         ).toBe(false);
         await act(async () => {
-          await (kind === 'reply'
-            ? view.cases.sendReply()
-            : view.current.submit());
+          await (view.cases.sendReply());
           await drain();
         });
         const bodies = jest
@@ -1490,7 +1008,7 @@ describe('support report and reply delivery', () => {
           );
         }
         expect(jest.mocked(publicRequest.post).mock.calls[0][0]).toBe(
-          kind === 'reply' ? `feedback/${caseId}/messages` : 'feedback',
+          `feedback/${caseId}/messages`,
         );
       } finally {
         copy.resolve(selected);
@@ -1503,13 +1021,13 @@ describe('support report and reply delivery', () => {
   );
 
   it.each(
-    ['new', 'reply'].flatMap(kind =>
+    ['reply'].flatMap(kind =>
       ['active', 'unmounted'].map(owner => [kind, owner]),
     ),
   )(
     'keeps the %s saved image on copy failure and shows recovery only to the %s owner',
     async (kind, owner) => {
-      const {view, choose, attachment} = await mountAttachedDraft(kind);
+      const {view, choose, attachment} = await mountAttachedDraft();
       const copy = deferred<typeof attachment>();
       jest.mocked(launchImageLibrary).mockResolvedValueOnce({
         assets: [
@@ -1553,14 +1071,10 @@ describe('support report and reply delivery', () => {
         if (owner === 'active') {
           expect(alert).toHaveBeenCalledTimes(1);
           expect(
-            kind === 'reply'
-              ? view.cases.replyAttachmentBusy
-              : view.current.preparingAttachment,
+            view.cases.replyAttachmentBusy,
           ).toBe(false);
           expect(
-            kind === 'reply'
-              ? view.cases.replyAttachment
-              : view.current.attachment,
+            view.cases.replyAttachment,
           ).toEqual(attachment);
         } else expect(alert).not.toHaveBeenCalled();
         expect(publicRequest.post).not.toHaveBeenCalled();
@@ -1575,10 +1089,10 @@ describe('support report and reply delivery', () => {
     },
   );
 
-  it.each(['new', 'reply'])(
+  it.each(['reply'])(
     'unlocks the %s draft after cancelling selection without dropping its saved image or edited text',
     async kind => {
-      const {view, choose, attachment} = await mountAttachedDraft(kind);
+      const {view, choose, attachment} = await mountAttachedDraft();
       const picker = deferred<undefined>();
       jest
         .mocked(pickFeedbackScreenshot)
@@ -1590,29 +1104,22 @@ describe('support report and reply delivery', () => {
           await drain();
         });
         await act(async () => {
-          if (kind === 'reply') {
+          {
             view.cases.removeReplyScreenshot();
             view.cases.setReply('رد محفوظ أثناء اختيار الصورة');
-          } else {
-            view.current.removeScreenshot();
-            view.current.setMessage('رسالة محفوظة أثناء اختيار الصورة');
           }
           picker.resolve(undefined);
           await choosing;
           await drain();
         });
         expect(
-          kind === 'reply'
-            ? view.cases.replyAttachment
-            : view.current.attachment,
+          view.cases.replyAttachment,
         ).toEqual(attachment);
         expect(
-          kind === 'reply' ? view.cases.replyMessage : view.current.message,
+          view.cases.replyMessage,
         ).toContain('محفوظ');
         expect(
-          kind === 'reply'
-            ? view.cases.replyAttachmentBusy
-            : view.current.preparingAttachment,
+          view.cases.replyAttachmentBusy,
         ).toBe(false);
         expect(publicRequest.post).not.toHaveBeenCalled();
         expect(removeLearnerDraftFile).not.toHaveBeenCalled();
@@ -1625,10 +1132,10 @@ describe('support report and reply delivery', () => {
     },
   );
 
-  it.each(['new', 'reply'])(
+  it.each(['reply'])(
     'does not let an old account picker clear the next account %s preparation lock',
     async kind => {
-      const {view, choose} = await mountAttachedDraft(kind);
+      const {view, choose} = await mountAttachedDraft();
       const oldFile = {uri: 'file:///draft/old-owner.jpg', type: 'image/jpeg'};
       const newFile = {uri: 'file:///draft/new-owner.jpg', type: 'image/jpeg'};
       const oldPicker = deferred<typeof oldFile>();
@@ -1649,28 +1156,19 @@ describe('support report and reply delivery', () => {
           view.renderer.update(withQueryClient(<view.Harness />, feedbackClient));
           await drain();
         });
-        if (kind === 'reply') {
+        {
           await act(async () => {
-            await view.cases.reloadCases(caseId, {
-              ...receipt,
-              caseNumber: receipt.case_number,
-              publicId: caseId,
-              createdAt: receipt.created_at,
-              replayed: false,
-            });
+            await view.cases.reloadCases();
             await drain();
           });
         }
         await act(async () => {
-          if (kind === 'reply') view.cases.setReply('رد الحساب الجديد');
-          else view.current.setMessage('رسالة الحساب الجديد');
+          view.cases.setReply('رد الحساب الجديد');
           await drain();
         });
         await act(async () => {
           newChoosing =
-            kind === 'reply'
-              ? view.cases.chooseReplyScreenshot()
-              : view.current.chooseScreenshot();
+            view.cases.chooseReplyScreenshot();
           await drain();
         });
         await act(async () => {
@@ -1680,14 +1178,10 @@ describe('support report and reply delivery', () => {
         });
         expect(removeLearnerDraftFile).toHaveBeenCalledWith(oldFile);
         expect(
-          kind === 'reply'
-            ? view.cases.replyAttachmentBusy
-            : view.current.preparingAttachment,
+          view.cases.replyAttachmentBusy,
         ).toBe(true);
         await act(async () => {
-          await (kind === 'reply'
-            ? view.cases.sendReply()
-            : view.current.submit());
+          await (view.cases.sendReply());
           await drain();
         });
         expect(publicRequest.post).not.toHaveBeenCalled();
@@ -1697,15 +1191,11 @@ describe('support report and reply delivery', () => {
           await drain();
         });
         expect(
-          kind === 'reply'
-            ? view.cases.replyAttachment
-            : view.current.attachment,
+          view.cases.replyAttachment,
         ).toEqual(newFile);
         expect(removeLearnerDraftFile).not.toHaveBeenCalledWith(newFile);
         expect(
-          kind === 'reply'
-            ? view.cases.replyAttachmentBusy
-            : view.current.preparingAttachment,
+          view.cases.replyAttachmentBusy,
         ).toBe(false);
       } finally {
         oldPicker.resolve(oldFile);
@@ -1719,7 +1209,7 @@ describe('support report and reply delivery', () => {
   );
 
   it('keeps preparation on the selected support case when a previous case picker finishes late', async () => {
-    const {view, choose} = await mountAttachedDraft('reply');
+    const {view, choose} = await mountAttachedDraft();
     const secondCaseId = '01ARZ3NDEKTSV4RRFFQ69G5FB0';
     const secondPayload = {
       ...casePayload,
@@ -1727,15 +1217,7 @@ describe('support report and reply delivery', () => {
       case_number: 'RKN12346',
     };
     jest.mocked(publicRequest.get).mockImplementation(
-      async () =>
-        ({
-          data: {
-            data: {
-              items: [casePayload, secondPayload],
-              pagination: {current_page: 1, last_page: 1, has_more: false},
-            },
-          },
-        } as never),
+      async path => ({data: {data: path.endsWith(secondCaseId) ? secondPayload : casePayload}} as never),
     );
     const oldFile = {uri: 'file:///draft/first-case.jpg', type: 'image/jpeg'};
     const newFile = {uri: 'file:///draft/second-case.jpg', type: 'image/jpeg'};
@@ -1757,7 +1239,7 @@ describe('support report and reply delivery', () => {
         await drain();
       });
       await act(async () => {
-        view.cases.selectCase(secondCaseId);
+        view.routeTo(secondCaseId);
         await drain();
       });
       expect(view.cases.selectedCase?.publicId).toBe(secondCaseId);
@@ -1800,10 +1282,10 @@ describe('support report and reply delivery', () => {
     }
   });
 
-  it.each(['new', 'reply'])(
+  it.each(['reply'])(
     'releases superseded picks after the matching %s snapshot commits without releasing a newer pick',
     async kind => {
-      const {view, choose, key} = await mountAttachedDraft(kind);
+      const {view, choose, key} = await mountAttachedDraft();
       const firstPick = {uri: 'file:///draft/first.png', type: 'image/png'};
       const pendingPick = {uri: 'file:///draft/pending.png', type: 'image/png'};
       const newestPick = {uri: 'file:///draft/newest.png', type: 'image/png'};
@@ -1871,13 +1353,13 @@ describe('support report and reply delivery', () => {
   );
 
   it.each(
-    ['new', 'reply'].flatMap(kind =>
+    ['reply'].flatMap(kind =>
       ['cancel', 'unmount', 'account-change'].map(reason => [kind, reason]),
     ),
   )(
     'keeps the saved %s screenshot and discards only an unaccepted picker result after %s',
     async (kind, reason) => {
-      const {view, attachment, choose, key} = await mountAttachedDraft(kind);
+      const {view, attachment, choose, key} = await mountAttachedDraft();
       const selected = {uri: 'file:///draft/unaccepted.png', type: 'image/png'};
       const picker = deferred<typeof selected | undefined>();
       jest

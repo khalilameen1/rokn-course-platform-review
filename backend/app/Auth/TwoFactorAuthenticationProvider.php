@@ -4,34 +4,20 @@ declare(strict_types=1);
 
 namespace App\Auth;
 
+use Laravel\Fortify\TwoFactorAuthenticationProvider as FortifyProvider;
 use PragmaRX\Google2FA\Exceptions\Google2FAException;
-use PragmaRX\Google2FA\Google2FA;
 
-/**
- * Dashboard TOTP through pragmarx/google2fa, the engine Laravel Fortify ships.
- *
- * Shaped after Fortify's TwoFactorAuthenticationProvider (generateSecretKey,
- * qrCodeUrl, verify with a configurable window). Rokn's one difference: verify()
- * returns the matched time step and takes the step last accepted for the
- * account, because AdminMfaService records one-time use on the user row
- * under a lock instead of Fortify's cache entry.
- *
- * Secrets are 32 Base32 characters (RFC 4648, no padding), the same shape the
- * previous in-house generator produced, so enrolments made before this class
- * keep verifying.
- */
-final readonly class TwoFactorAuthenticationProvider
+/** Enforces one-time TOTP use under the staff account's database lock. */
+final class TwoFactorAuthenticationProvider extends FortifyProvider
 {
-    public function __construct(private Google2FA $engine) {}
-
-    public function generateSecretKey(): string
+    public function generateSecretKey(int $secretLength = 32): string
     {
-        return $this->engine->generateSecretKey();
+        return parent::generateSecretKey($secretLength);
     }
 
-    public function qrCodeUrl(string $companyName, string $companyEmail, string $secret): string
+    public function verify($secret, $code): bool
     {
-        return $this->engine->getQRCodeUrl($companyName, $companyEmail, $secret);
+        return $this->verifyStep($secret, $code) !== null;
     }
 
     /**
@@ -43,7 +29,7 @@ final readonly class TwoFactorAuthenticationProvider
      *
      * @throws Google2FAException when the secret is not a usable Base32 key
      */
-    public function verify(string $secret, string $code, ?int $lastUsedStep = null, ?int $timestamp = null): ?int
+    public function verifyStep(string $secret, string $code, ?int $lastUsedStep = null, ?int $timestamp = null): ?int
     {
         $code = trim($code);
         if (preg_match('/^[0-9]{6}$/D', $code) !== 1) {
@@ -58,23 +44,5 @@ final readonly class TwoFactorAuthenticationProvider
         $matched = $this->engine->verifyKeyNewer($secret, $code, $lastUsedStep ?? -1, null, $step);
 
         return is_int($matched) ? $matched : null;
-    }
-
-    /**
-     * Rokn recovery codes: twelve Base32 characters shown as XXXX-XXXX-XXXX.
-     *
-     * @return list<string>
-     */
-    public function generateRecoveryCodes(?int $count = null): array
-    {
-        $count ??= max(1, (int) config('admin_security.recovery_code_count', 10));
-
-        $codes = [];
-        for ($index = 0; $index < $count; $index++) {
-            $value = substr($this->engine->toBase32(random_bytes(8)), 0, 12);
-            $codes[] = implode('-', str_split($value, 4));
-        }
-
-        return $codes;
     }
 }

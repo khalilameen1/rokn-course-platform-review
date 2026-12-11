@@ -21,8 +21,8 @@ final class SettingRuntimeConfigCacheTest extends TestCase
         Schema::dropIfExists('settings');
         Schema::create('settings', function (Blueprint $table): void {
             $table->id();
-            $table->string('site_name_ar')->nullable();
-            $table->string('site_name_en')->nullable();
+            $table->string('currency_code')->nullable();
+            $table->string('bunny_storage_zone_name')->nullable();
             $table->text('bunny_api_key_secret')->nullable();
             $table->timestamps();
         });
@@ -36,33 +36,33 @@ final class SettingRuntimeConfigCacheTest extends TestCase
 
     public function test_projection_is_served_from_cache_on_later_requests(): void
     {
-        Setting::query()->create(['site_name_ar' => 'ركن', 'site_name_en' => 'Rokn']);
+        Setting::query()->create(['currency_code' => 'ركن', 'bunny_storage_zone_name' => 'Rokn']);
 
-        self::assertSame('ركن', Setting::runtimeConfig()['site_name_ar']);
+        self::assertSame('ركن', Setting::runtimeConfig()['currency_code']);
 
         // A new PHP-FPM request starts with empty static state.
         DatabaseCapabilities::flush();
         $queries = $this->settingsQueries(static fn () => Setting::runtimeConfig());
 
         self::assertSame([], $queries);
-        self::assertSame('Rokn', Setting::runtimeConfig()['site_name_en']);
+        self::assertSame('Rokn', Setting::runtimeConfig()['bunny_storage_zone_name']);
     }
 
     public function test_hidden_credentials_never_enter_the_cached_projection(): void
     {
-        Setting::query()->create(['site_name_ar' => 'ركن', 'bunny_api_key_secret' => 'secret-value']);
+        Setting::query()->create(['currency_code' => 'ركن', 'bunny_api_key_secret' => 'secret-value']);
 
         self::assertArrayNotHasKey('bunny_api_key_secret', Setting::runtimeConfig());
     }
 
     public function test_save_and_delete_invalidate_the_cached_projection(): void
     {
-        $setting = Setting::query()->create(['site_name_ar' => 'قديم']);
-        self::assertSame('قديم', Setting::runtimeConfig()['site_name_ar']);
+        $setting = Setting::query()->create(['currency_code' => 'قديم']);
+        self::assertSame('قديم', Setting::runtimeConfig()['currency_code']);
 
-        $setting->update(['site_name_ar' => 'جديد']);
+        $setting->update(['currency_code' => 'جديد']);
         DatabaseCapabilities::flush();
-        self::assertSame('جديد', Setting::runtimeConfig()['site_name_ar']);
+        self::assertSame('جديد', Setting::runtimeConfig()['currency_code']);
 
         $setting->delete();
         DatabaseCapabilities::flush();
@@ -71,14 +71,14 @@ final class SettingRuntimeConfigCacheTest extends TestCase
 
     public function test_migration_writes_are_visible_after_migrations_end(): void
     {
-        Setting::query()->create(['site_name_ar' => 'قبل']);
-        self::assertSame('قبل', Setting::runtimeConfig()['site_name_ar']);
+        Setting::query()->create(['currency_code' => 'قبل']);
+        self::assertSame('قبل', Setting::runtimeConfig()['currency_code']);
 
         // Data migrations use the query builder and fire no model events.
-        DB::table('settings')->update(['site_name_ar' => 'بعد']);
+        DB::table('settings')->update(['currency_code' => 'بعد']);
         event(new MigrationsEnded('up'));
 
-        self::assertSame('بعد', Setting::runtimeConfig()['site_name_ar']);
+        self::assertSame('بعد', Setting::runtimeConfig()['currency_code']);
     }
 
     public function test_missing_table_returns_empty_projection_without_caching_it(): void
@@ -88,12 +88,12 @@ final class SettingRuntimeConfigCacheTest extends TestCase
 
         Schema::create('settings', function (Blueprint $table): void {
             $table->id();
-            $table->string('site_name_ar')->nullable();
+            $table->string('currency_code')->nullable();
             $table->timestamps();
         });
-        DB::table('settings')->insert(['site_name_ar' => 'ركن']);
+        DB::table('settings')->insert(['currency_code' => 'ركن']);
 
-        self::assertSame('ركن', Setting::runtimeConfig()['site_name_ar']);
+        self::assertSame('ركن', Setting::runtimeConfig()['currency_code']);
     }
 
     /** @return list<string> */

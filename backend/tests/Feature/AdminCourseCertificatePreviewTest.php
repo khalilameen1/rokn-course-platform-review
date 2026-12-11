@@ -15,6 +15,7 @@ use App\Models\Project;
 use App\Models\User;
 use App\Services\CertificateArtworkRenderer;
 use App\Services\CertificateIssuanceSnapshotService;
+use App\Services\CoursePublishingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
@@ -115,7 +116,7 @@ final class AdminCourseCertificatePreviewTest extends TestCase
         self::assertSame('projects', $course->fresh()->certificate_text_template_key);
     }
 
-    public function test_unified_editor_preserves_each_saved_key_and_only_defaults_a_missing_key(): void
+    public function test_unified_editor_preserves_each_approved_saved_key(): void
     {
         foreach (['completion', 'knowledge', 'applied', 'skills', 'projects', null] as $key) {
             $course = new Course;
@@ -134,6 +135,35 @@ final class AdminCourseCertificatePreviewTest extends TestCase
             self::assertStringContainsString('معاينة الشهادة', $html);
             self::assertStringContainsString('المعاينة من آخر نسخة محفوظة', $html);
         }
+    }
+
+    public function test_saving_certificate_settings_repairs_an_unrecognized_course_key(): void
+    {
+        $course = $this->course('كورس في المسودة', 'unrecognized', true);
+        $publishing = app(CoursePublishingService::class);
+        $issue = 'احفظ إعدادات الشهادة قبل النشر.';
+        self::assertContains($issue, $publishing->audit($course)['issues']);
+
+        $html = view('admin.courses.partials.certificate-text-template', [
+            'course' => $course,
+            'errors' => new ViewErrorBag,
+        ])->render();
+        $form = new \DOMDocument;
+        $form->loadHTML('<?xml encoding="UTF-8">'.$html, LIBXML_NOERROR);
+        $key = (new \DOMXPath($form))->evaluate('string(//input[@name="certificate_text_template_key"]/@value)');
+        self::assertSame('completion', $key);
+        self::assertSame('unrecognized', $course->fresh()->certificate_text_template_key);
+
+        $this->asModerator();
+        $this->patchJson(route('admin.courses.update', $course), [
+            'authoring_version' => $course->authoring_version,
+            'certificate_text_template_key' => $key,
+            'publishing_intent' => 'save',
+        ])->assertOk()->assertJsonPath('saved', true);
+
+        $course->refresh();
+        self::assertSame('completion', $course->certificate_text_template_key);
+        self::assertNotContains($issue, $publishing->audit($course)['issues']);
     }
 
     public function test_invalid_image_parameter_is_rejected_without_issuing_a_certificate(): void
@@ -184,6 +214,18 @@ final class AdminCourseCertificatePreviewTest extends TestCase
         self::assertSame($beforeUserCount, User::query()->count());
         self::assertSame([], Storage::disk('public')->allFiles());
         self::assertSame('knowledge', $course->fresh()->certificate_text_template_key);
+    }
+
+    public function test_preview_falls_back_to_the_english_name_for_a_legacy_course(): void
+    {
+        $course = $this->course('', 'completion');
+        $course->forceFill(['name_en' => 'Legacy Course'])->save();
+        $this->asModerator();
+        $this->get(route('admin.courses.certificate-preview', $course))
+            ->assertOk()->assertViewHas('courseName', 'Legacy Course');
+        $this->get(route('admin.courses.certificate-preview', [$course, 'image' => 1]))
+            ->assertOk()->assertHeader('Content-Type', 'image/png');
+        self::assertSame(0, Certificate::query()->count());
     }
 
     private function asModerator(): void

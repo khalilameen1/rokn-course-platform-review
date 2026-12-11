@@ -39,6 +39,7 @@ const CourseCard = memo<CourseCardProps>(
 
     return (
       <Pressable
+        testID={isAvailable ? 'home-published-course' : undefined}
         accessibilityHint={
           isAvailable
             ? 'يفتح تفاصيل الكورس'

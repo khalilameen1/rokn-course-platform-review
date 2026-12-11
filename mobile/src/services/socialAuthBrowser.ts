@@ -1,8 +1,7 @@
-import * as Crypto from 'expo-crypto';
+import {createPkcePair} from './socialAuthPkce';
 import * as WebBrowser from 'expo-web-browser';
 import {Platform} from 'react-native';
 
-import {sha256Base64Url} from '../utils/sha256';
 import {serverNow} from '../utils/serverClock';
 import {openAndroidAuthSession} from './androidAuthSession';
 import {resumePendingSocialAuth} from './socialAuthCompletion';
@@ -19,14 +18,6 @@ import {
 import type {SocialAuthMethods, SocialProvider} from './socialAuthTypes';
 
 type BrowserProvider = Exclude<SocialProvider, 'apple'>;
-
-const createPkcePair = async () => {
-  const verifier = `${Crypto.randomUUID()}${Crypto.randomUUID()}`.replace(
-    /-/g,
-    '',
-  );
-  return {verifier, challenge: sha256Base64Url(verifier)};
-};
 
 const encodeQuery = (values: Record<string, string>) =>
   Object.entries(values)
@@ -86,6 +77,7 @@ export const startBrowserSocialAuth = async (
             authorizationUrl,
             returnUrl,
             pkce.challenge,
+            options.purpose ?? 'login',
           )
         : await WebBrowser.openAuthSessionAsync(authorizationUrl, returnUrl);
   } catch (error) {

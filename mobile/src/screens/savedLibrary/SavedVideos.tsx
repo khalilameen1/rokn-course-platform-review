@@ -1,10 +1,13 @@
+import {Chip} from 'react-native-paper';
 import {
   displayFolderName,
   EMPTY_WATCH_LATER_ID,
   limitSavedFolderName,
 } from '../../components/VideoPlayer/courseLearning/savedFolderNames';
 import {BookmarkIcon} from '../../components/ui/BookmarkIcon';
-import Svg, {Path} from 'react-native-svg';
+import Ellipsis from 'lucide-react-native/icons/ellipsis';
+import Plus from 'lucide-react-native/icons/plus';
+import X from 'lucide-react-native/icons/x';
 import {useNavigation} from '@react-navigation/native';
 import React from 'react';
 import {
@@ -23,6 +26,7 @@ import {
   formatAuthoredDisplayText,
   formatArabicNumber,
 } from '../../constants/arabicFormatting';
+import {learnerCopy} from '../../constants/learnerCopy';
 import {Palette, Spacing} from '../../constants/designSystem';
 import {openGuestLogin} from '../../navigation/journeyNavigation';
 import type {RootNavigation} from '../../navigation/types';
@@ -76,6 +80,7 @@ export default function SavedVideos({
 
   const [menu, setMenu] = React.useState(false);
   React.useEffect(() => setMenu(false), [activeFolderId]);
+  const FolderActionIcon = showCreateFolder ? X : Plus;
   let blockingStatus: React.ReactNode = null;
   if (
     !identityOwned ||
@@ -145,7 +150,9 @@ export default function SavedVideos({
             <TextInput
               accessibilityLabel="اسم القائمة الجديدة"
               autoFocus
-              onChangeText={text => setNewFolderName(limitSavedFolderName(text))}
+              onChangeText={text =>
+                setNewFolderName(limitSavedFolderName(text))
+              }
               onSubmitEditing={createFolder}
               placeholder="اسم القائمة"
               placeholderTextColor={Palette.textFaint}
@@ -183,73 +190,63 @@ export default function SavedVideos({
           contentContainerStyle={styles.folderChips}
           horizontal
           showsHorizontalScrollIndicator={false}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{selected: activeFolderId === 'all'}}
-            onPress={() => selectFolder('all')}
-            style={[
-              styles.folderChip,
-              activeFolderId === 'all' && styles.folderChipActive,
-            ]}>
-            <Text
-              style={[
-                styles.folderChipText,
-                activeFolderId === 'all' && styles.folderChipTextActive,
-              ]}>
-              الكل
-            </Text>
-          </Pressable>
-          {folderOptions.map(folder => {
-            const count = folderCounts.get(folder.id);
+          {[
+            {id: 'all', label: 'الكل'},
+            ...folderOptions.map(folder => {
+              const count = folderCounts.get(folder.id);
+              const name = formatAuthoredDisplayText(
+                displayFolderName(folder.name),
+              );
+              return {
+                id: folder.id,
+                label:
+                  count === undefined
+                    ? name
+                    : `${name} · ${formatArabicNumber(count)}`,
+              };
+            }),
+          ].map(({id, label}) => {
+            const selected = activeFolderId === id;
             return (
-              <Pressable
+              <Chip
+                key={id}
+                hitSlop={{top: 8, bottom: 8}}
+                selected={selected}
+                showSelectedCheck={false}
+                accessibilityLabel={label}
                 accessibilityRole="button"
-                accessibilityState={{selected: activeFolderId === folder.id}}
-                key={folder.id}
-                onPress={() => selectFolder(folder.id)}
-                style={[
-                  styles.folderChip,
-                  activeFolderId === folder.id && styles.folderChipActive,
+                onPress={() => selectFolder(id)}
+                style={[styles.folderChip, selected && styles.folderChipActive]}
+                textStyle={[
+                  styles.folderChipText,
+                  selected && styles.folderChipTextActive,
                 ]}>
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.folderChipText,
-                    activeFolderId === folder.id && styles.folderChipTextActive,
-                  ]}>
-                  {formatAuthoredDisplayText(displayFolderName(folder.name))}
-                  {count !== undefined ? ` · ${formatArabicNumber(count)}` : ''}
-                </Text>
-              </Pressable>
+                {label}
+              </Chip>
             );
           })}
         </ScrollView>
-        {activeFolderId !== 'all' && activeFolderId !== EMPTY_WATCH_LATER_ID && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="خيارات القائمة"
-            accessibilityState={{expanded: menu}}
-            onPress={() => setMenu(!menu)}
-            style={{
-              width: 48,
-              height: 48,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}>
-            <Svg width={24} height={24} viewBox="0 0 24 24">
-              <Path
-                d="M5 12h.2m6.7 0h.2m6.7 0h.2"
-                fill="none"
-                stroke={Palette.text}
-                strokeWidth={3}
-                strokeLinecap="round"
-              />
-            </Svg>
-          </Pressable>
-        )}
+        {activeFolderId !== 'all' &&
+          activeFolderId !== EMPTY_WATCH_LATER_ID && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="خيارات القائمة"
+              accessibilityState={{expanded: menu}}
+              onPress={() => setMenu(!menu)}
+              style={{
+                width: 48,
+                height: 48,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}>
+              <Ellipsis size={24} color={Palette.text} strokeWidth={3} />
+            </Pressable>
+          )}
       </View>
 
-      {activeFolderId !== 'all' && activeFolderId !== EMPTY_WATCH_LATER_ID && menu ? (
+      {activeFolderId !== 'all' &&
+      activeFolderId !== EMPTY_WATCH_LATER_ID &&
+      menu ? (
         <Pressable
           accessibilityLabel="حذف القائمة المحددة"
           accessibilityRole="button"
@@ -278,7 +275,9 @@ export default function SavedVideos({
       )}
 
       {deletingActiveFolder ? (
-        <Text accessibilityRole="text" style={styles.folderChipText}>جارٍ حذف القائمة</Text>
+        <Text accessibilityRole="text" style={styles.folderChipText}>
+          جارٍ حذف القائمة
+        </Text>
       ) : loading && !saved.length ? (
         <SavedLibrarySkeleton />
       ) : error && !saved.length ? (
@@ -297,7 +296,7 @@ export default function SavedVideos({
         />
       ) : !visibleSaved.length ? (
         <StatusView
-          description="بعد ما تحفظ درس اضغط غيّر واختار القائمة دي"
+          description={`بعد حفظ الدرس اختر «${learnerCopy.changeList}» ثم اختر هذه القائمة`}
           state="empty"
           title="القائمة دي فاضية"
         />
@@ -379,19 +378,7 @@ export default function SavedVideos({
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}>
-                    <Svg width={24} height={24} viewBox="0 0 24 24">
-                      <Path
-                        d={
-                          showCreateFolder
-                            ? 'M6 6l12 12M18 6L6 18'
-                            : 'M12 4v16M4 12h16'
-                        }
-                        fill="none"
-                        stroke={Palette.text}
-                        strokeWidth={1.8}
-                        strokeLinecap="round"
-                      />
-                    </Svg>
+                    <FolderActionIcon size={24} color={Palette.text} strokeWidth={1.8} />
                   </Pressable>
                 ),
               })

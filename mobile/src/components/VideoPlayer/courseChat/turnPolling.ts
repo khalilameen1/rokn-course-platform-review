@@ -1,5 +1,6 @@
 import {
   pollCourseAssistantTurn,
+  streamCourseAssistantTurn,
   type CourseAssistantTurnResponse,
 } from '../courseLearning/assistant';
 
@@ -75,7 +76,8 @@ export const pollAcceptedCourseChatTurn = async ({
         retryAfterSeconds: 1,
       };
     }
-    if (!status.offline && !status.admissionUnconfirmed) missingReadsRemaining = 0;
+    if (!status.offline && !status.admissionUnconfirmed)
+      missingReadsRemaining = 0;
     return status;
   };
   let response = statusDuringAdmission(initialResponse);
@@ -104,6 +106,35 @@ export const pollAcceptedCourseChatTurn = async ({
     isActive()
   ) {
     onPartial(latestPartialText);
+  }
+
+  while (
+    response.eventStream &&
+    response.code === 'chat_answer_in_progress' &&
+    isActive() &&
+    Date.now() < currentDeadline()
+  ) {
+    const openedAt = Date.now();
+    let received = false;
+    await streamCourseAssistantTurn(
+      clientRequestId,
+      isActive,
+      currentDeadline() - Date.now(),
+      next => {
+        received = true;
+        response = statusDuringAdmission(next);
+        if (!response.offline) lastReachableAt = Date.now();
+        onStatus(response);
+        if (response.partial && response.text.length > observedPartialLength) {
+          latestPartialText = response.text;
+          observedPartialLength = response.text.length;
+          onPartial(response.text);
+        }
+      },
+    ).catch(() => undefined);
+    // A healthy stream closes after six seconds. On early disconnect, recover
+    // the same turn through the bounded status loop instead of reconnecting in a spin.
+    if (!received || Date.now() - openedAt < 5000) break;
   }
 
   while (

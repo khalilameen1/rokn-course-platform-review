@@ -8,6 +8,7 @@ use App\Auth\AdminPermissionMatrix;
 use App\Filament\Support\ProductAnalyticsSchema;
 use App\Services\AdminProductAnalyticsReadService;
 use App\Support\ReportPeriod;
+use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
@@ -38,6 +39,15 @@ final class ProductAnalytics extends Page
     public static function canAccess(): bool
     {
         return app(AdminPermissionMatrix::class)->allows(auth('web')->user(), 'admin.product-analytics.index', 'GET');
+    }
+
+    protected function getHeaderActions(): array
+    {
+        $url = config('services.posthog.dashboard_url');
+
+        return filled($url)
+            ? [Action::make('journeys')->label('التصفح والشراء والمشاهدة في PostHog')->url($url)->openUrlInNewTab()]
+            : [];
     }
 
     public function mount(): void
@@ -71,8 +81,9 @@ final class ProductAnalytics extends Page
         abort_unless(self::canAccess(), 403);
         $this->appliedFilters = $this->form->getState();
         $this->cachedReport = null;
-        // The canonical identity may differ from an archived revision bookmark.
+        // The URL and selection must follow the same course as the report for revision bookmarks.
         $this->appliedFilters = $this->report()['filters'];
+        $this->filters = $this->appliedFilters;
         $this->cacheSchema('infolist', null);
     }
 
@@ -81,6 +92,7 @@ final class ProductAnalytics extends Page
         return $this->cachedReport ??= app(AdminProductAnalyticsReadService::class)->report(
             filled($this->appliedFilters['course_id'] ?? null) ? (int) $this->appliedFilters['course_id'] : null,
             $this->appliedFilters['period'],
+            app(AdminPermissionMatrix::class)->allowsCapability(auth('web')->user(), AdminPermissionMatrix::FINANCIAL_REPORTS),
         );
     }
 

@@ -23,8 +23,10 @@ export default {
   'Delete account': 'حذف الحساب',
   'Save your progress and saved items': 'احفظ تقدمك ومحفوظاتك',
   'Sign in': 'تسجيل الدخول',
-  'Learning notifications': 'إشعارات التعلّم',
-  'Reminder time': 'وقت التذكير',
+  'Device notifications': 'إشعارات الجهاز',
+  'Controls all Rokn notifications on your device':
+    'بيتحكم في كل إشعارات ركن اللي بتظهر على جهازك',
+  'Study reminder time': 'وقت تذكير المذاكرة',
   'Video quality': 'جودة الفيديو',
   'Continue where you left off': 'أكمل من آخر موضع شاهدته',
   'Watch history': 'سجل المشاهدة',

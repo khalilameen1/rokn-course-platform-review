@@ -20,8 +20,10 @@ export default {
   'Delete account': 'Delete account',
   'Save your progress and saved items': 'Save your progress and saved items',
   'Sign in': 'Sign in',
-  'Learning notifications': 'Learning notifications',
-  'Reminder time': 'Reminder time',
+  'Device notifications': 'Device notifications',
+  'Controls all Rokn notifications on your device':
+    'Controls all Rokn notifications on your device',
+  'Study reminder time': 'Study reminder time',
   'Video quality': 'Video quality',
   'Continue where you left off': 'Continue where you left off',
   'Watch history': 'Watch history',

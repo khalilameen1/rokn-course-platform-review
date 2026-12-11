@@ -1,5 +1,14 @@
-import {create} from 'filepond';
+import {create, FileStatus, registerPlugin} from 'filepond';
+import validateSize from 'filepond-plugin-file-validate-size';
+import imagePreview from 'filepond-plugin-image-preview';
 import arabic from 'filepond/locale/ar-ar.js';
+
+registerPlugin(imagePreview, validateSize);
+
+function selectedFile(pond) {
+    const item = pond.getFile();
+    return item?.status === FileStatus.IDLE ? item.file : null;
+}
 
 document.addEventListener('DOMContentLoaded', function () {
     const fileInput = document.getElementById('pdfFile');
@@ -8,18 +17,21 @@ document.addEventListener('DOMContentLoaded', function () {
     const error = form.querySelector('[data-picker-error]');
     const allowed = fileInput.accept.toLowerCase().split(',');
     const pond = create(fileInput, {
-        ...arabic, allowMultiple: false, instantUpload: false, allowProcess: false,
+        ...arabic, allowMultiple: false, instantUpload: false, allowProcess: false, allowImagePreview: false,
         labelIdle: 'اسحب الملف هنا أو <span class="filepond--label-action">اختر ملفًا</span>',
+        onerror() { error.textContent = ''; },
+        checkValidity: true,
+        fileSizeBase: 1024,
+        maxFileSize: Number(fileInput.dataset.maxBytes),
         beforeAddFile(item) {
             const name = item.filename.toLowerCase();
-            error.textContent = !allowed.some(ext => name.endsWith(ext)) ? 'اختر مستندًا أو صورة أو ملف ZIP من الأنواع المتاحة'
-                : item.fileSize > Number(fileInput.dataset.maxBytes) ? 'الحد الأقصى للملف هو ' + (Number(fileInput.dataset.maxBytes) / 1048576) + ' ميجابايت' : '';
+            error.textContent = !allowed.some(ext => name.endsWith(ext)) ? 'اختر مستندًا أو صورة أو ملف ZIP من الأنواع المتاحة' : '';
             return !error.textContent;
         },
     });
     form.addEventListener('formdata', ({formData}) => {
         formData.delete('pdf_file');
-        const file = pond.getFile()?.file;
+        const file = selectedFile(pond);
         if (file instanceof Blob && form.elements.source_type.value === 'upload') formData.append('pdf_file', file, file.name);
     });
     form.addEventListener('rokn:attachment-locked', e => { pond.disabled = e.detail || form.elements.source_type.value === 'external'; });
@@ -76,3 +88,44 @@ document.addEventListener('DOMContentLoaded', function () {
     syncStatus();
 });
 
+
+
+document.addEventListener('DOMContentLoaded', () => {
+    const input = document.querySelector('#studioCourseForm input[name="image"]');
+    if (!input?.form) return;
+    const form = input.form;
+    const error = form.querySelector('[data-course-cover-error]');
+    const allowed = input.accept.split(',');
+
+    const pond = create(input, {
+        ...arabic,
+        allowMultiple: false,
+        allowProcess: false,
+        storeAsFile: true,
+        instantUpload: false,
+        imagePreviewMaxHeight: 240,
+        onerror() { error.textContent = ''; },
+        checkValidity: true,
+        fileSizeBase: 1024,
+        maxFileSize: Number(input.dataset.maxBytes),
+        onaddfile(error) {
+            if (!error) form.dispatchEvent(new Event('change'));
+        },
+        beforeAddFile({file}) {
+            error.textContent = !allowed.includes(file.type) ? input.dataset.typeError : '';
+            return !error.textContent;
+        },
+    });
+
+    form.addEventListener('formdata', ({formData}) => {
+        formData.delete('image');
+        const file = selectedFile(pond);
+        if (file instanceof File) formData.append('image', file, file.name);
+    });
+    const reset = () => {
+        pond.removeFiles();
+        error.textContent = '';
+    };
+    form.addEventListener('reset', reset);
+    form.addEventListener('rokn:course-cover-saved', reset);
+});

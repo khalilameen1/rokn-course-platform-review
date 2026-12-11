@@ -57,6 +57,20 @@ final class FilamentCourseCodeDetailsWorkflowTest extends TestCase
         self::assertSame(31, $code->usages()->count());
     }
 
+    public function test_usage_history_distinguishes_a_student_without_a_name_from_a_deleted_account(): void
+    {
+        $code = $this->code();
+        $student = $this->user('client');
+        $code->usages()->create(['user_id' => $student->id, 'used_at' => now()]);
+        $history = fn () => Livewire::test(UsagesRelationManager::class, ['ownerRecord' => $code, 'pageClass' => ViewCourseCode::class]);
+
+        $history()->assertSee('مستخدم client')->assertSee($student->email);
+        $student->forceFill(['name' => null, 'name_ar' => null, 'name_en' => null])->save();
+        $history()->assertSee($student->email)->assertDontSee('حساب محذوف');
+        $student->delete();
+        $history()->assertSee('حساب محذوف')->assertDontSee($student->email);
+    }
+
     public function test_historical_partial_codes_show_actual_titles_without_calling_a_missing_relation(): void
     {
         $code = $this->code();

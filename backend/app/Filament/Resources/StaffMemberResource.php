@@ -13,11 +13,13 @@ use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Support\Exceptions\Halt;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
 /** @extends resource<StaffMember> */
@@ -62,7 +64,12 @@ final class StaffMemberResource extends Resource
                 Select::make('role_ids')->label('الأدوار')->options(fn (): array => app(StaffRoleService::class)->roles())->multiple()->required(),
             ])->fillForm(fn (?StaffMember $record): array => $record ? ['user_id' => $record->user_id, 'role_ids' => $record->roles->modelKeys(), 'original_roles' => $record->roles->modelKeys()] : [])
             ->action(function (array $data): void {
-                app(StaffRoleService::class)->assign(auth('web')->user(), (int) $data['user_id'], array_map('intval', $data['role_ids']), $data['original_roles'] ?? []);
+                try {
+                    app(StaffRoleService::class)->assign(auth('web')->user(), (int) $data['user_id'], array_map('intval', $data['role_ids']), $data['original_roles'] ?? []);
+                } catch (ValidationException $exception) {
+                    Notification::make()->title($exception->errors()['role_ids'][0])->warning()->send();
+                    throw new Halt;
+                }
                 Notification::make()->title('تم حفظ الصلاحيات')->success()->send();
             });
     }

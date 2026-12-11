@@ -22,17 +22,12 @@ final class PruneRateLimitEvents extends Command
 
         $before = now()->subDays(max(7, min(180, (int) $this->option('days'))));
         $deleted = 0;
-        do {
-            $ids = DB::table('rate_limit_events')
-                ->where('window_started_at', '<', $before)
-                ->orderBy('id')
-                ->limit(1000)
-                ->pluck('id');
-            $batch = $ids->isEmpty()
-                ? 0
-                : DB::table('rate_limit_events')->whereIn('id', $ids)->delete();
-            $deleted += $batch;
-        } while ($batch === 1000);
+        DB::table('rate_limit_events')
+            ->select('id')
+            ->where('window_started_at', '<', $before)
+            ->chunkById(1000, function ($rows) use (&$deleted): void {
+                $deleted += DB::table('rate_limit_events')->whereIn('id', $rows->pluck('id'))->delete();
+            });
 
         $this->info("Pruned {$deleted} rate-limit aggregate row(s).");
 

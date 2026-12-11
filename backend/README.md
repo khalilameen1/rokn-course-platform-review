@@ -106,3 +106,15 @@ The restore procedure, safety checks and required evidence are documented in
 first cutover to the reconciled migration baseline requires a completed restore
 drill; the disposable SQLite migration gate is not a substitute for restoring a
 real MySQL backup.
+
+## Course catalogue search
+
+The database serves catalogue searches by default. To enable the Scout index on a
+local Meilisearch instance start it with `--experimental-contains-filter` and set
+`SCOUT_DRIVER=meilisearch` and `MEILISEARCH_HOST` in the application environment.
+Run `php artisan courses:index-catalogue` once. The scheduler refreshes the index
+when the published catalogue changes. Requests use the database until an import
+completes for the current revision and while the index is unavailable.
+
+Set `ROKN_TEST_MEILI_PORT` to the loopback port of a disposable instance to run
+the integration case in `CourseDiscoveryArabicTest`. It creates its own index.

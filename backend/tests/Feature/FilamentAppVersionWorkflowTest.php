@@ -13,6 +13,7 @@ use App\Models\AppVersion;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -108,7 +109,7 @@ final class FilamentAppVersionWorkflowTest extends TestCase
         Livewire::test(EditAppVersion::class, ['record' => $legacy->id])->assertForbidden();
         Livewire::test(ListAppVersions::class)->callTableAction('toggleActive', $legacy);
         self::assertFalse($legacy->fresh()->is_active);
-        Livewire::test(ListAppVersions::class)->callTableAction('toggleActive', $legacy->fresh());
+        Livewire::test(ListAppVersions::class)->assertTableActionHidden('toggleActive', $legacy->fresh());
         self::assertFalse($legacy->fresh()->is_active);
         auth('web')->user()->forceFill(['role' => 'moderator'])->save();
         Livewire::test(ListAppVersions::class)->assertForbidden();
@@ -119,9 +120,37 @@ final class FilamentAppVersionWorkflowTest extends TestCase
     {
         $this->withoutMiddleware(RequireAdminMfa::class);
         $release = $this->release();
+        foreach (['store', 'update', 'destroy', 'toggle-active'] as $operation) {
+            self::assertFalse(Route::has('admin.app-versions.'.$operation));
+        }
         $this->get(route('admin.app-versions.index'))->assertRedirect(AppVersionResource::getUrl());
         $this->get(route('admin.app-versions.create'))->assertRedirect(AppVersionResource::getUrl('create'));
         $this->get(route('admin.app-versions.edit', $release))->assertRedirect(AppVersionResource::getUrl('edit', ['record' => $release->id]));
+    }
+
+    public function test_download_url_fits_the_full_dashboard_limit_and_round_trips_through_public_policy(): void
+    {
+        $base = 'https://rokn.app/app.apk?token=';
+        $url = str_pad($base, 2048, 'a');
+        $data = [...$this->payload('direct', 72), 'download_url' => $url];
+        Livewire::test(CreateAppVersion::class)->fillForm([...$data, 'download_url' => $url.'b'])
+            ->call('create')->assertHasFormErrors(['download_url']);
+        Livewire::test(CreateAppVersion::class)->fillForm($data)->call('create')->assertHasNoFormErrors();
+        self::assertSame($url, AppVersion::query()->sole()->download_url);
+        $this->postJson('/api/v1/app/check-version', ['platform' => 'android', 'version' => 71, 'distribution_channel' => 'direct'])
+            ->assertOk()->assertJsonPath('data.download_url', $url);
+    }
+
+    public function test_retired_store_settings_do_not_publish_links_after_release_deactivation(): void
+    {
+        $store = $this->payload('play', 71)['download_url'];
+        $settings = \App\Models\Setting::query()->firstOrNew([]);
+        $settings->forceFill(['android_app_url' => $store, 'ios_app_url' => 'https://apps.apple.com/app/id6819903074'])->save();
+        $release = $this->release();
+        $this->getJson('/api/v1/settings')->assertOk()->assertJsonPath('data.0.android_app_url', $store);
+        Livewire::test(ListAppVersions::class)->callTableAction('toggleActive', $release);
+        $this->getJson('/api/v1/settings')->assertOk()->assertJsonPath('data.0.android_app_url', null)->assertJsonPath('data.0.ios_app_url', null);
+        $this->get(route('landing'))->assertOk()->assertDontSee('data-channel="play"', false)->assertDontSee('data-channel="appstore"', false);
     }
 
     private function payload(string $channel, int $number): array

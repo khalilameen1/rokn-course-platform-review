@@ -50,9 +50,7 @@ Do not use `syncAdminPlans()` for this narrow rollout: that editor save intentio
 
 ## Promotions
 
-`settings.max_course_promotion_percent` is the combined percentage ceiling for earned coins and coupons. Its initial value is 20. The older `max_reward_contribution_per_course` remains an independently stored historical **coin amount**, not a percentage.
-
-Purchased coins are not promotional discounts. The checkout policy applies the combined allowance cumulatively across upgrades. The admin editor version includes the percentage so stale forms cannot overwrite a newer policy silently.
+On the first course purchase, each earned coin covers `settings.reward_coin_piastres` piastres, up to `settings.reward_discount_percent` of the price. The quote rounds the coin allowance down to whole coins. Purchased coins stay in the learner's wallet. Upgrades use the eligible difference in EGP and spend no coins. A submitted coupon receives `coupon_not_applicable`.
 
 ## Pricing controls
 

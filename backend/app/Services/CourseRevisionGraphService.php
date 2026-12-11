@@ -254,7 +254,25 @@ final readonly class CourseRevisionGraphService
     ): void {
         $live = DB::table('classification_course')->where('course_id', $canonical->id)
             ->pluck('classification_id')->map(fn ($id): int => (int) $id)->unique()->values();
-        $draft = DB::table('classification_course')->where('course_id', $archive->id)
+        $merged = $this->classificationsForPublication($revision, $canonical, $archive, $live);
+
+        DB::table('classification_course')->whereIn('course_id', [$canonical->id, $archive->id])->delete();
+        $this->insertPivotIds('classification_course', 'classification_id', (int) $canonical->id, $merged);
+        $this->insertPivotIds('classification_course', 'classification_id', (int) $archive->id, $live);
+    }
+
+    /**
+     * @param  Collection<int, int>|null  $live
+     * @return Collection<int, int>
+     */
+    public function classificationsForPublication(
+        CourseAuthoringRevision $revision,
+        Course $canonical,
+        Course $working,
+        ?Collection $live = null
+    ): Collection {
+        $live ??= $canonical->classifications()->pluck('classifications.id')->map(fn ($id): int => (int) $id);
+        $draft = DB::table('classification_course')->where('course_id', $working->id)
             ->pluck('classification_id')->map(fn ($id): int => (int) $id)->unique()->values();
         $base = DB::table('course_authoring_revision_entities')
             ->where('course_authoring_revision_id', $revision->id)
@@ -274,17 +292,13 @@ final readonly class CourseRevisionGraphService
             ])->status(409);
         }
 
-        $merged = $live->merge($draft)->merge($base)->unique()
+        return $live->merge($draft)->merge($base)->unique()
             ->filter(function (int $id) use ($base, $draft, $live): bool {
                 $baseHas = $base->contains($id);
                 $draftHas = $draft->contains($id);
 
                 return $draftHas !== $baseHas ? $draftHas : $live->contains($id);
             })->values();
-
-        DB::table('classification_course')->whereIn('course_id', [$canonical->id, $archive->id])->delete();
-        $this->insertPivotIds('classification_course', 'classification_id', (int) $canonical->id, $merged);
-        $this->insertPivotIds('classification_course', 'classification_id', (int) $archive->id, $live);
     }
 
     private function insertPivotIds(string $table, string $relatedColumn, int $courseId, Collection $ids): void

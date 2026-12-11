@@ -1,22 +1,24 @@
 @extends('layouts.landing')
 
-@section('title', $document['title'] . ' — ' . ($setting ? $setting->{'site_name_' . $locale} : 'Rokn'))
+@section('title', $document['title'] . ' — ' . ($setting?->{'site_name_' . $locale} ?: 'Rokn'))
 @section('meta_description', $document['meta_description'])
 
 @section('content')
     <div class="page-content legal-page">
         <h1>{{ $document['heading'] }}</h1>
         <article class="policy-content">
-            @if(!empty($managedBody))
-                @foreach(preg_split('/\R+/u', trim($managedBody)) as $paragraph)
-                    <p>{{ $paragraph }}</p>
-                @endforeach
+            @if($managedHtml !== null)
+                {!! $managedHtml !!}
             @else
                 @if(!empty($document['last_updated']))
                     <p class="terms-meta">{{ $document['last_updated'] }}</p>
                 @endif
-                <h2>{{ $document['intro_title'] }}</h2>
-                <p>{{ $document['intro_text'] }}</p>
+                @if(filled($document['intro_title'] ?? null))
+                    <h2>{{ $document['intro_title'] }}</h2>
+                @endif
+                @if(filled($document['intro_text'] ?? null))
+                    <p>{{ $document['intro_text'] }}</p>
+                @endif
                 @foreach($document['sections'] as $section)
                     <section>
                         <h2>{{ $section['title'] }}</h2>
@@ -25,7 +27,9 @@
                         @endforeach
                     </section>
                 @endforeach
-                <p class="policy-closing">{{ $document['closing'] }}</p>
+                @if(filled($document['closing'] ?? null))
+                    <p class="policy-closing">{{ $document['closing'] }}</p>
+                @endif
             @endif
         </article>
         <nav class="policy-links" aria-label="{{ $document['title'] }}">

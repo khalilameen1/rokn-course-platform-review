@@ -30,7 +30,7 @@ final class StudentProgressSchema
                     TextEntry::make('title')->label('الكورس')->columnSpanFull(),
                     TextEntry::make('percentage')->label('التقدم')->badge(), TextEntry::make('ratio')->label('الأقسام المكتملة'),
                     TextEntry::make('enrolled_at')->label('الالتحاق بتوقيت القاهرة')->dateTime('Y-m-d')->timezone(BusinessClock::timezoneName()),
-                    TextEntry::make('last_activity')->label('آخر نشاط بتوقيت القاهرة')->dateTime('Y-m-d H:i')->timezone(BusinessClock::timezoneName())->placeholder('—'),
+                    TextEntry::make('last_activity')->label('آخر تحديث للتقدم بتوقيت القاهرة')->dateTime('Y-m-d H:i')->timezone(BusinessClock::timezoneName())->placeholder('—'),
                     TextEntry::make('types')->label('حسب النوع')->columnSpanFull(),
                     RepeatableEntry::make('sections')->label('الأقسام')->columns(3)->schema([
                         TextEntry::make('title')->label('العنوان')->columnSpanFull(),

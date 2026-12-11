@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
-use App\Rules\BusinessDateTime;
 use App\Auth\AdminPermissionMatrix;
+use App\Rules\BusinessDateTime;
 use App\Services\AdminProductFeatureAuthoringService;
 use App\Services\ProductFeatureFlagService;
 use App\Support\BusinessClock;
@@ -65,8 +65,12 @@ final class ProductFeatureSwitches extends Page implements HasTable
             return $records;
         })->columns([
             TextColumn::make('label')->label('الميزة')->wrap()
-                ->description(fn (array $record): string => ! $record['enabled'] || $record['rollout_percentage'] === 0
-                    ? 'متوقفة' : 'مفعّلة · '.$record['rollout_percentage'].'٪ من المستخدمين'),
+                ->description(function (array $record): string {
+                    $state = ! $record['enabled'] || $record['rollout_percentage'] === 0
+                        ? 'متوقفة' : 'مفعّلة · '.$record['rollout_percentage'].'٪ من المستخدمين';
+
+                    return $record['expired'] ? $state.' · القرار انتهى والوضع الآمن ساري' : $state;
+                }),
             TextColumn::make('reason')->label('آخر قرار محفوظ')->wrap()->default('الإعداد الافتراضي')->visibleFrom('md')
                 ->description(fn (array $record): ?string => $record['owner']),
             TextColumn::make('expires_at')->label('انتهاء القرار بتوقيت القاهرة')

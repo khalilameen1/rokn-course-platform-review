@@ -7,6 +7,7 @@ export type SocialAuthMethods = {
   providers: SocialProvider[];
   authorizationUrls: Partial<Record<SocialProvider, string>>;
   authorizationApiUrl: string;
+  googleAndroid?: boolean;
   welcomeBonus: number | null;
   recommendedProvider: SocialProvider | null;
   recommendationText: string | null;

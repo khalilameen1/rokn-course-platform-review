@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedFrom": "Gradle releaseRuntimeClasspath artifact resolution",
   "configuration": "releaseRuntimeClasspath",
-  "dependencyCount": 260,
+  "dependencyCount": 266,
   "dependencies": [
     {
       "coordinate": "androidx.activity:activity-ktx:1.9.3",
@@ -1243,6 +1243,66 @@
       "reviewedAbsence": null
     },
     {
+      "coordinate": "androidx.credentials:credentials-play-services-auth:1.5.0",
+      "pomSha256": "2745d811313c5677032e0cf5617a15b1da9e1e1a1bf013f9f2e924a6cc5f2f08",
+      "pomLicenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt",
+          "distribution": "repo",
+          "selectedLicense": "Apache-2.0"
+        }
+      ],
+      "selectedLicenses": [
+        "Apache-2.0"
+      ],
+      "artifacts": [
+        {
+          "fileName": "credentials-play-services-auth-1.5.0.aar",
+          "type": "aar",
+          "sha256": "713644485b1cb44cc4e4f1aa76a9835cdfaaf855e11739b8b25c34d3f06b5ee4",
+          "size": 192376
+        }
+      ],
+      "owningNpmPackage": null,
+      "exactLicenseSelection": null,
+      "legalDocumentSha256s": [
+        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b",
+        "4bf96504d6e83ce5c6fc7167f1795d9ceaa68e70ab86bc5d08ab93184262bbbe"
+      ],
+      "reviewedAbsence": null
+    },
+    {
+      "coordinate": "androidx.credentials:credentials:1.5.0",
+      "pomSha256": "82517e0abdd6b5385b2eec2026af5f7e391049bdcd32970b16ffe3b2050b72df",
+      "pomLicenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt",
+          "distribution": "repo",
+          "selectedLicense": "Apache-2.0"
+        }
+      ],
+      "selectedLicenses": [
+        "Apache-2.0"
+      ],
+      "artifacts": [
+        {
+          "fileName": "credentials-1.5.0.aar",
+          "type": "aar",
+          "sha256": "00162f3d0244a42a8b9527f3cc6fb3bf36d655960c65b979bef250e5116f1453",
+          "size": 617567
+        }
+      ],
+      "owningNpmPackage": null,
+      "exactLicenseSelection": null,
+      "legalDocumentSha256s": [
+        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b",
+        "4bf96504d6e83ce5c6fc7167f1795d9ceaa68e70ab86bc5d08ab93184262bbbe"
+      ],
+      "reviewedAbsence": null
+    },
+    {
       "coordinate": "androidx.cursoradapter:cursoradapter:1.0.0",
       "pomSha256": "62d95c89850af21030b19f14d5f7ecd6d8bcc9a3014c59002ec99624caac8100",
       "pomLicenses": [
@@ -1698,6 +1758,36 @@
       "exactLicenseSelection": null,
       "legalDocumentSha256s": [
         "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b"
+      ],
+      "reviewedAbsence": null
+    },
+    {
+      "coordinate": "androidx.dynamicanimation:dynamicanimation-ktx:1.1.0",
+      "pomSha256": "9badb55aaf1983f85b4881b16ddcd4e526ebd56f4f117460e259232f73732a90",
+      "pomLicenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt",
+          "distribution": "repo",
+          "selectedLicense": "Apache-2.0"
+        }
+      ],
+      "selectedLicenses": [
+        "Apache-2.0"
+      ],
+      "artifacts": [
+        {
+          "fileName": "dynamicanimation-ktx-1.1.0.aar",
+          "type": "aar",
+          "sha256": "ec770cab446ca032682bc10a679f7ddde37a821b2b79d610604c6aecafaf9673",
+          "size": 8591
+        }
+      ],
+      "owningNpmPackage": null,
+      "exactLicenseSelection": null,
+      "legalDocumentSha256s": [
+        "283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b",
+        "4bf96504d6e83ce5c6fc7167f1795d9ceaa68e70ab86bc5d08ab93184262bbbe"
       ],
       "reviewedAbsence": null
     },
@@ -5094,6 +5184,33 @@
       "reviewedAbsence": "Google Play services artifact reviewed under the Google APIs/Android SDK terms; its resolved artifact and POM publish no standalone legal file."
     },
     {
+      "coordinate": "com.google.android.gms:play-services-auth-blockstore:16.4.0",
+      "pomSha256": "0b2d13c0ad3d5142085c3a455f239419dffd4867cb41fce313d5c2c0de5cc475",
+      "pomLicenses": [
+        {
+          "name": "Android Software Development Kit License",
+          "url": "https://developer.android.com/studio/terms.html",
+          "distribution": "repo",
+          "selectedLicense": "LicenseRef-Android-SDK"
+        }
+      ],
+      "selectedLicenses": [
+        "LicenseRef-Android-SDK"
+      ],
+      "artifacts": [
+        {
+          "fileName": "play-services-auth-blockstore-16.4.0.aar",
+          "type": "aar",
+          "sha256": "7e70f20ca8710a783bfbdb268b35603105089e55134313c977e5ba6a0fae4938",
+          "size": 132536
+        }
+      ],
+      "owningNpmPackage": null,
+      "exactLicenseSelection": null,
+      "legalDocumentSha256s": [],
+      "reviewedAbsence": "The POM links the Android SDK License. The AAR includes third-party notices and no separate license for the Google component itself."
+    },
+    {
       "coordinate": "com.google.android.gms:play-services-auth:21.5.0",
       "pomSha256": "b84f30bc76b3be93f823afda7b94f6986ffc8af955a8afdd4f5dd7fe9d1ebad0",
       "pomLicenses": [
@@ -5202,8 +5319,8 @@
       "reviewedAbsence": "Google Play services artifact reviewed under the Google APIs/Android SDK terms; its resolved artifact and POM publish no standalone legal file."
     },
     {
-      "coordinate": "com.google.android.gms:play-services-fido:20.0.1",
-      "pomSha256": "f2e38c39d300961c9ab771a4e3c781aab18e7cf547450846682a0a81eb30ce88",
+      "coordinate": "com.google.android.gms:play-services-fido:21.0.0",
+      "pomSha256": "232d7f09fb0e5975796eaaa4576d0b3728b36563ac537ec21dd381d773932fa6",
       "pomLicenses": [
         {
           "name": "Android Software Development Kit License",
@@ -5217,16 +5334,43 @@
       ],
       "artifacts": [
         {
-          "fileName": "play-services-fido-20.0.1.aar",
+          "fileName": "play-services-fido-21.0.0.aar",
           "type": "aar",
-          "sha256": "b3526f0caedaa96c526cc4c9ba94b229dad5afe31f32f46f6cd668a03624fd42",
-          "size": 298039
+          "sha256": "e5c10dad0192a37768a412650567e2e3457c7092b00dd8c11ec97bc36f8fa860",
+          "size": 430273
         }
       ],
       "owningNpmPackage": null,
       "exactLicenseSelection": null,
       "legalDocumentSha256s": [],
-      "reviewedAbsence": "Google Play services artifact reviewed under the Google APIs/Android SDK terms; its resolved artifact and POM publish no standalone legal file."
+      "reviewedAbsence": "The POM links the Android SDK License. The AAR includes third-party notices and no separate license for the Google component itself."
+    },
+    {
+      "coordinate": "com.google.android.gms:play-services-identity-credentials:16.0.0-alpha02",
+      "pomSha256": "9c007787a411a93b791179d5fe17eb9aac561504b1c4729b63ca6ca9592e372a",
+      "pomLicenses": [
+        {
+          "name": "Android Software Development Kit License",
+          "url": "https://developer.android.com/studio/terms.html",
+          "distribution": "repo",
+          "selectedLicense": "LicenseRef-Android-SDK"
+        }
+      ],
+      "selectedLicenses": [
+        "LicenseRef-Android-SDK"
+      ],
+      "artifacts": [
+        {
+          "fileName": "play-services-identity-credentials-16.0.0-alpha02.aar",
+          "type": "aar",
+          "sha256": "3c335a99839f86ea11b6fac7b0eebf60fdc428b038df3326c930c4ce6262504b",
+          "size": 130483
+        }
+      ],
+      "owningNpmPackage": null,
+      "exactLicenseSelection": null,
+      "legalDocumentSha256s": [],
+      "reviewedAbsence": "The POM links the Android SDK License. The AAR includes third-party notices and no separate license for the Google component itself."
     },
     {
       "coordinate": "com.google.android.gms:play-services-location:19.0.0",
@@ -5335,6 +5479,33 @@
       "exactLicenseSelection": null,
       "legalDocumentSha256s": [],
       "reviewedAbsence": "Google Play services artifact reviewed under the Google APIs/Android SDK terms; its resolved artifact and POM publish no standalone legal file."
+    },
+    {
+      "coordinate": "com.google.android.libraries.identity.googleid:googleid:1.1.1",
+      "pomSha256": "02748e4194bbe52d389f934c538355c35fa17facd53724c232b47d7690479773",
+      "pomLicenses": [
+        {
+          "name": "Android Software Development Kit License",
+          "url": "https://developer.android.com/studio/terms.html",
+          "distribution": "repo",
+          "selectedLicense": "LicenseRef-Android-SDK"
+        }
+      ],
+      "selectedLicenses": [
+        "LicenseRef-Android-SDK"
+      ],
+      "artifacts": [
+        {
+          "fileName": "googleid-1.1.1.aar",
+          "type": "aar",
+          "sha256": "0299fc0e5218b5c76623ef8cbebb9fbd164d03ed4b487b418de9a34f2be98db9",
+          "size": 91755
+        }
+      ],
+      "owningNpmPackage": null,
+      "exactLicenseSelection": null,
+      "legalDocumentSha256s": [],
+      "reviewedAbsence": "The POM links the Android SDK License. The AAR includes third-party notices and no separate license for the Google component itself."
     },
     {
       "coordinate": "com.google.android.material:material:1.13.0",
@@ -7647,22 +7818,6 @@
       ]
     },
     {
-      "coordinate": "gradle-project:::react-native-google-signin_google-signin",
-      "buildPath": ":",
-      "displayName": "project :react-native-google-signin_google-signin",
-      "projectPath": ":react-native-google-signin_google-signin",
-      "classification": "npm-production-source-project",
-      "npmCoordinate": "@react-native-google-signin/google-signin@16.1.2",
-      "npmIntegrity": "sha512-1hf4pRmpnS5t0dHtqU72Q1FmWzsCZR2Sm3uVQbbfMKeNPl5TKjpAsP6F8QTZ9L+Q6Cnn9tL9BXpDCb1nyutdCQ==",
-      "selectedLicenses": [
-        "MIT"
-      ],
-      "legalDocumentSha256s": [
-        "8f08c824b2bb54eda2b6ee6053d2eeed46877b3b7b2ef3f60fc2b9fa580f54b2",
-        "f1a3c53ad33fb021326fcb7764df848688bd93f1a4d9e415d9d4ff01f4ca1b32"
-      ]
-    },
-    {
       "coordinate": "gradle-project:::react-native-image-picker",
       "buildPath": ":",
       "displayName": "project :react-native-image-picker",
@@ -7675,6 +7830,22 @@
       ],
       "legalDocumentSha256s": [
         "212dbf14b113759356207347826f21ac3c81151943fdb89ce25da5dc6214831c",
+        "8f08c824b2bb54eda2b6ee6053d2eeed46877b3b7b2ef3f60fc2b9fa580f54b2"
+      ]
+    },
+    {
+      "coordinate": "gradle-project:::react-native-keyboard-controller",
+      "buildPath": ":",
+      "displayName": "project :react-native-keyboard-controller",
+      "projectPath": ":react-native-keyboard-controller",
+      "classification": "npm-production-source-project",
+      "npmCoordinate": "react-native-keyboard-controller@1.20.7",
+      "npmIntegrity": "sha512-G8S5jz1FufPrcL1vPtReATx+jJhT/j+sTqxMIb30b1z7cYEfMlkIzOCyaHgf6IMB2KA9uBmnA5M6ve2A9Ou4kw==",
+      "selectedLicenses": [
+        "MIT"
+      ],
+      "legalDocumentSha256s": [
+        "53a5febacd8d261babd140312796e68df45114d84f48f69f7084999b318c85d5",
         "8f08c824b2bb54eda2b6ee6053d2eeed46877b3b7b2ef3f60fc2b9fa580f54b2"
       ]
     },
@@ -7842,8 +8013,8 @@
   "unresolvedDependencyCount": 0,
   "unclassifiedLocalFileCount": 0,
   "unclassifiedResolvedArtifactCount": 0,
-  "resolvedArtifactCount": 251,
-  "moduleArtifactCount": 226,
+  "resolvedArtifactCount": 257,
+  "moduleArtifactCount": 232,
   "projectArtifactCount": 25,
   "documents": [
     {
@@ -8053,8 +8224,20 @@
           "path": "META-INF/androidx/core/core/LICENSE.txt"
         },
         {
+          "source": "androidx.credentials:credentials-play-services-auth:1.5.0/credentials-play-services-auth-1.5.0.aar",
+          "path": "META-INF/androidx/credentials/credentials-play-services-auth/LICENSE.txt"
+        },
+        {
+          "source": "androidx.credentials:credentials:1.5.0/credentials-1.5.0.aar",
+          "path": "META-INF/androidx/credentials/credentials/LICENSE.txt"
+        },
+        {
           "source": "androidx.documentfile:documentfile:1.1.0/documentfile-1.1.0.aar",
           "path": "META-INF/androidx/documentfile/documentfile/LICENSE.txt"
+        },
+        {
+          "source": "androidx.dynamicanimation:dynamicanimation-ktx:1.1.0/dynamicanimation-ktx-1.1.0.aar",
+          "path": "META-INF/androidx/dynamicanimation/dynamicanimation-ktx/LICENSE.txt"
         },
         {
           "source": "androidx.dynamicanimation:dynamicanimation:1.1.0/dynamicanimation-1.1.0.aar",
@@ -8139,6 +8322,16 @@
         {
           "source": "androidx.window:window:1.5.0/window-1.5.0.aar",
           "path": "META-INF/androidx/window/window/LICENSE.txt"
+        }
+      ]
+    },
+    {
+      "sha256": "53a5febacd8d261babd140312796e68df45114d84f48f69f7084999b318c85d5",
+      "text": "MIT License\n\nCopyright (c) 2021 Kiryl Ziusko\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+      "sources": [
+        {
+          "source": "npm:react-native-keyboard-controller@1.20.7",
+          "path": "LICENSE"
         }
       ]
     },
@@ -8276,16 +8469,6 @@
       "sources": [
         {
           "source": "npm:react-native-worklets@0.7.4",
-          "path": "LICENSE"
-        }
-      ]
-    },
-    {
-      "sha256": "f1a3c53ad33fb021326fcb7764df848688bd93f1a4d9e415d9d4ff01f4ca1b32",
-      "text": "The MIT License (MIT)\n\nCopyright (c) 2015 Apptailor\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
-      "sources": [
-        {
-          "source": "npm:@react-native-google-signin/google-signin@16.1.2",
           "path": "LICENSE"
         }
       ]

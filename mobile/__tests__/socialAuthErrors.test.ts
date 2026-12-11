@@ -38,9 +38,7 @@ describe('social auth failure presentation', () => {
       `الاتصال بطيء\n${learnerCopy.retry}`,
     );
     expect(
-      socialAuthFailureCode(
-        new Error('SESSION_STORAGE_UNAVAILABLE_DEADLINE'),
-      ),
+      socialAuthFailureCode(new Error('SESSION_STORAGE_UNAVAILABLE_DEADLINE')),
     ).toBe('SESSION_STORAGE_UNAVAILABLE_DEADLINE');
     expect(socialAuthMessage('SESSION_STORAGE_UNAVAILABLE_DEADLINE')).toBe(
       'تعذّر حفظ تسجيل الدخول\nأغلق التطبيق وافتحه ثم حاول',
@@ -60,6 +58,16 @@ describe('social auth failure presentation', () => {
     );
     expect(socialAuthMessage('SOCIAL_PROVIDER_UNAVAILABLE')).toBe(
       `تعذّر الوصول إلى الحساب\n${learnerCopy.retry}`,
+    );
+  });
+
+  it('directs dashboard staff to their sign-in instead of asking them to retry', () => {
+    const code = socialAuthFailureCode({
+      status: 403,
+      data: {code: 'staff_sign_in_required'},
+    });
+    expect(socialAuthMessage(code)).toBe(
+      'لو بتدخل بحساب فريق ركن استخدم لوحة التحكم',
     );
   });
 });

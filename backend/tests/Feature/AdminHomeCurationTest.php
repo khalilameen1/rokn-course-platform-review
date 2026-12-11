@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\ClassificationResource\Pages\CreateClassification;
 use App\Filament\Resources\ClassificationResource\Pages\EditClassification;
 use App\Filament\Resources\ClassificationResource\Pages\ListClassifications;
 use App\Http\Middleware\RequireAdminMfa;
@@ -15,12 +16,13 @@ use App\Models\CourseModule;
 use App\Models\CourseSection;
 use App\Models\Lesson;
 use App\Models\User;
+use App\Services\AdminClassificationAuthoringService;
 use App\Services\CourseStagedAuthoringService;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Support\RecordsRowLocks;
@@ -45,6 +47,7 @@ final class AdminHomeCurationTest extends TestCase
         ])->save();
         $this->withoutMiddleware(RequireAdminMfa::class);
         $this->actingAs($this->administrator, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
     }
 
     public function test_a_published_course_can_be_selected_in_more_than_one_home_row(): void
@@ -52,22 +55,20 @@ final class AdminHomeCurationTest extends TestCase
         $course = $this->publishedCourse('كورس مشترك', 20);
         $other = $this->publishedCourse('كورس ثان', 10);
 
-        $this->post(route('admin.classifications.store'), [
+        Livewire::test(CreateClassification::class)->fillForm([
             'name_ar' => 'الأكثر مشاهدة',
             'name_en' => 'Most watched',
-            'show_on_home' => '1',
+            'show_on_home' => true,
             'home_order' => 20,
             'course_ids' => [$course->id, $other->id],
-            'authoring_request_id' => (string) Str::uuid(),
-        ])->assertRedirect(route('admin.classifications.index'));
-        $this->post(route('admin.classifications.store'), [
+        ])->call('create')->assertHasNoFormErrors();
+        Livewire::test(CreateClassification::class)->fillForm([
             'name_ar' => 'اختيارات ركن',
             'name_en' => 'Rokn picks',
-            'show_on_home' => '1',
+            'show_on_home' => true,
             'home_order' => 10,
             'course_ids' => [$course->id],
-            'authoring_request_id' => (string) Str::uuid(),
-        ])->assertRedirect(route('admin.classifications.index'));
+        ])->call('create')->assertHasNoFormErrors();
 
         $first = Classification::query()->where('name_en', 'Most watched')->firstOrFail();
         $second = Classification::query()->where('name_en', 'Rokn picks')->firstOrFail();
@@ -113,29 +114,12 @@ final class AdminHomeCurationTest extends TestCase
         $row->courses()->sync([$selected->id]);
 
         $edit = $this->rowEditor($row);
-        $editorVersion = (string) $edit->get('editorVersion');
-
         $row->courses()->sync([$newerSelection->id]);
-        $this->put(route('admin.classifications.update', $row), [
-            'name_ar' => 'صف',
-            'name_en' => 'Row',
-            'show_on_home' => '1',
-            'home_order' => 10,
-            'course_ids' => [$selected->id],
-            'editor_version' => $editorVersion,
-        ])->assertSessionHasErrors('editor_version');
+        $edit->fillForm(['course_ids' => [$selected->id]])->call('save')->assertNotified('تغير الصف أثناء التعديل');
         self::assertSame([$newerSelection->id], $row->courses()->pluck('courses.id')->all());
 
         $freshEdit = $this->rowEditor($row);
-        $freshVersion = (string) $freshEdit->get('editorVersion');
-        $this->put(route('admin.classifications.update', $row), [
-            'name_ar' => 'صف',
-            'name_en' => 'Row',
-            'show_on_home' => '1',
-            'home_order' => 10,
-            'course_ids' => [$draft->id],
-            'editor_version' => $freshVersion,
-        ])->assertSessionHasErrors('course_ids');
+        $freshEdit->fillForm(['course_ids' => [$draft->id]])->call('save')->assertHasFormErrors(['course_ids.0']);
         self::assertSame([$newerSelection->id], $row->courses()->pluck('courses.id')->all());
     }
 
@@ -152,7 +136,6 @@ final class AdminHomeCurationTest extends TestCase
 
         $editor = $this->rowEditor($row);
         $this->assertChoices($editor, $visible, $hidden);
-        $editorVersion = (string) $editor->get('editorVersion');
 
         $before = $this->getJson('/api/v1/courses/list?per_page=50')->assertOk();
         $beforeRevision = (int) $before->json('data.catalogue_revision');
@@ -165,14 +148,7 @@ final class AdminHomeCurationTest extends TestCase
         // This changes the pivot membership only. The row's own fields remain
         // identical, so the assertion below proves its saved/after-commit
         // invalidation also covers the curated course list.
-        $this->put(route('admin.classifications.update', $row), [
-            'name_ar' => 'قريبًا على ركن',
-            'name_en' => 'Coming soon',
-            'show_on_home' => '1',
-            'home_order' => 30,
-            'course_ids' => [$visible->id],
-            'editor_version' => $editorVersion,
-        ])->assertRedirect(route('admin.classifications.index'));
+        $editor->fillForm(['course_ids' => [$visible->id]])->call('save')->assertHasNoFormErrors();
 
         $after = $this->getJson('/api/v1/courses/list?per_page=50')->assertOk();
         $afterRevision = (int) $after->json('data.catalogue_revision');
@@ -213,14 +189,12 @@ final class AdminHomeCurationTest extends TestCase
         });
 
         $locks = $this->recordLocks(function () use ($row, $requested, $editorVersion): void {
-            $this->put(route('admin.classifications.update', $row), [
-                'name_ar' => 'صف متزامن',
-                'name_en' => 'Concurrent row',
-                'show_on_home' => '1',
-                'home_order' => 10,
-                'course_ids' => [$requested->id],
-                'editor_version' => $editorVersion,
-            ])->assertRedirect(route('admin.classifications.index'));
+            app(AdminClassificationAuthoringService::class)->update(
+                $row,
+                [],
+                [$requested->id],
+                $editorVersion
+            );
         });
 
         $orderedIds = collect([$current->id, $requested->id])->sort()->values()->all();
@@ -272,15 +246,7 @@ final class AdminHomeCurationTest extends TestCase
             [$canonical->id],
             array_map('intval', $edit->get('data.course_ids'))
         );
-        $editorVersion = (string) $edit->get('editorVersion');
-        $this->put(route('admin.classifications.update', $row), [
-            'name_ar' => 'صف محفوظ',
-            'name_en' => 'Preserved row',
-            'show_on_home' => '1',
-            'home_order' => 10,
-            'course_ids' => [$canonical->id],
-            'editor_version' => $editorVersion,
-        ])->assertRedirect(route('admin.classifications.index'));
+        $edit->fillForm(['course_ids' => [$canonical->id]])->call('save')->assertHasNoFormErrors();
 
         self::assertTrue(DB::table('classification_course')
             ->where('classification_id', $row->id)
@@ -311,14 +277,7 @@ final class AdminHomeCurationTest extends TestCase
         $this->assertChoices($edit, $visible, $hidden);
         self::assertSame([$visible->id], array_map('intval', $edit->get('data.course_ids')));
 
-        $this->put(route('admin.classifications.update', $row), [
-            'name_ar' => 'صف يحتفظ بالتصنيف بعد التعديل',
-            'name_en' => 'Preserved taxonomy',
-            'show_on_home' => '1',
-            'home_order' => 10,
-            'course_ids' => [$visible->id],
-            'editor_version' => (string) $edit->get('editorVersion'),
-        ])->assertRedirect(route('admin.classifications.index'));
+        $edit->fillForm(['name_ar' => 'صف يحتفظ بالتصنيف بعد التعديل', 'course_ids' => [$visible->id]])->call('save')->assertHasNoFormErrors();
 
         self::assertEqualsCanonicalizing(
             [$visible->id, $hidden->id],
@@ -346,14 +305,7 @@ final class AdminHomeCurationTest extends TestCase
         $draft = app(CourseStagedAuthoringService::class)->draftFor($course);
         $edit = $this->rowEditor($row);
 
-        $this->put(route('admin.classifications.update', $row), [
-            'name_ar' => $row->name_ar,
-            'name_en' => $row->name_en,
-            'show_on_home' => '1',
-            'home_order' => 10,
-            'course_ids' => [],
-            'editor_version' => (string) $edit->get('editorVersion'),
-        ])->assertRedirect(route('admin.classifications.index'));
+        $edit->fillForm(['course_ids' => []])->call('save')->assertHasNoFormErrors();
         $index = $this->rowList();
         self::assertSame(0, (int) $index->instance()->getTableRecords()
             ->firstWhere('id', $row->id)->home_courses_count);
@@ -363,9 +315,7 @@ final class AdminHomeCurationTest extends TestCase
         DB::listen(static function ($query) use (&$queries): void {
             $queries[] = strtolower($query->sql);
         });
-        $this->delete(route('admin.classifications.destroy', $row))
-            ->assertRedirect(route('admin.classifications.index'))
-            ->assertSessionMissing('error');
+        self::assertTrue(app(AdminClassificationAuthoringService::class)->delete($row));
 
         $this->assertDatabaseMissing('classifications', ['id' => $row->id]);
         $this->assertDatabaseMissing('classification_course', ['classification_id' => $row->id]);
@@ -406,15 +356,17 @@ final class AdminHomeCurationTest extends TestCase
             }
         });
 
-        $this->delete(route('admin.classifications.destroy', $row))
-            ->assertSessionHasErrors('classification');
+        try {
+            app(AdminClassificationAuthoringService::class)->delete($row);
+            self::fail('A changed membership must stop deletion.');
+        } catch (ValidationException $error) {
+            self::assertArrayHasKey('classification', $error->errors());
+        }
         self::assertTrue($changed);
         $this->assertDatabaseHas('classifications', ['id' => $row->id]);
 
-        // A new action sees both owners and can delete the still-empty row.
-        $this->delete(route('admin.classifications.destroy', $row))
-            ->assertRedirect(route('admin.classifications.index'))
-            ->assertSessionMissing('error');
+        $row->courses()->syncWithoutDetaching([$secondDraft->id]);
+        $this->rowList()->callTableAction('remove', $row)->assertNotified('تم الحذف');
         $this->assertDatabaseMissing('classifications', ['id' => $row->id]);
     }
 
@@ -429,9 +381,7 @@ final class AdminHomeCurationTest extends TestCase
         ]);
         $row->courses()->attach($course->id);
 
-        $this->delete(route('admin.classifications.destroy', $row))
-            ->assertRedirect(route('admin.classifications.index'))
-            ->assertSessionHas('error');
+        $this->rowList()->callTableAction('remove', $row)->assertNotified('بقيت صفوف مرتبطة بكورسات');
 
         $this->assertDatabaseHas('classifications', ['id' => $row->id]);
         $this->assertDatabaseHas('classification_course', [
@@ -480,15 +430,11 @@ final class AdminHomeCurationTest extends TestCase
 
     private function rowEditor(Classification $row): Testable
     {
-        Filament::setCurrentPanel(Filament::getPanel('operations'));
-
         return Livewire::test(EditClassification::class, ['record' => $row->id]);
     }
 
     private function rowList(): Testable
     {
-        Filament::setCurrentPanel(Filament::getPanel('operations'));
-
         return Livewire::test(ListClassifications::class);
     }
 

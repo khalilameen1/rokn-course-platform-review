@@ -6,7 +6,6 @@ export {
 } from './coinTasks';
 export {
   claimDailyReward,
-  getCoinPackages,
   getWallet,
   type RewardResult,
   type WalletSnapshot,

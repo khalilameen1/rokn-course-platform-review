@@ -105,14 +105,14 @@ final class AfterCommitCacheInvalidationTest extends TestCase
         $this->app->instance(ExceptionHandler::class, $handler);
         DB::transaction(static function (): void {
             $settings = Setting::query()->first() ?? new Setting;
-            $settings->fill(['site_name_ar' => 'رُكن'])->save();
+            $settings->fill(['currency_code' => 'EGP'])->save();
             RewardRule::query()->updateOrCreate(['event_key' => 'welcome_bonus'], [
                 'title_ar' => 'ترحيب', 'title_en' => 'Welcome',
                 'coins_amount' => 10, 'interval_count' => 1, 'daily_cap' => 1,
                 'rolling_30_day_cap' => 1, 'is_active' => true, 'sort_order' => 1,
             ]);
         });
-        self::assertSame('رُكن', Setting::query()->firstOrFail()->site_name_ar);
+        self::assertSame('EGP', Setting::query()->firstOrFail()->currency_code);
         self::assertSame(10, RewardRule::query()->where('event_key', 'welcome_bonus')->sole()->coins_amount);
         self::assertSame(0, DB::transactionLevel());
     }

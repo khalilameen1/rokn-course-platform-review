@@ -3,7 +3,6 @@ import {Text, TextInput, StyleSheet} from 'react-native';
 import {cleanUnicodeText} from '../src/utils/unicodeText';
 import TestRenderer, {act} from 'react-test-renderer';
 import Module from '../src/components/view/Module';
-import {FeedbackForm} from '../src/screens/feedback/FeedbackForm';
 import {ProfessionalProgress} from '../src/screens/myCorner/ProfessionalProgress';
 import type {CourseLearningModule} from '../src/components/VideoPlayer/types';
 import type {LearningPathProgress} from '../src/services/roknApi';
@@ -218,41 +217,5 @@ describe('Compact learning surfaces preserve their actions', () => {
     });
     expect(texts()).not.toContain('Senior');
     expect(texts()).not.toContain('شارة مكتسبة');
-  });
-
-  it('keeps help input, attachments and explicit diagnostic consent without repeated labels', () => {
-    const toggle = jest.fn();
-    const props: React.ComponentProps<typeof FeedbackForm> = {
-      ready: true,
-      busy: false,
-      canSubmit: true,
-      category: 'problem',
-      draftSaveError: false,
-      error: '',
-      includeDiagnostics: false,
-      message: 'المقطع لا يعمل',
-      onChooseAttachment: jest.fn(),
-      onMessageChange: jest.fn(),
-      onRemoveAttachment: jest.fn(),
-      onSelectCategory: jest.fn(),
-      onToggleDiagnostics: toggle,
-      onSubmit: jest.fn(),
-    };
-    act(() => {
-      renderer = TestRenderer.create(<FeedbackForm {...props} />);
-    });
-    expect(texts()).not.toContain('نوع الرسالة');
-    expect(texts()).not.toContain('٢٠٠٠');
-    expect(renderer.root.findByType(TextInput).props.maxLength).toBe(2000);
-    const consent = renderer.root
-      .findAll(node => typeof node.props.onPress === 'function')
-      .find(node => node.props.accessibilityRole === 'checkbox')!;
-    expect(consent.props.accessibilityState.checked).toBe(false);
-    act(() => consent.props.onPress());
-    expect(toggle).toHaveBeenCalledWith(true);
-    act(() => {
-      renderer.update(<FeedbackForm {...props} message={'س'.repeat(1850)} />);
-    });
-    expect(texts()).toContain('٢٠٠٠');
   });
 });

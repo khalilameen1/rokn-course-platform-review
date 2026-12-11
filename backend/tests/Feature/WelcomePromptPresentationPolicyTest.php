@@ -4,15 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Http\Requests\Admin\AdminNotificationRequest;
 use App\Models\AdminNotification;
 use App\Models\RewardRule;
 use App\Services\AdminNotificationTemplateAuthoringService;
 use App\Support\NotificationTemplateEditorVersion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 final class WelcomePromptPresentationPolicyTest extends TestCase
@@ -51,36 +48,13 @@ final class WelcomePromptPresentationPolicyTest extends TestCase
         $this->assertDatabaseHas('reward_rules', ['event_key' => 'welcome_bonus', 'coins_amount' => 137]);
     }
 
-    public function test_legacy_editor_payload_saves_without_a_login_deep_link(): void
-    {
-        $template = $this->welcome();
-        $request = $this->request($template, [
-            'surface' => 'retention', 'link' => '/login', 'priority' => 900,
-            'cooldown_hours' => 72, 'is_dismissible' => false,
-        ]);
-        $request->validateResolved();
-        $validated = $request->validated();
-        foreach (AdminNotification::presentationOverrides('guest_registration_prompt') as $field => $value) {
-            self::assertSame($value, $validated[$field]);
-        }
-        app(AdminNotificationTemplateAuthoringService::class)->update(
-            (int) $template->id, $validated, $validated['editor_version'], null, false
-        );
-        self::assertSame('عنوان الترحيب المعدل', $template->fresh()->title_ar);
-        self::assertSame('', $template->fresh()->description_ar);
-        self::assertTrue($template->fresh()->is_dismissible);
-        self::assertSame(0, $template->fresh()->cooldown_hours);
-        self::assertNull($template->fresh()->link);
-    }
-
     public function test_welcome_edit_without_submitted_system_key_keeps_the_locked_journey(): void
     {
         $template = $this->welcome();
-        $request = $this->request($template);
-        $request->request->remove('system_key');
-        $request->validateResolved();
+        $input = $this->input($template);
+        unset($input['system_key']);
         app(AdminNotificationTemplateAuthoringService::class)->update(
-            (int) $template->id, $request->validated(), $request->validated('editor_version'), null, false
+            (int) $template->id, $input, NotificationTemplateEditorVersion::for($template), null, false
         );
         self::assertSame('guest_registration_prompt', $template->fresh()->system_key);
         self::assertSame('guest_prompt', $template->fresh()->surface);
@@ -114,36 +88,6 @@ final class WelcomePromptPresentationPolicyTest extends TestCase
         self::assertSame('rokn://wallet', $other->fresh()->link);
     }
 
-    public function test_active_welcome_requires_both_visible_button_labels(): void
-    {
-        foreach (['action_label_ar', 'secondary_action_label_ar'] as $field) {
-            try {
-                $this->request($this->welcome(), [$field => ''])->validateResolved();
-                self::fail('Active welcome must require '.$field);
-            } catch (ValidationException $exception) {
-                self::assertArrayHasKey($field, $exception->errors());
-            }
-        }
-    }
-
-    public function test_other_template_options_and_link_validation_are_not_changed(): void
-    {
-        $other = AdminNotification::query()->where('system_key', 'coin_offer')->firstOrFail();
-        $request = $this->request($other, [
-            'surface' => 'retention', 'description_ar' => 'رسالة المهمة', 'link' => '/wallet',
-            'cooldown_hours' => 48, 'priority' => 77, 'is_dismissible' => false,
-        ]);
-        $request->validateResolved();
-        self::assertSame(48, $request->validated('cooldown_hours'));
-        self::assertFalse($request->validated('is_dismissible'));
-        try {
-            $this->request($other, ['description_ar' => 'رسالة المهمة', 'link' => null])->validateResolved();
-            self::fail('Generic action still requires its destination.');
-        } catch (ValidationException $exception) {
-            self::assertArrayHasKey('link', $exception->errors());
-        }
-    }
-
     private function welcome(): AdminNotification
     {
         return AdminNotification::query()->where('system_key', 'guest_registration_prompt')->firstOrFail();
@@ -157,20 +101,5 @@ final class WelcomePromptPresentationPolicyTest extends TestCase
             'action_label_ar' => 'تسجيل الدخول', 'secondary_action_label_ar' => 'تابع كزائر',
             'is_active' => true, 'editor_version' => NotificationTemplateEditorVersion::for($template),
         ];
-    }
-
-    private function request(AdminNotification $template, array $changes = []): AdminNotificationRequest
-    {
-        $request = AdminNotificationRequest::create('/dashboard/templates/'.$template->id, 'PATCH', [
-            ...$this->input($template), ...$changes,
-        ]);
-        $route = new Route(['PATCH'], '/dashboard/templates/{admin_notification}', static fn () => null);
-        $route->bind($request);
-        $route->setParameter('admin_notification', $template);
-        $request->setRouteResolver(static fn () => $route);
-        $request->setContainer($this->app);
-        $request->setRedirector($this->app->make('redirect'));
-
-        return $request;
     }
 }

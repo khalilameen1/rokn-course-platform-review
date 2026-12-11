@@ -6,7 +6,6 @@ namespace App\Services;
 
 use App\Jobs\ProcessInternalSignal;
 use App\Models\InternalSignal;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -51,17 +50,7 @@ final class InternalSignalService
             'available_at' => now(),
         ];
 
-        try {
-            $signal = InternalSignal::query()->firstOrCreate(
-                ['signal_key' => $signalKey],
-                $attributes
-            );
-        } catch (QueryException $exception) {
-            $signal = InternalSignal::query()->where('signal_key', $signalKey)->first();
-            if (! $signal) {
-                throw $exception;
-            }
-        }
+        $signal = InternalSignal::query()->firstOrCreate(['signal_key' => $signalKey], $attributes);
 
         if (
             ! hash_equals((string) $signal->payload_fingerprint, $fingerprint)

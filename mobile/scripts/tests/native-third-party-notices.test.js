@@ -108,6 +108,12 @@ test('normalizes reviewed Maven and Pod license metadata', () => {
   );
   assert.equal(normalizeLicense('MIT AND GPL-3.0-only'), null);
   assert.equal(normalizeLicense('Apache 2.0 / proprietary'), null);
+  const androidSdk = 'Android Software Development Kit License';
+  const pom = `<project><licenses><license><name>${androidSdk}</name></license></licenses></project>`;
+  const selected = spdxId =>
+    parsePomLicenses(pom, [{name: androidSdk, spdxId}])[0].selectedLicense;
+  assert.equal(selected('ASDKL'), 'LicenseRef-Android-SDK');
+  assert.equal(selected('MIT OR GPL-3.0'), null);
   const licenses = parsePomLicenses(`
     <m:project xmlns:m="http://maven.apache.org/POM/4.0.0"><m:licenses><m:license><m:name>Apache License 2.0</m:name>
     <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
@@ -125,24 +131,6 @@ test('normalizes reviewed Maven and Pod license metadata', () => {
     reason:
       "The exact SocketRocket 0.7.1 podspec says 'BSD'; its installed LICENSE contains the reviewed BSD 3-Clause terms and Facebook attribution.",
   });
-  assert.deepEqual(POD_EXACT_LICENSE_SELECTIONS.get('GTMAppAuth@5.0.0'), {
-    license: 'Apache-2.0',
-    reason:
-      "The exact GTMAppAuth 5.0.0 podspec abbreviates its license as 'Apache'; the tagged LICENSE contains the reviewed Apache License 2.0 terms.",
-  });
-  assert.deepEqual(POD_EXACT_LICENSE_SELECTIONS.get('GoogleSignIn@9.2.0'), {
-    license: 'Apache-2.0',
-    reason:
-      "The exact GoogleSignIn 9.2.0 podspec abbreviates its license as 'Apache'; the tagged LICENSE contains the reviewed Apache License 2.0 terms.",
-  });
-  assert.deepEqual(
-    POD_EXACT_LICENSE_SELECTIONS.get('GTMSessionFetcher@3.5.0'),
-    {
-      license: 'Apache-2.0',
-      reason:
-        "The exact GTMSessionFetcher 3.5.0 podspec abbreviates its license as 'Apache'; the installed LICENSE contains the reviewed Apache License 2.0 terms.",
-    },
-  );
 });
 
 test('applies image codec BSD selections only to the reviewed exact Pod versions', async () => {
@@ -184,108 +172,11 @@ test('applies image codec BSD selections only to the reviewed exact Pod versions
   }
 });
 
-test('applies reviewed Apache selections only to exact pod coordinates', async () => {
-  const sessionFetcherSpec = Buffer.from(
-    JSON.stringify({
-      homepage: 'https://github.com/google/gtm-session-fetcher',
-      license: {type: 'Apache', file: 'LICENSE'},
-      source: {
-        git: 'https://github.com/google/gtm-session-fetcher.git',
-        tag: 'v3.5.0',
-      },
-    }),
-    'utf8',
-  );
+test('rejects unreviewed abbreviated Apache terms', async () => {
+  const bytes = Buffer.from(JSON.stringify({license: {type: 'Apache'}}));
   const originalFetch = global.fetch;
-  global.fetch = async () =>
-    new Response(sessionFetcherSpec, {
-      status: 200,
-      headers: {'content-type': 'application/json'},
-    });
+  global.fetch = async () => new Response(bytes, {status: 200});
   try {
-    const record = await buildRemotePodRecord(
-      {
-        coordinate: 'GTMSessionFetcher@3.5.0',
-        name: 'GTMSessionFetcher',
-        specChecksum: crypto
-          .createHash('sha1')
-          .update(sessionFetcherSpec)
-          .digest('hex'),
-      },
-      new Map(),
-    );
-    assert.deepEqual(record.selectedLicenses, ['Apache-2.0']);
-    assert.deepEqual(
-      record.exactLicenseSelection,
-      POD_EXACT_LICENSE_SELECTIONS.get('GTMSessionFetcher@3.5.0'),
-    );
-
-    const gtmAppAuthSpec = Buffer.from(
-      JSON.stringify({
-        homepage: 'https://github.com/google/GTMAppAuth',
-        license: {type: 'Apache', file: 'LICENSE'},
-        source: {
-          git: 'https://github.com/google/GTMAppAuth.git',
-          tag: '5.0.0',
-        },
-      }),
-      'utf8',
-    );
-    global.fetch = async () =>
-      new Response(gtmAppAuthSpec, {
-        status: 200,
-        headers: {'content-type': 'application/json'},
-      });
-    const gtmAppAuthRecord = await buildRemotePodRecord(
-      {
-        coordinate: 'GTMAppAuth@5.0.0',
-        name: 'GTMAppAuth',
-        specChecksum: crypto
-          .createHash('sha1')
-          .update(gtmAppAuthSpec)
-          .digest('hex'),
-      },
-      new Map(),
-    );
-    assert.deepEqual(gtmAppAuthRecord.selectedLicenses, ['Apache-2.0']);
-    assert.deepEqual(
-      gtmAppAuthRecord.exactLicenseSelection,
-      POD_EXACT_LICENSE_SELECTIONS.get('GTMAppAuth@5.0.0'),
-    );
-
-    const googleSignInSpec = Buffer.from(
-      JSON.stringify({
-        homepage: 'https://developers.google.com/identity/sign-in/ios/',
-        license: {type: 'Apache', file: 'LICENSE'},
-        source: {
-          git: 'https://github.com/google/GoogleSignIn-iOS.git',
-          tag: '9.2.0',
-        },
-      }),
-      'utf8',
-    );
-    global.fetch = async () =>
-      new Response(googleSignInSpec, {
-        status: 200,
-        headers: {'content-type': 'application/json'},
-      });
-    const googleSignInRecord = await buildRemotePodRecord(
-      {
-        coordinate: 'GoogleSignIn@9.2.0',
-        name: 'GoogleSignIn',
-        specChecksum: crypto
-          .createHash('sha1')
-          .update(googleSignInSpec)
-          .digest('hex'),
-      },
-      new Map(),
-    );
-    assert.deepEqual(googleSignInRecord.selectedLicenses, ['Apache-2.0']);
-    assert.deepEqual(
-      googleSignInRecord.exactLicenseSelection,
-      POD_EXACT_LICENSE_SELECTIONS.get('GoogleSignIn@9.2.0'),
-    );
-
     await assert.rejects(
       buildRemotePodRecord(
         {
@@ -293,7 +184,7 @@ test('applies reviewed Apache selections only to exact pod coordinates', async (
           name: 'UnreviewedApachePod',
           specChecksum: crypto
             .createHash('sha1')
-            .update(googleSignInSpec)
+            .update(bytes)
             .digest('hex'),
         },
         new Map(),
@@ -610,14 +501,19 @@ test('Android release snapshot covers the resolved closure and ships exact texts
   );
   assert.equal(snapshot.schemaVersion, 1);
   assert.equal(snapshot.configuration, 'releaseRuntimeClasspath');
-  assert.equal(snapshot.dependencyCount, 260);
-  assert.equal(snapshot.dependencies.length, 260);
+  const releaseCoordinates = fs.readFileSync(
+    path.join(ROOT, 'android/app/gradle.lockfile'), 'utf8',
+  ).split(/\r?\n/).map(line => line.split('='))
+    .filter(([, configurations]) => configurations?.split(',').includes('releaseRuntimeClasspath'))
+    .map(([coordinate]) => coordinate).sort();
+  assert.deepEqual(snapshot.dependencies.map(item => item.coordinate).sort(), releaseCoordinates);
+  assert.equal(snapshot.dependencyCount, releaseCoordinates.length);
   assert.equal(
     snapshot.dependencies.filter(item => item.artifacts.length === 0).length,
     34,
   );
-  assert.equal(snapshot.projectComponentCount, 24);
-  assert.equal(snapshot.projectComponents.length, 24);
+  assert.equal(snapshot.projectComponentCount, snapshot.projectComponents.length);
+  assert.ok(snapshot.projectComponents.some(item => item.projectPath === ':react-native-keyboard-controller'));
   assert.equal(snapshot.unresolvedDependencyCount, 0);
   assert.equal(snapshot.unclassifiedLocalFileCount, 0);
   assert.equal(snapshot.unclassifiedResolvedArtifactCount, 0);
@@ -729,11 +625,11 @@ test('Android release snapshot covers the resolved closure and ships exact texts
       'utf8',
     ),
   );
-  assert.equal(appMetadata.androidDependencyCount, 260);
-  assert.equal(appMetadata.androidProjectComponentCount, 24);
+  assert.equal(appMetadata.androidDependencyCount, releaseCoordinates.length);
+  assert.equal(appMetadata.androidProjectComponentCount, snapshot.projectComponentCount);
   assert.equal(appMetadata.podDependencyCount, podSnapshot.dependencyCount);
-  assert.equal(appMetadata.android.length, 260);
-  assert.equal(appMetadata.androidProjects.length, 24);
+  assert.deepEqual(appMetadata.android.map(item => item.coordinate).sort(), releaseCoordinates);
+  assert.deepEqual(appMetadata.androidProjects.map(item => item.coordinate).sort(), snapshot.projectComponents.map(item => item.coordinate).sort());
   assert.ok(
     appMetadata.androidProjects.some(
       component => component.coordinate === netInfo.coordinate,
@@ -844,7 +740,9 @@ test('Expo Pods without package-local notices retain commit-pinned upstream lice
   );
   const documents = new Map();
   const packageCache = new Map();
-  const currentReviews = [...POD_UPSTREAM_LEGAL_DOCUMENTS];
+  const currentReviews = [...POD_UPSTREAM_LEGAL_DOCUMENTS].filter(
+    ([, review]) => review.path.at(-1) === 'expo-expo-LICENSE',
+  );
   assert.equal(currentReviews.length, 19);
   assert.deepEqual(
     currentReviews

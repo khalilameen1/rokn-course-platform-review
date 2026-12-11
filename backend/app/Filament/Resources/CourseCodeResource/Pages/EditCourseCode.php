@@ -48,7 +48,8 @@ final class EditCourseCode extends EditRecord
         try {
             app(AdminCourseCodeAuthoringService::class)->update((int) $code->id, CourseCodeFormData::payload($data), $this->editorVersion);
         } catch (DomainException $exception) {
-            throw ValidationException::withMessages(['data.course_id' => $exception->getMessage()]);
+            Notification::make()->title($exception->getMessage())->warning()->send();
+            throw new Halt;
         } catch (ValidationException $exception) {
             if (! isset($exception->errors()['editor_version'])) {
                 throw FormValidation::forRecord($exception);

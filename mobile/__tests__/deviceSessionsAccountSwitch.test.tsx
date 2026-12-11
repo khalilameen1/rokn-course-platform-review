@@ -1,3 +1,4 @@
+jest.mock('../src/navigation/rootNavigation', () => ({}));
 import React from 'react';
 import {Alert, ScrollView, Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
@@ -84,7 +85,8 @@ jest.mock('../src/services/deviceSessions', () => ({
   revokeOtherDeviceSessions: jest.fn(),
 }));
 
-import DeviceSessions from '../src/screens/DeviceSessions';
+import {createTestQueryClient, withQueryClient} from './helpers/queryClient';
+import DeviceSessionsScreen from '../src/screens/DeviceSessions';
 import {captureAccountSessionBoundary} from '../src/services/accountStorage';
 import {
   getDeviceSessions,
@@ -93,6 +95,11 @@ import {
   type DeviceSession,
 } from '../src/services/deviceSessions';
 import {learnerCopy} from '../src/constants/learnerCopy';
+
+function DeviceSessions() {
+  const [client] = React.useState(createTestQueryClient);
+  return withQueryClient(<DeviceSessionsScreen />, client);
+}
 
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;

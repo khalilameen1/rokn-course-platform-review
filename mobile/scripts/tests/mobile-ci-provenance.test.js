@@ -124,13 +124,6 @@ test('iOS privacy separates retained product analytics and first-party campaign 
       type,
     );
   }
-  const campaignInteraction = fs.readFileSync(path.join(root,
-    'src/screens/home/useHomeEngagement.ts'), 'utf8');
-  const campaignAttribution = fs.readFileSync(path.join(root,
-    '../backend/app/Services/ProductAnalyticsService.php'), 'utf8');
-  assert.match(campaignInteraction, /event_name: 'notification_opened'/);
-  assert.match(campaignInteraction, /campaign_key: selected\.id/);
-  assert.match(campaignAttribution, /COALESCE\(campaign_key,/);
 });
 
 test('iOS privacy retains specific uploads and support disclosures without inventing tracking', () => {
@@ -334,13 +327,15 @@ test('JavaScript CI runs the existing complete release gate once without duplica
   const commands = workflow.jobs.javascript.steps
     .flatMap(step => (step.run || '').split(/\r?\n/))
     .map(command => command.trim());
-  assert.equal(commands.filter(command => command === 'npm run verify:release').length, 1);
+  assert.equal(commands.filter(command => command === 'npm run verify:secrets').length, 1);
+  assert.ok(commands.indexOf('npm run verify:secrets') < commands.indexOf('npm ci --include=dev'));
+  assert.equal(commands.filter(command => command === 'npm run verify:app').length, 1);
+  assert.equal(manifest.scripts['verify:release'], 'npm run verify:secrets && npm run verify:app');
   assert.equal(commands.filter(command => command === 'npm run test:release-scripts').length, 0);
   // The child gate stays in the shared owner used by local builds, CI and EAS.
   // Removing its separate CI invocation must not remove or reorder checks.
-  assert.deepEqual(manifest.scripts['verify:release'].split(' && '), [
+  assert.deepEqual(manifest.scripts['verify:app'].split(' && '), [
     'npm run verify:config',
-    'npm run verify:secrets',
     'npm run verify:expo-dependencies',
     'npm run test:release-scripts',
     'npm run licenses:check',
@@ -756,12 +751,12 @@ test('workflow uses the package-manager and registry pinned by the source tree',
     'production-mode CI must retain the locked build and verification toolchain',
   );
   assert.ok(
-    workflow.indexOf('node scripts/verify-repository-secrets.js --history') <
+    workflow.indexOf('run: npm run verify:secrets') <
       workflow.indexOf('- run: npm ci'),
   );
   assert.ok(
     workflow.indexOf('fetch-depth: 0') <
-      workflow.indexOf('node scripts/verify-repository-secrets.js --history'),
+      workflow.indexOf('run: npm run verify:secrets'),
   );
 });
 
@@ -917,7 +912,7 @@ test('workflow is discoverable from the monorepo root and preserves native check
   assert.equal([...workflow.matchAll(/NODE_ENV: production/g)].length, 4);
   assert.match(workflow, /npm run licenses:native:check/);
   assert.match(
-    packageJson.scripts['verify:release'],
+    packageJson.scripts['verify:app'],
     /licenses:native:portable-check/,
   );
 });

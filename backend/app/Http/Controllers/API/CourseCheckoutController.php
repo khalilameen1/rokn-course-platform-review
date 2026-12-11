@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
-use App\Models\Coupon;
 use App\Models\CourseAccessPlan;
 use App\Exceptions\CourseCheckoutRejected;
 use App\Http\Controllers\Controller;
@@ -26,6 +25,12 @@ final class CourseCheckoutController extends Controller
 
     public function create(Request $request): JsonResponse
     {
+        if ($request->filled('coupon_code')) {
+            return $this->responses->error(
+                'كوبونات الخصم غير متاحة لدفع الكورس', 409,
+                additional: ['code' => CourseCheckoutRejected::COUPON_NOT_APPLICABLE],
+            );
+        }
         $input = $request->validate([
             'course_id' => ['required', 'integer', 'exists:courses,id'],
             'access_plan_code' => ['required', Rule::in(CourseAccessPlan::codes())],
@@ -33,7 +38,6 @@ final class CourseCheckoutController extends Controller
             'required_feature' => ['sometimes', Rule::in(CourseCheckout::REQUIRED_FEATURES)],
             'channel' => ['required', Rule::in(['direct'])],
             'funding_mode' => ['sometimes', Rule::in(['course_payment'])],
-            'coupon_code' => ['nullable', 'string', ...Coupon::codeLengthRules()],
         ]);
 
         $input['funding_mode'] = 'course_payment';
@@ -55,11 +59,7 @@ final class CourseCheckoutController extends Controller
 
     public function resume(string $checkout): JsonResponse
     {
-        return $this->respond(function (User $user) use ($checkout) {
-            $this->refreshCoursePayment($user, $checkout, false);
-
-            return $this->checkouts->resume($user, $checkout);
-        });
+        return $this->respond(fn (User $user) => $this->checkedPayment($user, $checkout, false));
     }
 
     public function authorizeCheckout(string $checkout): JsonResponse
@@ -69,27 +69,28 @@ final class CourseCheckoutController extends Controller
 
     public function cancel(string $checkout): JsonResponse
     {
-        return $this->respond(function (User $user) use ($checkout) {
-            $this->refreshCoursePayment($user, $checkout, true);
-
-            return $this->checkouts->cancel($user, $checkout);
-        });
+        return $this->respond(fn (User $user) => $this->checkedPayment($user, $checkout, true));
     }
 
-    private function refreshCoursePayment(User $user, string $id, bool $abandon): void
+    private function checkedPayment(User $user, string $id, bool $abandon): array
     {
         $attempt = CourseCheckout::where('user_id', $user->id)->where('public_id', $id)->firstOrFail();
-        if ($attempt->status !== 'pending_payment' || !$attempt->course_order_id) {
-            return;
+        $provider = null;
+        if ($attempt->status === 'pending_payment' && $attempt->course_order_id) {
+            $order = \App\Models\Order::where('user_id', $user->id)->where('course_id', $attempt->course_id)
+                ->where('payment_method', \App\Models\Order::PAYMENT_METHOD_KASHIER)->findOrFail($attempt->course_order_id);
+            $payments = app(\App\Services\KashierCheckoutFlowService::class);
+            $response = $abandon ? $payments->abandon($order->order_ref, $user) : $payments->status($order->order_ref, true, $user);
+            $provider = $response->getData(true)['data'];
         }
-        $order = \App\Models\Order::where('user_id', $user->id)->where('course_id', $attempt->course_id)
-            ->where('payment_method', \App\Models\Order::PAYMENT_METHOD_KASHIER)->findOrFail($attempt->course_order_id);
-        $payments = app(\App\Services\KashierCheckoutFlowService::class);
-        if ($abandon) {
-            $payments->abandon($order->order_ref, $user);
-        } else {
-            $payments->status($order->order_ref, true, $user);
+        $result = $abandon ? $this->checkouts->cancel($user, $id) : $this->checkouts->resume($user, $id);
+        if ($result['status'] === 'pending_payment' && ($provider['checkout_state'] ?? null) === 'pending_provider'
+            && ($result['payment']['order_ref'] ?? null) === $provider['order_ref']) {
+            $result['payment']['can_resume'] = false;
+            unset($result['payment']['checkout_url']);
         }
+
+        return $result;
     }
 
     /** @param callable(User): ?array<string, mixed> $operation */

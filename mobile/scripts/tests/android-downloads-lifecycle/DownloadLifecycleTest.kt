@@ -331,6 +331,17 @@ fun main() {
         check(file.exists() && f.manager.removed == listOf(active))
       }
     },
+    "overlapping taps share the queued Android download" to {
+      Fixture().use { f ->
+        val start = java.util.concurrent.CountDownLatch(1)
+        val taps = List(2) {
+          java.util.concurrent.CompletableFuture.supplyAsync { start.await(); f.tap().map() }
+        }
+        start.countDown()
+        val ids = taps.map { it.get(5, java.util.concurrent.TimeUnit.SECONDS)["id"] }
+        check(ids.distinct().size == 1 && f.manager.enqueueCount == 1)
+      }
+    },
     "an unavailable status query cannot forget a running download and start another" to {
       Fixture().use { f ->
         val id = (f.tap().map()["id"] as Double).toLong()
@@ -372,6 +383,17 @@ fun main() {
         val retried = Result()
         f.module.cancelIfActive(id.toDouble(), retried)
         check(retried.terminals == 1 && retried.value == true && f.manager.removed == listOf(id))
+      }
+    },
+    "an unreadable job does not leave other account downloads running" to {
+      Fixture().use { f ->
+        val first = (f.tap().map()["id"] as Double).toLong()
+        val second = (f.tap(key = "account-1:attachment-8:v1").map()["id"] as Double).toLong()
+        f.manager.unavailableQueryIds.add(first)
+        val result = Result()
+        f.module.cancelAllActive(result)
+        result.rejected("DOWNLOAD_CANCEL_FAILED")
+        check(f.tracked(first) && !f.tracked(second) && f.manager.removed == listOf(second))
       }
     },
     "partial account retirement can finish later without losing the unreadable job" to {

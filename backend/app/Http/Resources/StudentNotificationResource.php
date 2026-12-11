@@ -51,7 +51,7 @@ class StudentNotificationResource extends JsonResource
             'link' => $presentation['link'],
             'course_id' => $presentation['course_id'],
             'image_url' => $presentation['image_url'],
-            'action_label_ar' => $presentationService->learnerText(
+            'action_label_ar' => $presentation['link'] === null ? '' : $presentationService->learnerText(
                 $presentation['action_label_ar'],
                 'افتح ركن'
             ),

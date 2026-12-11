@@ -1,3 +1,4 @@
+import Flag from 'lucide-react-native/icons/flag';
 import React, {useEffect, useRef, useState} from 'react';
 import {Alert, Pressable, StyleSheet, Text, View} from 'react-native';
 import {
@@ -42,6 +43,44 @@ function AcceptedReport({
   );
 }
 
+function useAiResponseReports() {
+  const mounted = useRef(true);
+  const targets = useRef(new Set<string>());
+  const [receipts, setReceipts] = useState<Record<string, ReportReceipt>>({});
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  function confirm(target: AiReportTarget) {
+    const key = JSON.stringify(target);
+    const send = async () => {
+      if (!mounted.current || targets.current.has(key)) return;
+      targets.current.add(key);
+      try {
+        const caseId = await reportAiResponse(target);
+        if (mounted.current)
+          setReceipts(previous => ({...previous, [key]: {caseId}}));
+      } catch {
+        targets.current.delete(key);
+        if (mounted.current) Alert.alert('لم يصل البلاغ', learnerCopy.retry);
+      }
+    };
+    if (!targets.current.has(key)) {
+      Alert.alert('إبلاغ', 'سنرسل المحتوى إلى فريق ركن لمراجعته', [
+        {text: 'إلغاء', style: 'cancel'},
+        {text: 'إرسال البلاغ', onPress: send},
+      ]);
+    }
+  }
+  return {
+    confirm,
+    receiptFor: (target: AiReportTarget) => receipts[JSON.stringify(target)],
+  };
+}
+
 export const AiResponseReportButton = ({
   target,
   beforeFollow,
@@ -49,48 +88,17 @@ export const AiResponseReportButton = ({
   target: AiReportTarget;
   beforeFollow?: () => void;
 }) => {
-  const [sending, setSending] = useState(false);
-  const [receipt, setReceipt] = useState<ReportReceipt | null>(null);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  const flight = useRef(false);
-  const report = async () => {
-    if (flight.current || !mounted.current) return;
-    flight.current = true;
-    setSending(true);
-    try {
-      const caseId = await reportAiResponse(target);
-      if (mounted.current) setReceipt({caseId});
-    } catch {
-      flight.current = false;
-      if (mounted.current) Alert.alert('لم يصل البلاغ', learnerCopy.retry);
-    } finally {
-      if (mounted.current) setSending(false);
-    }
-  };
-  if (receipt)
-    return <AcceptedReport receipt={receipt} beforeFollow={beforeFollow} />;
-  return (
+  const reports = useAiResponseReports();
+  const receipt = reports.receiptFor(target);
+  return receipt ? (
+    <AcceptedReport receipt={receipt} beforeFollow={beforeFollow} />
+  ) : (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="الإبلاغ عن رد الذكاء الاصطناعي"
-      accessibilityState={{disabled: sending, busy: sending}}
-      disabled={sending}
+      accessibilityLabel="الإبلاغ عن التقرير"
       style={styles.button}
-      onPress={() =>
-        Alert.alert('الإبلاغ عن الرد', 'سنرسل هذا الرد إلى فريق ركن لمراجعته', [
-          {text: 'إلغاء', style: 'cancel'},
-          {text: 'إرسال البلاغ', onPress: () => void report()},
-        ])
-      }>
-      <Text style={styles.label}>
-        {sending ? 'جارٍ الإبلاغ' : 'الإبلاغ عن الرد'}
-      </Text>
+      onPress={() => reports.confirm(target)}>
+      <Flag size={18} color={Palette.textMuted} accessible={false} />
     </Pressable>
   );
 };

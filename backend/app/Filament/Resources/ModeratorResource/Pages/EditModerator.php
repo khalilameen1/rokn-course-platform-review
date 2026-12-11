@@ -40,7 +40,7 @@ final class EditModerator extends EditRecord
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
         try {
-            app(AdminModeratorAuthoringService::class)->update((int) $record->getKey(), ModeratorResource::profilePayload($data), $this->editorVersion);
+            app(AdminModeratorAuthoringService::class)->update(auth('web')->user(), (int) $record->getKey(), ModeratorResource::profilePayload($data), $this->editorVersion);
         } catch (ValidationException $exception) {
             if (! isset($exception->errors()['editor_version'])) {
                 throw FormValidation::forRecord($exception);
@@ -60,7 +60,7 @@ final class EditModerator extends EditRecord
     protected function getHeaderActions(): array
     {
         return [Action::make('resetMfa')->label('إعادة ضبط التحقق بخطوتين')->color('danger')->authorize(fn (): bool => $this->canResetMfa())
-            ->visible(fn (): bool => $this->getRecord()->admin_totp_confirmed_at !== null)
+            ->visible(fn (): bool => $this->getRecord()->two_factor_confirmed_at !== null)
             ->requiresConfirmation()->modalDescription('استخدمه بعد التحقق من هوية المسؤول إذا فقد تطبيق المصادقة ورموز الاسترداد')
             ->schema([TextInput::make('confirm_email')->label('اكتب بريد المسؤول للتأكيد')->required()
                 ->helperText(fn (): string => (string) $this->getRecord()->email)
@@ -68,7 +68,7 @@ final class EditModerator extends EditRecord
                 ->rules(fn (): array => [Rule::in([strtolower(trim((string) $this->getRecord()->email))])])->extraInputAttributes(['dir' => 'ltr'])])
             ->action(function (): void {
                 abort_unless($this->canResetMfa(), 403);
-                app(AdminMfaResetService::class)->reset($this->getRecord());
+                app(AdminMfaResetService::class)->reset($this->getRecord(), auth('web')->user());
                 $this->getRecord()->refresh();
                 Notification::make()->title('سيُطلب إعداد التحقق بخطوتين عند الدخول التالي')->success()->send();
             })];
@@ -78,6 +78,6 @@ final class EditModerator extends EditRecord
     {
         return (int) $this->getRecord()->getKey() !== (int) auth('web')->id()
             && ModeratorResource::canManageCredentials()
-            && app(AdminPermissionMatrix::class)->allows(auth('web')->user(), 'admin.moderators.mfa-reset', 'POST');
+            && app(AdminPermissionMatrix::class)->canManageContentStaff(auth('web')->user(), $this->getRecord());
     }
 }

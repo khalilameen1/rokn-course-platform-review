@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
-use Mpdf\Mpdf;
+use FPDF;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\LearningPlatformTestCase;
 
@@ -313,11 +313,7 @@ final class ProjectSubmissionReviewTest extends LearningPlatformTestCase
             'admin-project-pass'
         );
 
-        $this->actingAs($admin)
-            ->post(route('admin.project-submissions.pass', $submission), [
-                'feedback' => 'تنفيذ واضح ومستوفٍ للمتطلبات.',
-            ])
-            ->assertRedirect(route('admin.project-submissions.show', $submission));
+        app(ProjectSubmissionReviewService::class)->reviewByStaff($submission, $admin, true, 'تنفيذ واضح ومستوفٍ للمتطلبات.');
 
         $submission->refresh();
         self::assertSame(ProjectSubmission::STATUS_PASSED, $submission->review_status);
@@ -407,11 +403,7 @@ final class ProjectSubmissionReviewTest extends LearningPlatformTestCase
             'admin-project-reject'
         );
 
-        $this->actingAs($admin)
-            ->post(route('admin.project-submissions.reject', $submission), [
-                'feedback' => 'أرفق صورة النتيجة واشرح الخطوة الأخيرة.',
-            ])
-            ->assertRedirect(route('admin.project-submissions.show', $submission));
+        app(ProjectSubmissionReviewService::class)->reviewByStaff($submission, $admin, false, 'أرفق صورة النتيجة واشرح الخطوة الأخيرة.');
 
         $submission->refresh();
         self::assertSame(ProjectSubmission::STATUS_NEEDS_RESUBMISSION, $submission->review_status);
@@ -474,9 +466,11 @@ final class ProjectSubmissionReviewTest extends LearningPlatformTestCase
             $guard->assess(null, [$brokenPdf])
         );
 
-        $writer = new Mpdf(['tempDir' => sys_get_temp_dir()]);
-        $writer->WriteHTML('<h1>Project evidence</h1><p>A completed piece of work.</p>');
-        $validPdfBody = $writer->Output('', 'S');
+        $writer = new FPDF;
+        $writer->AddPage();
+        $writer->SetFont('Helvetica', '', 12);
+        $writer->Write(6, 'Project evidence: a completed piece of work.');
+        $validPdfBody = $writer->Output('S');
 
         // PDF whitespace is interchangeable. Keep every byte offset intact
         // while producing a valid document that the former literal check
@@ -488,8 +482,7 @@ final class ProjectSubmissionReviewTest extends LearningPlatformTestCase
             'valid-project.pdf',
             $validPdfBody
         );
-        $reader = new Mpdf(['tempDir' => sys_get_temp_dir()]);
-        self::assertSame(1, $reader->SetSourceFile($compactValidPdf->getRealPath()));
+        self::assertSame(1, \App\Support\PdfPageCount::fromBytes($validPdfBody));
         self::assertSame(
             ProjectSubmission::EFFORT_VALID,
             $guard->assess(null, [$compactValidPdf])

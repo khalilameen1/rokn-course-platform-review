@@ -194,22 +194,21 @@ describe('social auth cold-start recovery', () => {
   });
 
   it('keeps the callback for a later retry when the API is unavailable', async () => {
-    const timeout = jest
-      .spyOn(global, 'setTimeout')
-      .mockImplementation(callback => {
-        callback();
-        return 0 as unknown as ReturnType<typeof setTimeout>;
-      });
-    mockPost.mockRejectedValue(new Error('network'));
-
-    await expect(
-      resumePendingSocialAuth(
+    jest.useFakeTimers();
+    try {
+      mockPost.mockRejectedValue(new Error('network'));
+      const result = expect(resumePendingSocialAuth(
         `rokn://auth?code=retryable-code&attempt=${pending.challenge}`,
-      ),
-    ).rejects.toThrow('network');
-    expect(mockSave).toHaveBeenCalled();
-    expect(mockDelete).not.toHaveBeenCalled();
-    timeout.mockRestore();
+      )).rejects.toThrow('network');
+
+      await jest.advanceTimersByTimeAsync(5200);
+      await result;
+      expect(mockPost).toHaveBeenCalledTimes(4);
+      expect(mockSave).toHaveBeenCalled();
+      expect(mockDelete).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('retries Apple reauthentication with the original bearer and proof after losing the reply', async () => {

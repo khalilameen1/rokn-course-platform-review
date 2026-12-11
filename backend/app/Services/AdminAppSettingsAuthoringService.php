@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\CourseAccessPlan;
-use App\Models\DesignSetting;
+use App\Settings\SocialProfileSettings;
+use App\Settings\SiteSettings;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\AdminSingletonLock;
+use App\Support\AdminAuditChangeRecorder;
 use App\Support\AppSettingsEditorVersion;
 use App\Support\PhoneNumber;
 use Illuminate\Support\Arr;
@@ -90,15 +92,15 @@ final class AdminAppSettingsAuthoringService
             $validated['ai_plan_policy'] = $aiPlanPolicy;
         }
 
-        $designFields = PublicAppSettingsService::socialFields();
-        $designUpdates = Arr::only($validated, $designFields);
-        $validated = Arr::except($validated, $designFields);
+        $profileFields = PublicAppSettingsService::socialFields();
+        $profileUpdates = Arr::only($validated, $profileFields);
+        $validated = Arr::except($validated, $profileFields);
         $editorVersion = (string) $validated['editor_version'];
         unset($validated['editor_version']);
 
-        foreach ($designUpdates as $field => $url) {
+        foreach ($profileUpdates as $field => $url) {
             if ($url === null || trim((string) $url) === '') {
-                $designUpdates[$field] = null;
+                $profileUpdates[$field] = null;
 
                 continue;
             }
@@ -113,7 +115,7 @@ final class AdminAppSettingsAuthoringService
                         : 'أدخل رابط الحساب الصحيح لهذه المنصة يبدأ بـ https'],
                 ]);
             }
-            $designUpdates[$field] = $normalized;
+            $profileUpdates[$field] = $normalized;
         }
 
         if (array_key_exists('phone', $validated)) {
@@ -149,16 +151,20 @@ final class AdminAppSettingsAuthoringService
         DB::transaction(function () use (
             $validated,
             $secretUpdates,
-            $designUpdates,
+            $profileUpdates,
             $editorVersion
         ): void {
-            AdminSingletonLock::acquire('settings', 'design_settings');
+            AdminSingletonLock::acquire('settings');
             $settings = Setting::query()->lockForUpdate()->first();
-            $design = DesignSetting::query()->lockForUpdate()->first();
+            $profiles = new SocialProfileSettings;
+            $site = new SiteSettings;
+            $siteValues = $site->toArray();
+            $profileValues = $profiles->toArray();
+            $siteUpdates = array_intersect_key($validated, $siteValues);
+            $validated = array_diff_key($validated, $siteValues);
             $settingsSnapshot = $settings ?? new Setting;
-            $designSnapshot = $design ?? DesignSetting::getDefaultSettings();
             if (! hash_equals(
-                AppSettingsEditorVersion::for($settingsSnapshot, $designSnapshot),
+                AppSettingsEditorVersion::for($settingsSnapshot, $profileValues + $siteValues),
                 $editorVersion
             )) {
                 throw ValidationException::withMessages([
@@ -182,8 +188,16 @@ final class AdminAppSettingsAuthoringService
             ) {
                 User::query()->whereNotNull('locked_device_id')->update(['locked_device_id' => null]);
             }
-            $design ??= DesignSetting::getDefaultSettings();
-            $design->fill($designUpdates)->save();
+            if ($siteUpdates !== []) {
+                if (array_key_exists('english_translation', $siteUpdates)) {
+                    $siteUpdates['english_translation'] = (bool) $siteUpdates['english_translation'];
+                }
+                $site->fill($siteUpdates)->save();
+            }
+            if ($profileUpdates !== []) {
+                $profiles->fill($profileUpdates)->save();
+            }
+            AdminAuditChangeRecorder::recordSitePreferences($settings, $siteValues + $profileValues, $siteUpdates + $profileUpdates);
         }, 3);
     }
 }

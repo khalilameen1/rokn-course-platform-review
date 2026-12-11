@@ -1,0 +1,137 @@
+{
+  "realm": "rokn-students",
+  "enabled": true,
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "ar",
+    "en"
+  ],
+  "defaultLocale": "ar",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "loginWithEmailAllowed": false,
+  "editUsernameAllowed": false,
+  "sslRequired": "external",
+  "ssoSessionIdleTimeout": 600,
+  "ssoSessionMaxLifespan": 1200,
+  "clients": [
+    {
+      "clientId": "rokn-learning",
+      "publicClient": false,
+      "enabled": true,
+      "secret": "${STUDENT_KEYCLOAK_CLIENT_SECRET}",
+      "protocol": "openid-connect",
+      "attributes": {
+        "backchannel.logout.url": "${STUDENT_KEYCLOAK_LOGOUT_CALLBACK}",
+        "backchannel.logout.session.required": "true"
+      },
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "redirectUris": [
+        "${STUDENT_KEYCLOAK_CALLBACK}"
+      ],
+      "defaultClientScopes": [
+        "profile",
+        "roles",
+        "web-origins"
+      ],
+      "protocolMappers": [
+        {
+          "name": "upstream_provider",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usersessionmodel-note-mapper",
+          "config": {
+            "user.session.note": "identity_provider",
+            "claim.name": "upstream_provider",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "upstream_subject",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usersessionmodel-note-mapper",
+          "config": {
+            "user.session.note": "sub",
+            "claim.name": "upstream_subject",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "upstream_verified_email",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usersessionmodel-note-mapper",
+          "config": {
+            "user.session.note": "email",
+            "claim.name": "upstream_verified_email",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ],
+      "optionalClientScopes": [
+        "kc-admin-api"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-rokn-learning",
+      "enabled": true,
+      "serviceAccountClientId": "rokn-learning",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users"
+        ]
+      }
+    }
+  ],
+  "identityProviders": [
+    {
+      "alias": "google",
+      "providerId": "oidc",
+      "enabled": true,
+      "trustEmail": true,
+      "storeToken": false,
+      "config": {
+        "issuer": "https://accounts.google.com",
+        "authorizationUrl": "https://accounts.google.com/o/oauth2/v2/auth",
+        "tokenUrl": "https://oauth2.googleapis.com/token",
+        "userInfoUrl": "https://openidconnect.googleapis.com/v1/userinfo",
+        "jwksUrl": "https://www.googleapis.com/oauth2/v3/certs",
+        "useJwksUrl": "true",
+        "validateSignature": "true",
+        "clientAuthMethod": "client_secret_post",
+        "clientId": "${STUDENT_GOOGLE_CLIENT_ID}",
+        "clientSecret": "${STUDENT_GOOGLE_CLIENT_SECRET}",
+        "defaultScope": "openid profile email",
+        "syncMode": "FORCE",
+        "filteredByClaim": "true",
+        "claimFilterName": "email_verified",
+        "claimFilterValue": "true",
+        "prompt": "select_account"
+      }
+    }
+  ],
+  "identityProviderMappers": [
+    {
+      "name": "Owner and email from Google",
+      "identityProviderAlias": "google",
+      "identityProviderMapper": "oidc-user-session-note-idp-mapper",
+      "config": {
+        "syncMode": "INHERIT",
+        "are.claim.values.regex": "true",
+        "claims": "[{\"key\":\"sub\",\"value\":\".+\"},{\"key\":\"email\",\"value\":\".+\"}]"
+      }
+    }
+  ]
+}

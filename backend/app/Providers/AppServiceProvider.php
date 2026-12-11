@@ -19,8 +19,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
-use Kreait\Firebase\Contract\Messaging;
-use Kreait\Firebase\Factory as FirebaseFactory;
+use Kreait\Laravel\Firebase\FirebaseProjectManager;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -46,32 +45,16 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(StudentNotificationPresentationService::class);
         $this->app->scoped(AppArtworkService::class);
 
-        // We use only FCM from the Firebase Admin SDK. Binding the contract
-        // directly keeps the integration small and avoids coupling the whole
-        // application to a Laravel wrapper that does not support Laravel 12.
-        // Resolution is lazy, so CLI commands that do not send a
-        // notification never require production credentials.
-        $this->app->singleton(Messaging::class, static function (): Messaging {
-            $encodedCredentials = trim((string) config('firebase.credentials.base64'));
-            if ($encodedCredentials !== '') {
-                $decodedCredentials = base64_decode($encodedCredentials, true);
-                $credentials = is_string($decodedCredentials)
-                    ? json_decode($decodedCredentials, true)
-                    : null;
-
+        $this->app->beforeResolving(FirebaseProjectManager::class, static function (): void {
+            $encoded = trim((string) config('firebase.credentials.base64'));
+            $credentials = config('firebase.credentials.file');
+            if ($encoded !== '') {
+                $credentials = json_decode((string) base64_decode($encoded, true), true);
                 if (! is_array($credentials)) {
                     throw new \RuntimeException('Firebase credentials are malformed.');
                 }
-            } else {
-                $credentials = trim((string) config('firebase.credentials.file'));
-                if ($credentials === '' || ! is_file($credentials) || ! is_readable($credentials)) {
-                    throw new \RuntimeException('Firebase credentials are missing or unreadable.');
-                }
             }
-
-            return (new FirebaseFactory)
-                ->withServiceAccount($credentials)
-                ->createMessaging();
+            config(['firebase.projects.rokn.credentials' => $credentials]);
         });
     }
 

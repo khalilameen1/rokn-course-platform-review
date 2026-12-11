@@ -63,7 +63,7 @@ export const galleryStyles = StyleSheet.create({
   sheet: {
     width: '100%',
     maxWidth: 760,
-    maxHeight: '90%',
+    flex: 1,
     backgroundColor: Palette.canvasSoft,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,

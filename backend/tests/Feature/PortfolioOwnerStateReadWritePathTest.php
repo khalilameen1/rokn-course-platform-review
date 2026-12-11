@@ -120,10 +120,7 @@ final class PortfolioOwnerStateReadWritePathTest extends TestCase
             'file_path' => 'portfolio/original.jpg', 'file_type' => 'image',
             'content_sha256' => str_repeat('a', 64),
         ]);
-        $snapshot = app(PortfolioReviewReadService::class)->snapshot($owner->fresh());
-        app(PortfolioModerationService::class)->decide(
-            $owner->fresh(), $this->owner('admin'), $snapshot['revision'], $snapshot['hash'], 'approved', null
-        );
+        app(\App\Services\PortfolioMediaMutationService::class)->finalize($owner, $owner->portfolioItems()->sole()->id, true);
 
         return [$owner->fresh(), $item->fresh()];
     }

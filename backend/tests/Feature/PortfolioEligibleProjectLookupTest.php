@@ -68,7 +68,11 @@ final class PortfolioEligibleProjectLookupTest extends TestCase
 
         $this->getJson($list.'?source_project_id='.$peersProject->id)
             ->assertOk()->assertJsonCount(0, 'data.items');
-        $owner->portfolioItems()->create(['title' => 'أُضيف بالفعل', 'source_project_id' => $old->id]);
+        $old->update(['requirements_text' => 'تعليمات المدرب الخاصة']);
+        $this->postJson('/api/v1/portfolio', [
+            'title' => 'أُضيف بالفعل', 'source_project_id' => $old->id, 'description' => '',
+        ])->assertOk();
+        self::assertSame('', (string) $owner->portfolioItems()->where('source_project_id', $old->id)->value('description'));
         $this->getJson($list.'?source_project_id='.$old->id)
             ->assertOk()->assertJsonCount(0, 'data.items');
         Http::assertNothingSent();

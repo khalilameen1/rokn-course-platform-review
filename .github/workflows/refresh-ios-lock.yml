@@ -131,6 +131,21 @@ jobs:
       - uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b
         with:
           ruby-version: 3.3.6
+      - name: Prepare the CocoaPods inventory reader
+        run: echo "ROKN_BUILD_JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Install the pinned ORT parser for lock maintenance
+        run: |
+          curl -fsSL --retry 3 https://github.com/oss-review-toolkit/ort/releases/download/100.0.0/ort-100.0.0.zip -o "$RUNNER_TEMP/ort.zip"
+          echo "f167e087b22df046d4569f86ce3d1a2b186d8a981e30bbd14cf2435845e18129  $RUNNER_TEMP/ort.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/ort.zip" -d "$RUNNER_TEMP/rokn-ort"
+          echo "ORT_HOME=$RUNNER_TEMP/rokn-ort/ort-100.0.0" >> "$GITHUB_ENV"
+          echo "ORT_JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$ROKN_BUILD_JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$ROKN_BUILD_JAVA_HOME/bin" >> "$GITHUB_PATH"
       - name: Install JavaScript and Ruby dependencies
         working-directory: mobile
         run: |
@@ -164,6 +179,7 @@ jobs:
           rm -rf Pods Podfile.lock
           bundle _4.0.20_ exec pod install
           cd ..
+          npm run notices:pods:resolve
           npm run verify:ios-lock
       - name: Commit native locks before the slower legal inventory
         if: ${{ !inputs.reuse_native_locks }}
@@ -173,6 +189,7 @@ jobs:
           git add \
             mobile/Gemfile.lock \
             mobile/ios/Podfile.lock \
+            mobile/scripts/licenses/ios-pod-coordinates.json \
             mobile/android/app/gradle.lockfile \
             mobile/android/buildscript-gradle.lockfile \
             mobile/android/settings-gradle.lockfile \
@@ -205,6 +222,7 @@ jobs:
       - name: Regenerate native legal provenance
         working-directory: mobile
         run: |
+          npm run notices:pods:resolve -- --check
           npm run notices:native:generate
           npm run licenses:native:check
       - name: Commit the generated legal provenance

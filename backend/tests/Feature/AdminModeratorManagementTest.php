@@ -43,7 +43,7 @@ final class AdminModeratorManagementTest extends TestCase
         self::assertSame('مسؤول محتوى', $moderator->name_ar);
         self::assertTrue(Hash::check('original-test-password', $moderator->password));
         self::assertNotNull($moderator->email_verified_at);
-        self::assertNull($moderator->admin_totp_confirmed_at);
+        self::assertNull($moderator->two_factor_confirmed_at);
         self::assertTrue(DB::table('admin_singleton_locks')->where('lock_key', 'moderator-receipt')->exists());
     }
 
@@ -64,11 +64,12 @@ final class AdminModeratorManagementTest extends TestCase
 
     public function test_profile_edit_ignores_autofilled_credentials_and_increments_profile_revision(): void
     {
+        $actor = User::query()->forceCreate(['role' => 'admin', 'active' => true]);
         $writer = app(AdminModeratorAuthoringService::class);
         $moderator = $writer->create($this->fields(), static function (): void {});
         $revision = (int) $moderator->profile_revision;
         $verified = $moderator->email_verified_at->getTimestamp();
-        $writer->update($moderator->id, array_replace($this->fields(), [
+        $writer->update($actor, $moderator->id, array_replace($this->fields(), [
             'name_ar' => 'اسم جديد', 'email' => 'autofill@example.test',
             'password' => 'autofilled-password', 'role' => 'admin', 'active' => false,
         ]), ModeratorEditorVersion::for($moderator->fresh()));
@@ -84,19 +85,20 @@ final class AdminModeratorManagementTest extends TestCase
 
     public function test_intentional_credential_change_resets_email_verification_only_when_the_address_changes(): void
     {
+        $actor = User::query()->forceCreate(['role' => 'admin', 'active' => true]);
         $writer = app(AdminModeratorAuthoringService::class);
         $moderator = $writer->create($this->fields(), static function (): void {});
         $moderator->setRememberToken('previous-remember-token');
         $moderator->save();
         $moderator->generateApiToken();
-        $writer->update($moderator->id, array_replace($this->fields(), [
+        $writer->update($actor, $moderator->id, array_replace($this->fields(), [
             'manage_credentials' => true, 'email' => ' MODERATOR@EXAMPLE.TEST ', 'password' => 'new-test-password',
         ]), ModeratorEditorVersion::for($moderator->fresh()));
         self::assertNotNull($moderator->fresh()->email_verified_at);
         self::assertTrue(Hash::check('new-test-password', $moderator->fresh()->password));
         self::assertNotSame('previous-remember-token', $moderator->fresh()->getRememberToken());
         self::assertFalse($moderator->apiTokens()->exists());
-        $writer->update($moderator->id, array_replace($this->fields(), [
+        $writer->update($actor, $moderator->id, array_replace($this->fields(), [
             'manage_credentials' => true, 'email' => 'new@example.test', 'password' => '',
         ]), ModeratorEditorVersion::for($moderator->fresh()));
         self::assertNull($moderator->fresh()->email_verified_at);
@@ -106,12 +108,13 @@ final class AdminModeratorManagementTest extends TestCase
 
     public function test_stale_profile_or_role_change_cannot_be_overwritten(): void
     {
+        $actor = User::query()->forceCreate(['role' => 'admin', 'active' => true]);
         $writer = app(AdminModeratorAuthoringService::class);
         $moderator = $writer->create($this->fields(), static function (): void {});
         $version = ModeratorEditorVersion::for($moderator->fresh());
         $moderator->fresh()->forceFill(['name_ar' => 'أحدث'])->save();
         try {
-            $writer->update($moderator->id, $this->fields(), $version);
+            $writer->update($actor, $moderator->id, $this->fields(), $version);
             self::fail('A stale staff form cannot overwrite newer data.');
         } catch (ValidationException $error) {
             self::assertArrayHasKey('editor_version', $error->errors());
@@ -119,7 +122,7 @@ final class AdminModeratorManagementTest extends TestCase
         self::assertSame('أحدث', $moderator->fresh()->name_ar);
         $moderator->fresh()->forceFill(['role' => 'client'])->save();
         try {
-            $writer->update($moderator->id, $this->fields(), ModeratorEditorVersion::for($moderator->fresh()));
+            $writer->update($actor, $moderator->id, $this->fields(), ModeratorEditorVersion::for($moderator->fresh()));
             self::fail('A former content-staff account is no longer owned by this writer.');
         } catch (ModelNotFoundException) {
             self::assertSame('client', $moderator->fresh()->role);

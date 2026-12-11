@@ -62,7 +62,7 @@ const task: CoinTask = {
   id: 'production-3',
   serverId: '3',
   title: 'تابع ركن',
-  description: '',
+
   reward: 7,
   status: 'available',
   actionKey: 'follow_instagram',
@@ -209,7 +209,7 @@ describe('task commands use server evidence, wallet cache owns display recovery'
       );
       expect(observed).toHaveBeenCalledTimes(1);
       expect(updateTask).toHaveBeenCalledWith(task.id, {status: 'claimed'});
-      expect(refreshAfterCurrent).toHaveBeenCalledTimes(1);
+      expect(refreshAfterCurrent).not.toHaveBeenCalled();
       expect(actions.loadingIds).toEqual([]);
       expect(Alert.alert).not.toHaveBeenCalled();
       expectNoTaskStorage();

@@ -25,8 +25,6 @@ Local modification map:
   resolves correctly from every nested admin route.
 - Project-owned refinements remain separate in `custom-global.css` and
   `admin-shell.css`.
-- `public/admin/assets/js/main.js` is a readable project adaptation of the
-  pinned upstream `assets/js/main.js` for the accessible navigation shell.
 - `public/images/admin.jpg` is byte-identical to the pinned upstream asset.
 
 Rebuild from the repository root with `npm run build:admin-vendor-css`.

@@ -50,12 +50,10 @@ return [
         ],
 
         'api' => [
-            // The User model already issues rows in api_tokens through
-            // HasApiTokens. Using Laravel's single-token driver here made a
-            // login on one phone invalidate every other phone.
+            // Sanctum authenticates the bearer; the session policy owns
+            // device revocation, rotation and activity write throttling.
             'driver' => 'rokn-tokens',
             'provider' => 'users',
-            'hash' => true,
         ],
     ],
 

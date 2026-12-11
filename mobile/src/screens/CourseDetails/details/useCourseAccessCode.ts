@@ -1,9 +1,13 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import type {Dispatch, SetStateAction} from 'react';
 import {CAN_REDEEM_COURSE_ACCESS_CODE} from '../../../constants/distribution';
 import {redeemCourseCode} from '../../../services/roknApi';
 import {trackProductEvent} from '../../../services/productAnalytics';
-import {learnerErrorMessage} from '../../../utils/errorPayload';
+import {
+  asRecord,
+  errorCode,
+  errorPayload,
+  learnerErrorMessage,
+} from '../../../utils/errorPayload';
 import {normalizeHumanIdentifier} from '../../../utils/unicodeText';
 
 type Params = {
@@ -14,7 +18,6 @@ type Params = {
   session: boolean | null;
   closePurchase: () => void;
   showSuccess: () => void;
-  setNotice: Dispatch<SetStateAction<string>>;
   setOwned: (owned: boolean) => void;
 };
 
@@ -26,12 +29,15 @@ export function useCourseAccessCode({
   session,
   closePurchase,
   showSuccess,
-  setNotice,
   setOwned,
 }: Params) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
-  const [grantActivated, setGrantActivated] = useState(false);
+  const [grantOutcome, setGrantOutcome] = useState<
+    'activated' | 'already_enrolled'
+  >();
+  const [notice, setNotice] = useState('');
+  const clearNotice = useCallback(() => setNotice(''), []);
   const activeScopeRef = useRef({courseId, identityKey});
   const generationRef = useRef(0);
   const inFlightRef = useRef(false);
@@ -51,7 +57,8 @@ export function useCourseAccessCode({
     inFlightRef.current = false;
     setCode('');
     setBusy(false);
-    setGrantActivated(false);
+    setNotice('');
+    setGrantOutcome(undefined);
     return () => {
       generationRef.current += 1;
     };
@@ -61,7 +68,7 @@ export function useCourseAccessCode({
     if (!CAN_REDEEM_COURSE_ACCESS_CODE || checkoutBusy || inFlightRef.current) {
       return;
     }
-    setGrantActivated(false);
+    setGrantOutcome(undefined);
     const normalizedCode = normalizeHumanIdentifier(code);
     if (!normalizedCode) {
       setNotice('اكتب الكود أولًا');
@@ -89,14 +96,6 @@ export function useCourseAccessCode({
       ) {
         return;
       }
-      if (result.courseId && result.courseId !== operationCourseId) {
-        setNotice(
-          result.courseName
-            ? `هذا الكود مخصص لكورس «${result.courseName}»`
-            : 'هذا الكود مخصص لكورس آخر',
-        );
-        return;
-      }
       if (!result.learningAccess) {
         setNotice('الوصول للكورس غير متاح حاليًا');
         return;
@@ -109,8 +108,8 @@ export function useCourseAccessCode({
           course_id: operationCourseId,
         });
       }
-      setGrantActivated(
-        ['scholarship', 'course_code'].includes(result.accessType || ''),
+      setGrantOutcome(
+        result.alreadyEnrolled ? 'already_enrolled' : 'activated',
       );
       setCode('');
       showSuccess();
@@ -122,6 +121,16 @@ export function useCourseAccessCode({
           operationGeneration,
         )
       ) {
+        return;
+      }
+      const data = asRecord(errorPayload(error).data);
+      const courseName = asRecord(data?.course)?.name;
+      if (
+        errorCode(error) === 'course_code_course_mismatch' &&
+        typeof courseName === 'string' &&
+        courseName.trim()
+      ) {
+        setNotice(`هذا الكود مخصص لكورس «${courseName.trim()}»`);
         return;
       }
       setNotice(
@@ -148,14 +157,15 @@ export function useCourseAccessCode({
     session,
     closePurchase,
     showSuccess,
-    setNotice,
     setOwned,
   ]);
 
   return {
     busy,
     code,
-    grantActivated,
+    grantOutcome,
+    notice,
+    clearNotice,
     redeem,
     setCode,
   };

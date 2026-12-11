@@ -143,6 +143,7 @@ final class SocialLoginAction
             provider: $identity->provider,
             providerUserId: $identity->providerUserId,
             metadata: $device->sessionMetadata(),
+            brokerSession: $identity->brokerSession,
             reauthentication: $nativeReauthentication
         );
 

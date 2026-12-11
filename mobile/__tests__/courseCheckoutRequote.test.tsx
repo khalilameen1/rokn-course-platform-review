@@ -43,13 +43,7 @@ async function mount(routeParams: CourseDetailsRouteParams = {courseId: '52'}) {
   const reload = jest.fn();
   const setOwned = jest.fn();
   const setParams = jest.fn();
-  function Probe({
-    balance = 0,
-    identityKey = 'a',
-  }: {
-    balance?: number;
-    identityKey?: string;
-  }) {
+  function Probe({identityKey = 'a'}: {identityKey?: string}) {
     const [, setNotice] = useState('');
     current = useCoursePurchase({
       courseId: '52',
@@ -79,15 +73,6 @@ async function mount(routeParams: CourseDetailsRouteParams = {courseId: '52'}) {
           reload,
           setOwned,
         },
-        commerce: {
-          balance,
-          paidBalance: balance,
-          rewardBalance: 0,
-          spendableBalance: balance,
-          rewardContributionCap: 0,
-          loading: false,
-          packages: [],
-        },
       } as unknown as CourseDetailsData,
     });
     return null;
@@ -102,19 +87,17 @@ async function mount(routeParams: CourseDetailsRouteParams = {courseId: '52'}) {
 describe('course purchase quote ownership', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('ignores retired discount-code returns and opens the requested subscription', async () => {
+  it('opens the requested subscription after returning', async () => {
     const view = await mount({
       courseId: '52',
       openPurchase: true,
       purchasePlanCode: 'mentor',
-      purchaseCouponCode: 'OLD-COUPON',
     });
     expect(view.read().dialog.selectedPlan?.code).toBe('mentor');
     expect(view.read().dialog.dialogStep).not.toBeNull();
     expect(view.setParams).toHaveBeenCalledWith(
       expect.objectContaining({
         openPurchase: false,
-        purchaseCouponCode: undefined,
       }),
     );
     await act(() => view.renderer.unmount());
@@ -131,11 +114,11 @@ describe('course purchase quote ownership', () => {
     await act(() => view.renderer.unmount());
   });
 
-  it('keeps a wallet refresh from changing or closing the selected sheet', async () => {
+  it('keeps the selected plan when course details render again', async () => {
     const view = await mount();
     await act(() => view.read().dialog.onSelectPlan(plans[0]));
     const before = view.read().dialog.dialogStep;
-    await act(() => view.renderer.update(<view.Probe balance={1000} />));
+    await act(() => view.renderer.update(<view.Probe />));
     expect(view.read().dialog.selectedPlan?.code).toBe('basic');
     expect(view.read().dialog.dialogStep).toBe(before);
     expect(view.setOwned).not.toHaveBeenCalled();

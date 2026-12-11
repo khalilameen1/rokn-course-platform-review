@@ -36,7 +36,8 @@ final class NotificationCampaignSchema
                 Select::make('audience')->label('الجمهور')->options(NotificationAudience::LABELS)
                     ->required(fn (CreateNotificationCampaign $livewire): bool => ! $livewire->testingDelivery && $livewire->targetStudentId === null)->live()
                     ->visible(fn (CreateNotificationCampaign $livewire): bool => $livewire->targetStudentId === null),
-                Select::make('notification_kind')->label('نوع الإشعار العام')->options(['marketing' => 'جديد وعروض — لمن فعّلها', 'service' => 'خدمة أو حساب — يصل للجميع'])
+                Select::make('notification_kind')->label('نوع الإشعار العام')->options(['marketing' => 'جديد وعروض — لمن فعّلها', 'service' => 'خدمة أو حساب — لا يشترط تفعيل العروض'])
+                    ->helperText('تنبيه الجهاز يصل فقط لمن فعّل إشعارات الجهاز')
                     ->default('marketing')->required()->live()->visible(fn (Get $get, CreateNotificationCampaign $livewire): bool => $livewire->targetStudentId === null && blank($get('course_id'))),
             ])->columnSpanFull(),
             Section::make('محتوى الإشعار')->columns(2)->schema([
@@ -57,7 +58,7 @@ final class NotificationCampaignSchema
             ])->columnSpanFull(),
             Section::make('المراجعة والإرسال')->schema([
                 TextInput::make('send_at')->label('موعد الإرسال بتوقيت القاهرة')->type('datetime-local')->rules(['nullable', 'date_format:Y-m-d\TH:i'])
-                    ->helperText('فارغ للإرسال الآن — خلال ٩٠ يومًا'),
+                    ->helperText('يمكن ترك الموعد فارغًا أو تحديده خلال ٩٠ يومًا. حملات العروض وتذكيرات التعلّم اللي موعدها خارج ٩ صباحًا إلى ١٠ مساءً بتوقيت القاهرة تتأجل لحد ٩ صباحًا.'),
                 TextEntry::make('recipient_preview')->label('المستلمون الآن')->visible(fn (CreateNotificationCampaign $livewire): bool => $livewire->targetStudentId === null)
                     ->state(function (Get $get): string {
                         $audience = $get('audience');

@@ -1,3 +1,4 @@
+import {ProgressBar} from 'react-native-paper';
 import React, {useEffect, useState} from 'react';
 import {Pressable, ScrollView, Text, View} from 'react-native';
 import Svg, {Path} from 'react-native-svg';
@@ -95,9 +96,12 @@ export const ProfessionalProgress = ({
               {formatArabicDisplayText(`${Math.round(pathProgress)}%`)}
             </Text>
           </View>
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, {width: `${pathProgress}%`}]} />
-          </View>
+          <ProgressBar
+            accessibilityLabel="تقدم المسار"
+            progress={pathProgress / 100}
+            color={Palette.primary}
+            style={styles.progressTrack}
+          />
           {Boolean(
             selectedPath.currentLevel || selectedPath.upcomingLevels.length,
           ) && (

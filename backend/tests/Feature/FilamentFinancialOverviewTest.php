@@ -58,7 +58,26 @@ final class FilamentFinancialOverviewTest extends TestCase
         $member->givePermissionTo(Permission::findOrCreate('finance.read', 'web'));
         $this->actingAs($operator, 'web');
         $this->get(FinancialOverview::getUrl())->assertOk();
-        Livewire::test(FinancialOverview::class)->assertOk()->assertSee('تحصيل الفترة حسب الشهر');
+        Livewire::test(FinancialOverview::class)->assertOk()->assertSee('تحصيل الفترة حسب الشهر')
+            ->assertActionHidden('operations')->assertActionHidden('playback')->assertActionHidden('projects')
+            ->assertActionVisible('payments');
         Livewire::test(OverviewRevenueChart::class, ['months' => []])->assertOk();
+    }
+
+    public function test_finance_bookmark_keeps_its_period_and_only_links_to_authorized_analytics(): void
+    {
+        $operator = User::query()->forceCreate(['role' => 'moderator', 'active' => true]);
+        $member = StaffMember::query()->create(['user_id' => $operator->id]);
+        $member->givePermissionTo(Permission::findOrCreate('finance.read', 'web'));
+        $this->actingAs($operator, 'web');
+        $destination = FinancialOverview::getUrl(['filters' => ['period' => '7d']]);
+
+        $this->get(route('admin.dashboard', ['period' => '7d']))->assertRedirect($destination);
+        $this->get($destination)->assertOk()->assertDontSee('فتح التحليلات');
+        Livewire::withQueryParams(['filters' => ['period' => '7d']])->test(FinancialOverview::class)
+            ->assertSet('appliedPeriod', '7d');
+
+        $member->givePermissionTo(Permission::findOrCreate('operations.read', 'web'));
+        $this->actingAs($operator->fresh(), 'web')->get($destination)->assertOk()->assertSee('فتح التحليلات');
     }
 }

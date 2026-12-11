@@ -17,6 +17,35 @@ final readonly class CourseRatingEligibilityService
         private CourseRevisionLearnerReadService $revisionReads
     ) {}
 
+    public function viewerState(?User $user, Course $course, bool $hasCourseAccess): array
+    {
+        // One logical rating survives soft deletion so restoring it cannot
+        // create a duplicate. Its version also protects edits from two devices.
+        $userRating = null;
+        $ratingEligibility = ['can_rate' => false, 'reason' => 'course_access_required'];
+        if ($user) {
+            $userRating = CourseRating::withTrashed()->where('user_id', $user->id)
+                ->where('course_id', $course->id)
+                ->first();
+            $ratingEligibility = $this->for($user, $course, $hasCourseAccess, $userRating !== null);
+        }
+
+        $data['user_rating'] = $userRating && ! $userRating->trashed() ? [
+            'id' => $userRating->id,
+            'rating' => (int) $userRating->rating,
+            'comment' => $userRating->comment,
+            'version' => (int) $userRating->version,
+            'created_at' => $userRating->created_at,
+            'updated_at' => $userRating->updated_at,
+        ] : null;
+        $data['rating_eligibility'] = [
+            'can_rate' => (bool) $ratingEligibility['can_rate'],
+            'reason' => (string) $ratingEligibility['reason'],
+            'version' => (int) ($userRating?->version ?? 0),
+        ];
+        return $data;
+    }
+
     /** @return array{can_rate: bool, reason: string} */
     public function for(
         User $user,

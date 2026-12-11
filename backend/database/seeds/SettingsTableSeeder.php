@@ -31,14 +31,11 @@ class SettingsTableSeeder extends Seeder
 
     public function run(): void
     {
-        foreach ($this->settings as $index => $setting) {
-            if (! Setting::query()->create($setting)) {
-                $this->command?->error("Settings seed failed at record {$index}.");
-
-                return;
-            }
-        }
-
-        $this->command?->info('Inserted '.count($this->settings).' settings records.');
+        $values = array_column($this->settings, 'value', 'key');
+        $site = new \App\Settings\SiteSettings;
+        $fields = $site->toArray();
+        $site->fill(array_intersect_key($values, $fields))->save();
+        $general = Setting::query()->first() ?? new Setting;
+        $general->fill(array_diff_key($values, $fields))->save();
     }
 }

@@ -13,6 +13,16 @@ final class ListNotificationCampaigns extends ListRecords
 {
     protected static string $resource = NotificationCampaignResource::class;
 
+    protected function getListeners(): array
+    {
+        $listeners = parent::getListeners();
+        if (config('filament.broadcasting.echo')) {
+            $listeners['echo-private:dashboard.notifications,.list.changed'] = '$refresh';
+        }
+
+        return $listeners;
+    }
+
     protected function getHeaderActions(): array
     {
         return [Action::make('create')->label('إشعار جديد')->url(NotificationCampaignResource::getUrl('create'))->visible(fn (): bool => NotificationCampaignResource::canCreate()),

@@ -356,9 +356,8 @@ const styles = StyleSheet.create({
   },
   moduleHeader: {
     minHeight: 76,
-    ...rtlRowStyle,
-    alignItems: 'center',
-    gap: 12,
+    justifyContent: 'center',
+    paddingHorizontal: 0,
     paddingVertical: 18,
   },
   moduleNumber: {
@@ -368,7 +367,6 @@ const styles = StyleSheet.create({
     minWidth: 32,
     textAlign: 'center',
   },
-  moduleCopy: {flex: 1, minWidth: 0},
   moduleTitle: {...Type.bodyStrong, ...textDirection, color: Palette.text},
   moduleMeta: {
     ...Type.caption,
@@ -377,6 +375,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   outlineItems: {
+    paddingLeft: 0,
     borderTopWidth: 1,
     borderTopColor: Palette.lineSoft,
     paddingVertical: 8,
@@ -516,23 +515,6 @@ const styles = StyleSheet.create({
   },
   planPrice: {marginTop: 12, maxWidth: '100%'},
   planPriceText: {...Type.title, color: Palette.text},
-  planBenefits: {gap: 9, marginTop: 18},
-  planBenefitRow: {...rtlRowStyle, alignItems: 'flex-start', gap: 9},
-  planCheck: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: Palette.textMuted,
-    marginTop: 8,
-    flexShrink: 0,
-  },
-  planBenefitText: {
-    ...Type.caption,
-    ...textDirection,
-    color: Palette.textMuted,
-    flex: 1,
-    minWidth: 0,
-  },
   planChoose: {
     ...rtlRowStyle,
     alignItems: 'center',

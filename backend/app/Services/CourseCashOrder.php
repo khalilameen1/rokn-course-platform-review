@@ -9,7 +9,6 @@ use App\Models\CourseAccessPlan;
 use App\Models\CourseCheckout;
 use App\Models\Order;
 use App\Models\User;
-use App\Support\CourseAccessPlanSnapshot;
 use App\Support\Money;
 use Lunar\Base\ValueObjects\Cart\TaxBreakdown;
 use Lunar\Models\Channel;
@@ -29,11 +28,9 @@ final readonly class CourseCashOrder
             throw new \DomainException('Invalid course payment amount.');
         }
         $snapshot = $terms['plan_contract'] + ['purchased_at' => now()->toIso8601String()];
-        CourseAccessPlanSnapshot::assertValidForPlan((int) $plan->id, $snapshot);
-        $native = CourseOrder::create([
-            'channel_id' => Channel::where('handle', 'course')->sole()->id,
+        $order = new Order([
             'user_id' => $checkout->user_id, 'course_id' => $checkout->course_id,
-            'access_plan_id' => $plan->id, 'access_plan_snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR),
+            'access_plan_id' => $plan->id, 'access_plan_snapshot' => $snapshot,
             'parent_order_id' => $terms['enrollment_order_id'],
             'purpose' => $terms['mode'] === 'upgrade' ? Order::PURPOSE_COURSE_PLAN_UPGRADE : 'course_purchase',
             'order_ref' => 'CRS-'.strtoupper(str_replace('-', '', $checkout->public_id)),
@@ -46,6 +43,11 @@ final readonly class CourseCashOrder
             'total_coins' => $terms['allocation']['reward_coins'], 'paid_coins' => 0,
             'status' => Order::STATUS_PENDING, 'financial_status' => Order::FINANCIAL_PENDING,
         ]);
+        $order->channel_id = Channel::where('handle', 'course')->sole()->id;
+        $order->save();
+        $native = CourseOrder::forPayment($order);
+        activity()->performedOn($native)->event('created')
+            ->withProperties(['attributes' => ['status' => $order->status]])->log('created');
         $native->lines()->create([
             'type' => 'digital', 'identifier' => 'course-plan-'.$plan->id,
             'description' => $plan->course()->firstOrFail()->name_ar, 'option' => $plan->name_ar,
@@ -54,7 +56,7 @@ final readonly class CourseCashOrder
             'tax_total' => 0, 'tax_breakdown' => new TaxBreakdown, 'total' => $terms['final_price'],
         ]);
 
-        return Order::findOrFail($native->id);
+        return $order;
     }
 
     /** The provider capture holds the learner and order locks through the receipt, debit and grant. */

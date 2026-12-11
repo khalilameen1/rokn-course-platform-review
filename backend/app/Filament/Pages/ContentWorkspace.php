@@ -8,6 +8,7 @@ use App\Auth\AdminPermissionMatrix;
 use App\Models\Course;
 use App\Services\ModeratorHomeReadService;
 use App\Support\BusinessClock;
+use App\Support\CourseCatalogueStatus;
 use Filament\Actions\Action;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Pages\Page;
@@ -77,12 +78,17 @@ final class ContentWorkspace extends Page implements HasTable
             $needsAttention = fn (Course $course): bool => $course->is_coming_soon && ! ($audits->get($course->id)['ready'] ?? false);
             [$incomplete, $ready] = $courses->getCollection()->partition($needsAttention);
             $ordered = $incomplete->concat($ready);
-            $rows = $ordered->mapWithKeys(function (Course $course) use ($audits): array {
+            $rows = $ordered->mapWithKeys(function (Course $course) use ($audits, $report): array {
                 $audit = $audits->get($course->id);
+                $canonical = $report['canonicalCourses']->get($course->id);
+                $hasDraft = $course->id !== $canonical->id;
+                $status = $course->is_coming_soon && ! $hasDraft && ! $canonical->is_catalog_visible && ($audit['ready'] ?? false)
+                    ? 'البيانات مكتملة'
+                    : CourseCatalogueStatus::label($canonical, $hasDraft);
 
                 return [$course->id => [
                     'title' => trim((string) ($course->name_ar ?: $course->name_en)) ?: 'كورس بلا عنوان',
-                    'status' => ! $course->is_coming_soon ? 'منشور' : (($audit['ready'] ?? false) ? 'البيانات مكتملة' : 'مسودة'),
+                    'status' => $status,
                     'missing' => $course->is_coming_soon && ! ($audit['ready'] ?? false) ? count($audit['issues'] ?? []).' عناصر مطلوبة في البيانات الأساسية' : null,
                     'modules' => $course->getAttribute('modules_count'), 'sections' => $course->getAttribute('sections_count'),
                     'updated' => BusinessClock::relative($course->updated_at),

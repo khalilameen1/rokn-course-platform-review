@@ -1,3 +1,4 @@
+jest.mock('../src/navigation/rootNavigation', () => ({}));
 import portfolioText from '../src/config/contracts/portfolio_text.json';
 import React from 'react';
 import {Alert, TextInput} from 'react-native';

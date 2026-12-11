@@ -1,0 +1,10 @@
+ort:
+  analyzer:
+    enabledPackageManagers: [Composer]
+    allowDynamicVersions: false
+  enableRiskyLicenseMappings: false
+  licenseFactProviders:
+    - type: SPDX
+      id: SPDX
+      enabled: true
+      options: {}

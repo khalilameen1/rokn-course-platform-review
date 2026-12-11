@@ -4,29 +4,24 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Admin\NotificationsController;
-use App\Http\Requests\Admin\NotificationCampaignRequest;
+use App\Data\NotificationAuthoringInput;
 use App\Jobs\SendStudentNotification;
 use App\Models\NotificationCampaign;
+use App\Services\AdminNotificationCampaignAuthoringService;
 use App\Services\NotificationCampaignService;
 use App\Services\StudentNotificationService;
 use App\Support\NotificationAudience;
 use App\Support\StudentNotificationIntent;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Tests\Feature\API\ApiTestCase;
-use Tests\Support\ValidatesFormRequests;
 
 final class AdminNotificationParityTest extends ApiTestCase
 {
-    use ValidatesFormRequests;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -120,7 +115,7 @@ final class AdminNotificationParityTest extends ApiTestCase
             'device_os' => 'android',
         ]);
 
-        $request = Request::create('/admin/notifications', 'POST', [
+        $input = NotificationAuthoringInput::fromValidated((int) $this->user->id, [
             'user_id' => $this->user->id,
             'title_ar' => 'عنوان مهم',
             'message_ar' => 'رسالة الإشعار نفسها',
@@ -129,12 +124,9 @@ final class AdminNotificationParityTest extends ApiTestCase
             'action_link' => '/wallet',
             'authoring_request_id' => (string) Str::uuid(),
         ]);
-        $request->setUserResolver(fn () => $this->user);
 
-        $response = app()->call([app(NotificationsController::class), 'store'], ['request' => $this->validatedFormRequest(NotificationCampaignRequest::class, $request)]);
+        app(AdminNotificationCampaignAuthoringService::class)->author($input, static function (): void {});
 
-        self::assertSame(302, $response->getStatusCode());
-        self::assertTrue(session()->has('success'));
         $this->assertDatabaseHas('notification_campaigns', [
             'notification_type' => 'admin_message',
             'title_ar' => 'عنوان مهم',
@@ -153,7 +145,7 @@ final class AdminNotificationParityTest extends ApiTestCase
     {
         Queue::fake([SendStudentNotification::class]);
 
-        $request = Request::create('/admin/notifications', 'POST', [
+        $input = NotificationAuthoringInput::fromValidated((int) $this->user->id, [
             'title_ar' => 'عنوان عربي',
             'message_ar' => 'رسالة عربية',
             'title_en' => 'English title',
@@ -162,9 +154,8 @@ final class AdminNotificationParityTest extends ApiTestCase
             'authoring_request_id' => (string) Str::uuid(),
             'confirm_send' => '1',
         ]);
-        $request->setUserResolver(fn () => $this->user);
 
-        app()->call([app(NotificationsController::class), 'store'], ['request' => $this->validatedFormRequest(NotificationCampaignRequest::class, $request)]);
+        app(AdminNotificationCampaignAuthoringService::class)->author($input, static function (): void {});
 
         $this->assertDatabaseHas('notification_campaigns', [
             'title_ar' => 'عنوان عربي',
@@ -177,22 +168,6 @@ final class AdminNotificationParityTest extends ApiTestCase
             NotificationCampaign::STATUS_QUEUED,
             NotificationCampaign::STATUS_SCHEDULED,
         ]);
-    }
-
-    public function test_removed_legacy_form_aliases_are_rejected(): void
-    {
-        Queue::fake([SendStudentNotification::class]);
-
-        $request = Request::create('/admin/notifications', 'POST', [
-            'title' => 'عنوان قديم',
-            'message' => 'رسالة قديمة',
-            'audience' => 'all',
-            'authoring_request_id' => (string) Str::uuid(),
-        ]);
-        $request->setUserResolver(fn () => $this->user);
-
-        $this->expectException(ValidationException::class);
-        app()->call([app(NotificationsController::class), 'store'], ['request' => $this->validatedFormRequest(NotificationCampaignRequest::class, $request)]);
     }
 
     public function test_failed_campaign_can_be_retried_once_without_changing_its_delivery_key(): void

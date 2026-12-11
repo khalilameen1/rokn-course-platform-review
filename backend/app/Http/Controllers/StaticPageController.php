@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\DesignSetting;
-use App\Models\Setting;
+use App\Settings\SiteSettings;
 use App\Services\ManagedPublicContentService;
 use App\Services\PublicAppSettingsService;
 use App\Support\RoknLocale;
@@ -48,15 +48,17 @@ class StaticPageController extends Controller
     {
         $locale = RoknLocale::applyPublicPageLanguage($request);
 
-        $setting = Setting::first();
+        $setting = new SiteSettings;
         $designSetting = DesignSetting::getDefaultSettings();
         $publicSettings = $this->publicSettings->snapshot($locale);
         $managedBody = $managedPage === null
             ? null
             : $this->managedContent->body($managedPage, $locale);
 
+        $managedHtml = $this->managedContent->html($managedBody);
+
         return view($view, compact(
-            'setting', 'designSetting', 'publicSettings', 'locale', 'managedBody'
+            'setting', 'designSetting', 'publicSettings', 'locale', 'managedHtml'
         ));
     }
 }

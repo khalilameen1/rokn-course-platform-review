@@ -67,6 +67,15 @@ describe('authoritative completion delivery with optional cache repair', () => {
     jest.restoreAllMocks();
   });
 
+  it('accepts a confirmed playback receipt from the same owner without posting again', async () => {
+    expect(await markSectionComplete('31', '72', boundary =>
+      boundary.scope === mockBoundary.scope && boundary.epoch === mockBoundary.epoch,
+    )).toBe(true);
+    expect(mockPost).not.toHaveBeenCalled();
+    expect(await markSectionComplete('31', '73', () => false)).toBe(true);
+    expect(mockPost).toHaveBeenCalledWith('courses/31/sections/73/complete');
+  });
+
   it('returns confirmed completion while the real player-cache writer is pending', async () => {
     const write = deferred<void>();
     jest

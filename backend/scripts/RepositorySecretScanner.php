@@ -207,15 +207,24 @@ final class RepositorySecretScanner
     {
         return [
             'private_key_material' => '-----BEGIN( RSA| EC| OPENSSH| DSA| ENCRYPTED)? PRIVATE KEY-----',
-            'aws_access_key' => '(AKIA|ASIA)[0-9A-Z]{16}',
-            'github_access_token' => '(gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})',
-            'slack_access_token' => 'xox[baprs]-[A-Za-z0-9-]{20,}',
-            'stripe_live_secret' => '(sk|rk)_live_[A-Za-z0-9]{16,}',
+            ...self::providerPatterns(),
             'firebase_legacy_server_key' => 'AAAA[A-Za-z0-9_-]{7,}:[A-Za-z0-9_-]{20,}',
             'google_api_key' => 'AIza[0-9A-Za-z_-]{35}',
             'credentialed_connection_url' => '(mysql|postgres|postgresql|redis)://[^:/[:space:]]+:[^@/[:space:]]+@',
             'named_secret_assignment' => '('.implode('|', self::SECRET_NAMES).')["\']?[[:space:]]*(=|:)',
         ];
+    }
+
+    /** @return array<string, string> */
+    public static function providerPatterns(): array
+    {
+        static $patterns;
+
+        return $patterns ??= json_decode(
+            file_get_contents(dirname(__DIR__, 2).'/tools/security/provider-patterns.json'),
+            true,
+            flags: JSON_THROW_ON_ERROR
+        );
     }
 
     private function sensitivePathRule(string $path): ?string
@@ -254,10 +263,7 @@ final class RepositorySecretScanner
     {
         return [
             'private_key_material' => '/-----BEGIN(?: RSA| EC| OPENSSH| DSA| ENCRYPTED)? PRIVATE KEY-----/',
-            'aws_access_key' => '/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/',
-            'github_access_token' => '/\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/',
-            'slack_access_token' => '/\bxox[baprs]-[A-Za-z0-9-]{20,}\b/',
-            'stripe_live_secret' => '/\b(?:sk|rk)_live_[A-Za-z0-9]{16,}\b/',
+            ...array_map(static fn (string $pattern): string => '/\b'.$pattern.'\b/', self::providerPatterns()),
             'firebase_legacy_server_key' => '/\bAAAA[A-Za-z0-9_-]{7,}:[A-Za-z0-9_-]{20,}\b/',
             'google_api_key' => '/\bAIza[0-9A-Za-z_-]{35}\b/',
             'credentialed_connection_url' => '/\b(?:mysql|postgres(?:ql)?|redis):\/\/[^:\s\/]+:[^@\s\/]+@/i',

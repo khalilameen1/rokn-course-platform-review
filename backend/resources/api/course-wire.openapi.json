@@ -1,0 +1,131 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Rokn course response boundary",
+    "version": "1.0.0",
+    "description": "Structural contract read by the native course decoders. Attribute values remain unknown until runtime validation. This document does not describe the complete API."
+  },
+  "paths": {},
+  "components": {
+    "schemas": {
+      "CourseTag": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {},
+          "name_ar": {},
+          "name_en": {},
+          "show_on_home": {},
+          "home_order": {}
+        }
+      },
+      "CourseResume": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "available": {},
+          "lesson_id": {},
+          "lesson_title": {},
+          "position_seconds": {},
+          "duration_seconds": {},
+          "progress_percentage": {},
+          "watched_at": {},
+          "observed_at_ms": {}
+        }
+      },
+      "CourseSection": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "content": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "CourseModule": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseSection"
+            }
+          }
+        }
+      },
+      "CourseAccessPlan": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "CourseTeacher": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "name": {},
+          "bio": {},
+          "job_title": {},
+          "image": {}
+        }
+      },
+      "Course": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "access_type": {},
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseTag"
+            }
+          },
+          "resume": {
+            "$ref": "#/components/schemas/CourseResume"
+          },
+          "next_section": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseModule"
+            }
+          },
+          "teachers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseTeacher"
+            }
+          },
+          "access_plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseAccessPlan"
+            }
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "catalog_badge": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "rating_eligibility": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "user_rating": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      }
+    }
+  }
+}

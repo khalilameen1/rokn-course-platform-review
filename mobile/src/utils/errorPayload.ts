@@ -30,14 +30,6 @@ export const errorStatus = (error: unknown): number => {
   return Number.isInteger(value) && value >= 100 && value <= 599 ? value : 0;
 };
 
-export const errorMessage = (error: unknown, fallback = ''): string => {
-  const payloadMessage = errorPayload(error).message;
-  if (typeof payloadMessage === 'string' && payloadMessage.trim()) {
-    return payloadMessage;
-  }
-  return error instanceof Error && error.message ? error.message : fallback;
-};
-
 const hasArabic = (value: string) => /[\u0600-\u06ff]/.test(value);
 
 const diagnosticPattern =

@@ -85,8 +85,7 @@ final class ModeratorCourseWorkspaceContractTest extends TestCase
         $studio = route('admin.courses.show', $course);
 
         $xpath = $this->dom($this->get($studio)->assertOk());
-        self::assertSame(1, $xpath->query('//*[@id="courseStudio"]//*[@id="studioInlineAuthoring"]//form[@id="sectionForm"]')->length);
-        self::assertSame(1, $xpath->query('//*[@id="courseStudio"]//*[@id="studioInlineAuthoring"]//form[@id="studioModuleForm"]')->length);
+        self::assertSame(1, $xpath->query('//*[@id="courseStudio"]//*[@data-native-course-outline]')->length);
 
         foreach ([
             route('admin.courses.modules.create', $course),
@@ -189,7 +188,7 @@ final class ModeratorCourseWorkspaceContractTest extends TestCase
         $rows = $page->instance()->getTableRecords()->getCollection();
         self::assertSame(['مسودة ناقصة', 'كورس جاهز'], $rows->pluck('title')->all());
         self::assertSame([route('admin.courses.show', $incomplete), route('admin.courses.show', $ready)], $rows->pluck('url')->all());
-        self::assertSame(['مسودة', 'منشور'], $rows->pluck('status')->all());
+        self::assertSame(['مسودة', 'منشور للطلاب · مخفي من الاكتشاف'], $rows->pluck('status')->all());
     }
 
     public function test_shared_layout_does_not_render_an_empty_breadcrumb_row(): void
@@ -399,7 +398,8 @@ final class ModeratorCourseWorkspaceContractTest extends TestCase
         $issues = collect(app(CoursePublishingService::class)->audit($course->fresh())['issue_details'])
             ->pluck('area', 'message');
 
-        self::assertSame('content', $issues->get('غلاف الكتاب: يوجد جزء بلا عنوان'));
+        self::assertSame('content', $issues->get('غلاف الكتاب: أضف عنوانًا للمقطع رقم 1'));
+        self::assertFalse($issues->has('غلاف الكتاب: يوجد جزء بلا عنوان'));
     }
 
     public function test_publish_readiness_points_to_the_owning_editor_area(): void
@@ -503,6 +503,9 @@ final class ModeratorCourseWorkspaceContractTest extends TestCase
         Storage::disk('public')->put('courses/ready-cover.jpg', 'cover bytes');
         $course->allPhotos()->create(['path' => 'courses/ready-cover.jpg', 'type' => 'featured']);
         app(CoursePlanAuthoringService::class)->createDefaults($course);
+        foreach (CourseAccessPlan::codes() as $index => $code) {
+            $course->accessPlans()->where('code', $code)->update(['price_egp' => 100 * ($index + 1)]);
+        }
         $module = $course->modules()->create(['title_ar' => 'الوحدة الأولى', 'order' => 1]);
         $guid = '33333333-3333-4333-8333-333333333333';
         $lesson = Lesson::query()->create([

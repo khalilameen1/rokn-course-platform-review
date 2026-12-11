@@ -10,9 +10,7 @@ class PortfolioItemResource extends JsonResource
 {
     /**
      * IDs of the owner's items on the live public portfolio, when the caller
-     * computed them (owner reads only). A project is "live" when its own
-     * public page answers; one added or changed after the last approval is
-     * not until review.
+     * computed them. The learner publishes work after its media is ready.
      *
      * @var list<int>|null
      */

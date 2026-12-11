@@ -133,7 +133,7 @@ describe('portfolio picker versus create submission', () => {
   const addButton = () =>
     renderer!.root
       .findAllByType(Button)
-      .find(node => node.props.title === 'إضافة للبورتفوليو')!;
+      .find(node => node.props.title === 'نشر العمل')!;
 
   beforeEach(async () => {
     jest.useFakeTimers();

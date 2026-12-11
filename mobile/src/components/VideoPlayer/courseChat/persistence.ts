@@ -1,3 +1,4 @@
+import {createKeyedAsyncQueue} from '../../../utils/keyedAsyncQueue';
 import {remoteChatStatuses} from '../chatDeliveryStatus';
 import {
   courseChatHistoryKey as historyKey,
@@ -18,7 +19,7 @@ import {cleanUnicodeText, truncateGraphemes} from '../../../utils/unicodeText';
 import {courseChatTurnHasRetryAction, courseChatTurnIsUnresolved} from './policy';
 
 const MAX_STORED_MESSAGES = 36;
-const writeFlights = new Map<string, Promise<void>>();
+const serializeHistoryAccess = createKeyedAsyncQueue();
 let persistenceGeneration = 0;
 const DELIVERY_STATUSES = new Set<string>([...remoteChatStatuses, 'submitting', 'checking', 'interrupted']);
 
@@ -61,18 +62,6 @@ const resumableMessages = (messages: ChatMessage[]): ChatMessage[] => {
     .slice(-MAX_STORED_MESSAGES);
 };
 
-const serializeHistoryAccess = <T>(
-  key: string,
-  operation: () => Promise<T>,
-): Promise<T> => {
-  const result = (writeFlights.get(key) ?? Promise.resolve()).then(operation);
-  const tracked = result.then(() => undefined, () => undefined);
-  writeFlights.set(key, tracked);
-  void tracked.then(() => {
-    if (writeFlights.get(key) === tracked) writeFlights.delete(key);
-  });
-  return result;
-};
 
 /**
  * The server owns terminal truth while the phone owns questions not yet seen
@@ -314,7 +303,5 @@ export const saveCourseChatHistory = async (
  */
 export const quiesceCourseChatPersistence = async () => {
   persistenceGeneration += 1;
-  const pending = Array.from(writeFlights.values());
-  await Promise.allSettled(pending);
-  writeFlights.clear();
+  await serializeHistoryAccess.waitForAllPending();
 };

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Http\Middleware\AppFrontNameSpace;
-use App\Http\Middleware\WebsiteVisitorCount;
 use App\Models\Course;
 use App\Models\CourseEnrollment;
 use App\Models\CourseModule;
@@ -61,7 +60,7 @@ final class ProjectSubmissionBudgetTest extends TestCase
     public function test_upload_slots_resume_and_finalize_without_rewriting_received_files(): void
     {
         [$user, $project] = $this->submissionFixture();
-        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
         $this->actingAs($user, 'api')->withHeader('X-Rokn-Trainer-Flow', 'on-demand');
         config(['product_features.definitions.project_uploads.default_enabled' => true]);
         $url = "/api/v1/projects/{$project->id}/submissions";
@@ -96,6 +95,11 @@ final class ProjectSubmissionBudgetTest extends TestCase
         self::assertSame(['app_version' => '1.0'], $metadata['client']);
         self::assertArrayNotHasKey('app_version', $metadata);
         self::assertSame(2, DB::table('ai_input_attachments')->whereNotNull('owner_id')->count());
+        DB::table('ai_input_attachments')->whereNotNull('owner_id')->delete();
+        $this->postJson($url, [...$key, 'submission_attachment_ids' => [$one, $two]])
+            ->assertStatus(202)->assertJsonPath('data.id', $response->json('data.id'));
+        $this->postJson($url, [...$key, 'submission_attachment_ids' => [$two, $one]])
+            ->assertConflict();
         self::assertCount(2, Storage::disk('project-budget-local')->allFiles());
         self::assertSame(1, DB::table('project_submissions')->count());
     }

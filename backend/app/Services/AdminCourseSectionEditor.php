@@ -52,7 +52,7 @@ final readonly class AdminCourseSectionEditor
                 $version = $this->authoring->advance($lockedCourse);
                 $payload = [
                     'success' => true, 'message' => 'تم إضافة القسم بنجاح',
-                    'section' => $this->outline->savedSection($lockedCourse, $section),
+                    'section' => $this->outline->section($lockedCourse, $section),
                     'authoring_version' => $version,
                 ];
                 $completeIntent($lockedCourse, $section, $payload);
@@ -107,7 +107,7 @@ final readonly class AdminCourseSectionEditor
                 $version = $this->authoring->advance($lockedCourse);
                 $payload = [
                     'success' => true, 'message' => 'تم تحديث القسم بنجاح',
-                    'section' => $this->outline->savedSection($lockedCourse, $lockedSection),
+                    'section' => $this->outline->section($lockedCourse, $lockedSection),
                     'authoring_version' => $version,
                 ];
                 $probe = $sectionable instanceof Lesson && ($stage->videoChanged || $stage->thumbnailChanged);

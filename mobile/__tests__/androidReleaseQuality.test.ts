@@ -37,12 +37,6 @@ describe('Android release quality contract', () => {
   });
 
   it('uses native insets and no app-owned deprecated system-bar color calls', () => {
-    const checkout = read(`${nativeRoot}/checkout/CheckoutActivity.kt`);
-    expect(checkout).toContain('enableEdgeToEdge(');
-    expect(checkout).toContain('WindowInsetsCompat.Type.ime()');
-    expect(checkout).not.toMatch(
-      /window\.(?:statusBarColor|navigationBarColor)/,
-    );
     expect(read('src/screens/reels/ReelsSurface.tsx')).not.toContain(
       '<StatusBar',
     );
@@ -55,20 +49,5 @@ describe('Android release quality contract', () => {
     expect(read('android/app/src/main/res/values-v30/styles.xml')).toContain(
       '>always<',
     );
-  });
-
-  it('shares a managed image loader across scheduled and immediate reminders', () => {
-    const receiver = read(`${nativeRoot}/reminders/ReminderReceiver.kt`);
-    expect(receiver.match(/NotificationArtworkLoader\.load\(/g)).toHaveLength(
-      2,
-    );
-    expect(receiver).not.toMatch(
-      /HttpURLConnection|decodeByteArray|downloadBitmap|Thread\s*\{/,
-    );
-    const loader = read(`${nativeRoot}/media/NotificationArtworkLoader.kt`);
-    expect(loader).toContain('ResizeOptions(1024, 512, 1024f)');
-    expect(loader).toContain('source.close()');
-    expect(loader).toContain('deadlines.removeCallbacks(timeout)');
-    expect(loader).toContain('completion.complete(null)');
   });
 });

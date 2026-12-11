@@ -109,7 +109,7 @@ describe('portfolio detail action presentation', () => {
     );
 
   it.each([
-    {state: 'complete' as const, label: 'إتمام المشروع'},
+    {state: 'complete' as const, label: 'نشر العمل'},
     {state: 'share' as const, label: 'مشاركة البورتفوليو'},
   ])('emphasizes only the existing $state action', ({state, label}) => {
     const view = mount(makeController({selectedAction: state}));
@@ -121,7 +121,7 @@ describe('portfolio detail action presentation', () => {
     expect(view.actions()[0]).toBe(primary[0]);
     expect(
       view.action(
-        state === 'complete' ? 'مشاركة البورتفوليو' : 'إتمام المشروع',
+        state === 'complete' ? 'مشاركة البورتفوليو' : 'نشر العمل',
       ),
     ).toBeUndefined();
 
@@ -139,7 +139,7 @@ describe('portfolio detail action presentation', () => {
     {selectedAction: 'share' as const, onSharePortfolio: undefined},
   ])('does not invent a completion or sharing action for %o', overrides => {
     const view = mount(makeController(overrides));
-    expect(view.action('إتمام المشروع')).toBeUndefined();
+    expect(view.action('نشر العمل')).toBeUndefined();
     expect(view.action('مشاركة البورتفوليو')).toBeUndefined();
     expect(view.action('إضافة صور أو فيديو')).toBeDefined();
     expect(view.action('تعديل المشروع')).toBeDefined();
@@ -169,7 +169,7 @@ describe('portfolio detail action presentation', () => {
     selectedAction => {
       const view = mount(makeController({selectedAction, saving: true}));
       for (const label of [
-        selectedAction === 'complete' ? 'إتمام المشروع' : 'مشاركة البورتفوليو',
+        selectedAction === 'complete' ? 'نشر العمل' : 'مشاركة البورتفوليو',
         'إضافة صور أو فيديو',
         'تعديل المشروع',
         'حذف المشروع',
@@ -194,7 +194,7 @@ describe('portfolio detail action presentation', () => {
       busy: false,
       disabled: true,
     });
-    for (const label of ['إتمام المشروع', 'تعديل المشروع', 'حذف المشروع']) {
+    for (const label of ['نشر العمل', 'تعديل المشروع', 'حذف المشروع']) {
       expect(view.action(label).props.disabled).toBe(false);
     }
   });
@@ -203,7 +203,7 @@ describe('portfolio detail action presentation', () => {
     const view = mount(
       makeController({hasPendingUploads: true, selectedUploadPaused: true}),
     );
-    expect(view.action('إتمام المشروع')).toBeUndefined();
+    expect(view.action('نشر العمل')).toBeUndefined();
     expect(view.action('مشاركة البورتفوليو')).toBeUndefined();
     expect(view.action('إضافة صور أو فيديو').props.disabled).toBe(true);
     act(() => view.action('استكمال الرفع').props.onPress());
@@ -215,7 +215,7 @@ describe('portfolio detail action presentation', () => {
     const view = mount(
       makeController({pendingUploadsReady: false, pendingUploadsError: true}),
     );
-    expect(view.action('إتمام المشروع')).toBeUndefined();
+    expect(view.action('نشر العمل')).toBeUndefined();
     expect(view.action('إضافة صور أو فيديو').props.disabled).toBe(true);
     act(() => view.action('إعادة المحاولة').props.onPress());
     expect(view.controller.retryPendingUploads).toHaveBeenCalledTimes(1);
@@ -227,7 +227,7 @@ describe('portfolio detail action presentation', () => {
     );
     expect(view.action('إغلاق تفاصيل المشروع').props.disabled).toBe(true);
     for (const label of [
-      'إتمام المشروع',
+      'نشر العمل',
       'إضافة صور أو فيديو',
       'تعديل المشروع',
       'حذف المشروع',

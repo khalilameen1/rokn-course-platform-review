@@ -18,8 +18,11 @@ use App\Models\Course;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\AdminContentInventoryReadService;
+use App\Services\AdminPaymentOperationsReadService;
 use App\Services\AdminStudentProgressReadService;
+use App\Services\AdminStudentReadService;
 use App\Services\CourseStagedAuthoringService;
+use App\Services\WalletService;
 use DOMDocument;
 use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,6 +31,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use League\Csv\Reader;
 use Tests\TestCase;
 
 final class AdminDashboardListsAndExportsTest extends TestCase
@@ -78,7 +82,7 @@ final class AdminDashboardListsAndExportsTest extends TestCase
         $this->order($first, $course, ['final_amount' => 10]);
         $this->order($second, $course, ['final_amount' => 20]);
 
-        foreach ([app(\App\Services\AdminStudentReadService::class), app(\App\Services\AdminPaymentOperationsReadService::class)] as $read) {
+        foreach ([app(AdminStudentReadService::class), app(AdminPaymentOperationsReadService::class)] as $read) {
             foreach ([1 => true, 2 => false, 3 => false] as $limit => $expectedPartial) {
                 $ids = [];
                 $partial = $read->eachForExport([], function ($record) use (&$ids): void {
@@ -88,6 +92,38 @@ final class AdminDashboardListsAndExportsTest extends TestCase
                 self::assertCount(min($limit, 2), $ids);
             }
         }
+    }
+
+    public function test_orders_csv_uses_ledger_evidence_and_preserves_provider_settlement_kind(): void
+    {
+        $course = Course::factory()->create(['tenant_id' => 1]);
+        $buyer = $this->user('client');
+        $wallet = app(WalletService::class);
+        $wallet->credit($buyer->id, 40, 'test_reward', (string) Str::uuid());
+        $debit = $wallet->debit($buyer->id, 40, 'course_purchase', (string) Str::uuid(), $course);
+        $linked = $this->order($buyer, $course, ['final_amount' => 60, 'wallet_transaction_id' => $debit->id]);
+        $unlinked = $this->order($buyer, $course, ['final_amount' => 100, 'paid_coins' => 100]);
+        $cashOrder = ['final_amount' => 60, 'payment_method' => Order::PAYMENT_METHOD_KASHIER, 'total_coins' => 0, 'gateway_currency' => 'EGP'];
+        $settled = $this->order($buyer, $course, $cashOrder + ['gateway_settlement_status' => 'settled',
+            'gateway_gross_amount' => 60, 'gateway_fee_amount' => 2.5, 'gateway_net_amount' => 57.5]);
+        $test = $this->order($buyer, $course, $cashOrder + ['gateway_settlement_status' => 'test_purchase']);
+        $estimate = $this->order($buyer, $course, $cashOrder + ['gateway_settlement_status' => 'catalog_estimate']);
+
+        $csv = $this->actingAs($this->user('admin'))->get(route('admin.orders.export'))->assertOk()->streamedContent();
+        $reader = Reader::fromString($csv)->setHeaderOffset(0);
+        $rows = collect($reader->getRecords())->keyBy('order_id');
+        self::assertSame('40', $rows[$linked->id]['total_coins']);
+        self::assertSame('40', $rows[$linked->id]['reward_coins']);
+        self::assertSame('1', $rows[$linked->id]['coin_allocation_complete']);
+        self::assertEmpty($rows[$unlinked->id]['paid_coins']);
+        self::assertSame('0', $rows[$unlinked->id]['coin_allocation_complete']);
+        self::assertSame('settled', $rows[$settled->id]['gateway_settlement_status']);
+        self::assertSame(60.0, (float) $rows[$settled->id]['gateway_gross_amount']);
+        self::assertSame(2.5, (float) $rows[$settled->id]['gateway_fee_amount']);
+        self::assertSame(57.5, (float) $rows[$settled->id]['gateway_net_amount']);
+        self::assertSame('test_purchase', $rows[$test->id]['gateway_settlement_status']);
+        self::assertSame('catalog_estimate', $rows[$estimate->id]['gateway_settlement_status']);
+        self::assertEmpty($rows[$estimate->id]['gateway_net_amount']);
     }
 
     public function test_students_csv_uses_list_filters_and_only_students(): void

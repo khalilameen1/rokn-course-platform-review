@@ -42,6 +42,10 @@ final readonly class InternalSignalHandler
     {
         $payload = is_array($signal->payload) ? $signal->payload : [];
         switch ($signal->type) {
+            case ChatwootReports::DELETE_THREAD_SIGNAL:
+                app(ChatwootReports::class)->deleteThread((string) $payload['account_key'], (int) $payload['conversation_id']);
+
+                return;
             case InternalSignal::ADMIN_MFA_RESET:
                 Notification::route('mail', $payload['email'])->notify(new AdminMfaReset);
 

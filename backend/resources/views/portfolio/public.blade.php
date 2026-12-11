@@ -23,30 +23,6 @@
 <main class="wrap">
     @if($isAdminPreview)
         <p role="status">معاينة إدارية خاصة — لا تعيد هذه المعاينة نشر الأعمال أو تفعيل مشاركتها</p>
-        @php($reviewLabels = \App\Services\AdminPortfolioReviewReadService::statuses())
-        <p>قرار المراجعة: {{ $reviewLabels[$portfolio['review']['decision']] ?? $portfolio['review']['decision'] }} — النسخة {{ $portfolio['review']['revision'] }}</p>
-        @if(! $portfolio['review']['account_active'])
-            <p>الحساب غير نشط ومشاركة الأعمال غير متاحة</p>
-        @elseif($portfolio['review']['status'] === 'pending' && $portfolio['review']['published'])
-            <p>النسخة المعتمدة السابقة ظاهرة على الرابط العام حتى تعتمد هذه النسخة</p>
-        @elseif($portfolio['review']['decision'] === 'approved' && $portfolio['review']['status'] === 'pending')
-            <p>النسخة المعروضة غير متاحة للمشاركة</p>
-        @endif
-        @if($portfolio['review']['status'] === 'suspended')<p>يبقى إيقاف المشاركة ساريًا بعد الاعتماد ويمكن رفعه من البلاغ المرتبط</p>@endif
-        @if($portfolio['review']['rejection_reason'])<p>سبب الرفض: {{ $portfolio['review']['rejection_reason'] }}</p>@endif
-        @if(session('success'))<p role="status">{{ session('success') }}</p>@endif
-        @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
-        <p>راجع بيانات المعرض وكل الصور والفيديوهات والروابط قبل القرار. أي تعديل لاحق على المحتوى المعروض يرجع للمراجعة، بينما تفضل آخر نسخة معتمدة ظاهرة</p>
-        <form class="report" method="POST" action="{{ route('admin.portfolio-reviews.decide', $reviewUser) }}">
-            @csrf
-            <input type="hidden" name="revision" value="{{ $portfolio['review']['revision'] }}">
-            <input type="hidden" name="snapshot_hash" value="{{ $portfolio['review']['snapshot_hash'] }}">
-            <label for="review-reason">سبب الرفض لصاحب المعرض (مطلوب عند الرفض)</label>
-            <textarea id="review-reason" name="reason" rows="3" data-max-codepoints="{{ \App\Http\Requests\Admin\PortfolioDecisionRequest::REJECTION_REASON_MAX_LENGTH }}">{{ old('reason') }}</textarea>
-            <button type="submit" name="decision" value="approved">اعتماد هذه النسخة للمشاركة</button>
-            <button type="submit" name="decision" value="rejected">رفض المشاركة</button>
-        </form>
-        <p><a href="{{ route('admin.portfolio-reviews.index') }}">قائمة مراجعة المعارض</a></p>
     @endif
     @if(!empty($portfolio['projects']))
     <section><div class="section-head"><h2>المشروعات</h2></div><div class="grid">

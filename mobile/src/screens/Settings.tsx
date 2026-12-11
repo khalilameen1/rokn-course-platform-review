@@ -8,6 +8,7 @@ import NotificationPermissionPrimer from '../components/ui/NotificationPermissio
 import {ResponsiveFrame} from '../components/ui/PremiumUI';
 import HeaderWithBack from '../components/view/HeaderWithBack';
 import {Spacing} from '../constants/designSystem';
+import {WhatsAppPreference} from './settings/WhatsAppPreference';
 import {SettingsSections} from './settings/SettingsSections';
 import {useSettingsController} from './settings/useSettingsController';
 
@@ -29,6 +30,7 @@ export default function Settings() {
               onEdit={controller.sectionsProps.onEditAccount}
             />
           )}
+          {controller.accountIdentity && <WhatsAppPreference key={controller.accountIdentity.id} identityKey={controller.identityKey} />}
           <SettingsSections
             identityShown={Boolean(controller.accountIdentity)}
             {...controller.sectionsProps}

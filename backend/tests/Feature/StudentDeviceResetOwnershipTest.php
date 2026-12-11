@@ -9,6 +9,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\DeviceLoginService;
 use App\Services\StudentAccountStateService;
+use App\Support\AdminAuditChangeRecorder;
 use App\Support\StudentEditorVersion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +26,14 @@ final class StudentDeviceResetOwnershipTest extends TestCase
         $user = $this->studentWithDevice();
         $version = StudentEditorVersion::device($user);
         $revision = (int) $user->profile_revision;
-        app(StudentAccountStateService::class)->resetDevice($user, DeviceLoginService::POLICY_SINGLE_PERMANENT, $version);
+        $recorder = AdminAuditChangeRecorder::begin();
+        try {
+            app(StudentAccountStateService::class)->resetDevice($user, DeviceLoginService::POLICY_SINGLE_PERMANENT, $version);
+        } finally {
+            $entries = $recorder->finish();
+        }
+        self::assertSame([['device_locked' => true]], array_column($entries, 'old'));
+        self::assertSame([['device_locked' => false]], array_column($entries, 'attributes'));
         self::assertNull($user->fresh()->locked_device_id);
         self::assertSame(0, $user->apiTokens()->count());
         self::assertSame(0, $user->deviceTokens()->count());

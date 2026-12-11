@@ -4,10 +4,7 @@ import {webcrypto} from 'node:crypto';
 import {test} from 'node:test';
 import vm from 'node:vm';
 
-// The real tus-js-client browser build runs inside the sandbox; only the
-// network (XMLHttpRequest) and the Rokn API are faked.
-const tusSource = await readFile(new URL('../../node_modules/tus-js-client/dist/tus.min.js', import.meta.url), 'utf8');
-const sources = Object.fromEntries(await Promise.all(['records', 'transfer', 'queue'].map(async name => [
+const sources = Object.fromEntries(await Promise.all(['records', 'transfer'].map(async name => [
     name,
     await readFile(new URL(`../../public/admin/assets/js/course-studio-bunny-upload-${name}.js`, import.meta.url), 'utf8'),
 ])));
@@ -56,13 +53,13 @@ function runtime(extra = {}) {
     const clock = testClock();
     const globals = {
         setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, fireParkedTimers: clock.fireParked,
-        crypto: webcrypto, TextEncoder, btoa, URL, AbortController, performance, Blob, console,
+        Error, crypto: webcrypto, TextEncoder, btoa, URL, AbortController, performance, Blob, File, console,
+        queueMicrotask, navigator: {onLine: true}, addEventListener() {}, removeEventListener() {},
         sessionStorage: storage(), localStorage: storage(),
         ...extra,
     };
     globals.window = globals;
     const context = vm.createContext(globals);
-    vm.runInContext(tusSource, context);
     for (const source of Object.values(sources)) vm.runInContext(source, context);
     return context;
 }
@@ -290,7 +287,7 @@ function transferFixture({server = tusServer(), ready = Promise.resolve(), alloc
     const records = {
         ready, fingerprint: () => 'fingerprint', newOperationId: () => `attempt-${allocations + 1}`,
         read: () => stored,
-        save: record => { stored = record; events.push('save'); },
+        save: async record => { stored = record; events.push('save'); },
         clear: () => { stored = null; events.push('clear'); },
     };
     const context = runtime({XMLHttpRequest: server.FakeXMLHttpRequest});
@@ -317,7 +314,8 @@ function transferFixture({server = tusServer(), ready = Promise.resolve(), alloc
             }
             allocations += 1;
             assert.ok(stored.idempotencyKey, 'persist identity before allocation');
-            if (allocationError) throw allocationError;
+            const failure = typeof allocationError === 'function' ? allocationError(options, allocations) : allocationError;
+            if (failure) throw failure;
             return {data: {...authorization, claim: 'signed-claim', upload_endpoint: 'https://video.bunnycdn.com/tusupload'}};
         },
         onProgress: (_message, percent) => events.push(`progress:${Math.round(percent)}`),
@@ -483,101 +481,34 @@ test('draft conflicts and terminal claims are not treated as transient allocatio
     assert.equal(fixture.allocations(), 1);
 });
 
-function queueFixture(behaviour) {
-    const context = runtime();
-    const started = [];
-    const pending = new Map();
-    const idle = [];
-    const queue = context.RoknBunnyUploadQueue.create({
-        run: (item, control) => {
-            started.push(item.name);
-            return behaviour(item, control, pending);
-        },
-        onIdle: snapshots => idle.push(Array.from(snapshots, snapshot => snapshot.state)),
-    });
-    const states = () => Array.from(queue.items(), snapshot => `${snapshot.title}:${snapshot.state}`);
-    const settle = () => new Promise(resolve => setTimeout(resolve, 0));
-    return {queue, started, pending, idle, states, settle};
-}
-
-const deferred = (pending, name) => new Promise((resolve, reject) => pending.set(name, {resolve, reject}));
-
-test('queue runs one reel at a time and a failed reel does not stop the next ones', async () => {
-    const fixture = queueFixture((item, _control, pending) => deferred(pending, item.name));
-    fixture.queue.add(['a', 'b', 'c'].map(name => ({name, title: name})));
-    await fixture.settle();
-    assert.deepEqual(fixture.started, ['a']);
-    assert.deepEqual(fixture.states(), ['a:uploading', 'b:queued', 'c:queued']);
-    fixture.pending.get('a').reject(new Error('تعذر رفع الفيديو'));
-    await fixture.settle();
-    assert.deepEqual(fixture.started, ['a', 'b']);
-    fixture.pending.get('b').resolve();
-    await fixture.settle();
-    fixture.pending.get('c').resolve();
-    await fixture.settle();
-    assert.deepEqual(fixture.states(), ['a:failed', 'b:done', 'c:done']);
-    assert.equal(fixture.queue.items()[0].error, 'تعذر رفع الفيديو');
-    assert.equal(fixture.queue.isBusy(), false);
-    assert.deepEqual(fixture.idle, [['failed', 'done', 'done']]);
+test('allocation retries reuse the operation and keep the last failure resumable', async () => {
+    const requests = [];
+    const failure = Object.assign(new Error('retry later'), {status: 429});
+    const fixture = transferFixture({allocationError: options => {
+        requests.push(options.body);
+        return failure;
+    }});
+    await assert.rejects(fixture.transfer.upload(videoFile(), 'المقطع'), error => error === failure);
+    assert.equal(requests.length, 4);
+    assert.equal(new Set(requests).size, 1);
+    assert.equal(fixture.transfer.isResumablePreparation(failure), true);
+    assert.deepEqual(fixture.server.log, []);
 });
 
-test('cancel stops the active upload through its handler; retry runs the same reel again', async () => {
-    let cancelled = 0;
-    const fixture = queueFixture((item, control, pending) => {
-        const promise = deferred(pending, `${item.name}${fixture.started.length}`);
-        control.onCancel(() => {
-            cancelled += 1;
-            pending.get(`${item.name}${fixture.started.length}`).reject(Object.assign(new Error('stop'), {cancelled: true}));
-        });
-        return promise;
-    });
-    fixture.queue.add([{name: 'a', title: 'a'}, {name: 'b', title: 'b'}]);
-    await fixture.settle();
-    const [first, second] = fixture.queue.items();
-    assert.equal(first.canCancel, true);
-    fixture.queue.cancel(second.id);
-    fixture.queue.cancel(first.id);
-    await fixture.settle();
-    assert.equal(cancelled, 1);
-    assert.deepEqual(fixture.states(), ['a:cancelled', 'b:cancelled']);
-    assert.deepEqual(fixture.started, ['a'], 'a cancelled waiting reel never starts');
-    fixture.queue.retry(second.id);
-    await fixture.settle();
-    assert.deepEqual(fixture.started, ['a', 'b']);
-    fixture.pending.get('b2').resolve();
-    await fixture.settle();
-    assert.deepEqual(fixture.states(), ['a:cancelled', 'b:done']);
-    fixture.queue.remove(first.id);
-    fixture.queue.clearFinished();
-    assert.deepEqual(fixture.states(), []);
-});
-
-test('saving cannot be cancelled, and stop-all never hands the slot to the next reel', async () => {
-    let cancelHandlerCalls = 0;
-    const fixture = queueFixture((item, control, pending) => {
-        control.onCancel(() => { cancelHandlerCalls += 1; });
-        control.saving();
-        return deferred(pending, item.name);
-    });
-    fixture.queue.add([{name: 'a', title: 'a'}, {name: 'b', title: 'b'}, {name: 'c', title: 'c'}]);
-    await fixture.settle();
-    const [first] = fixture.queue.items();
-    assert.equal(first.state, 'saving');
-    assert.equal(first.canCancel, false);
-    fixture.queue.cancelAll();
-    assert.equal(cancelHandlerCalls, 0);
-    fixture.pending.get('a').resolve();
-    await fixture.settle();
-    assert.deepEqual(fixture.states(), ['a:done', 'b:cancelled', 'c:cancelled']);
-    assert.deepEqual(fixture.started, ['a']);
-});
-
-test('titles are editable only before the reel starts', async () => {
-    const fixture = queueFixture((item, _control, pending) => deferred(pending, item.name));
-    fixture.queue.add([{name: 'a', title: 'a'}, {name: 'b', title: 'b'}]);
-    await fixture.settle();
-    const [first, second] = fixture.queue.items();
-    fixture.queue.rename(first.id, 'changed');
-    fixture.queue.rename(second.id, '  الدرس الثاني  ');
-    assert.deepEqual(Array.from(fixture.queue.items(), item => item.title), ['a', 'الدرس الثاني']);
+test('stopping during allocation backoff keeps the same operation for a later resume', async () => {
+    const requests = [];
+    const fixture = transferFixture({allocationError: (options, attempt) => {
+        requests.push(options.body);
+        return attempt === 1 ? Object.assign(new Error('busy'), {status: 503}) : null;
+    }});
+    const upload = fixture.transfer.upload(videoFile(), 'المقطع');
+    // The first delay is already scheduled when this task runs.
+    while (!fixture.events.includes('/init')) await new Promise(resolve => setTimeout(resolve, 0));
+    fixture.transfer.stop();
+    await assert.rejects(upload, error => error.cancelled === true);
+    assert.equal(fixture.allocations(), 1);
+    fixture.transfer.reset();
+    assert.equal(await fixture.transfer.upload(videoFile(), 'المقطع'), 'signed-claim');
+    assert.equal(requests.length, 2);
+    assert.equal(requests[0], requests[1]);
 });

@@ -91,9 +91,6 @@ const iosEntitlements = plist.parse(read('ios/Rokn/Rokn.entitlements'));
 const iosInfoPlist = plist.parse(read('ios/Rokn/Info.plist'));
 const iosPrivacyManifest = plist.parse(read('ios/Rokn/PrivacyInfo.xcprivacy'));
 const iosPodfile = read('ios/Podfile');
-const androidCheckoutActivity = read(
-  'android/app/src/main/java/com/rokn/checkout/CheckoutActivity.kt',
-);
 const smartReminders = read('src/services/smartReminders.ts');
 const projectSubmissions = read(
   'src/components/VideoPlayer/courseLearning/projects.ts',
@@ -585,12 +582,6 @@ assert(
   'The Android debug client cannot reach a local HTTP Metro/API server.',
 );
 assert(
-  !/(?:rokn-demo|DEMO_SCHEME|loadDemoCheckoutPage|creditDemoCoins)/.test(
-    androidCheckoutActivity,
-  ),
-  'A synthetic Android checkout is packaged in the application source.',
-);
-assert(
   !/DEMO_COURSE_ID|from ['"]\.\/demoExperience['"]/.test(smartReminders) &&
     /if \(!destinationCourseId\) return false;/.test(smartReminders),
   'A distributed reminder can still open a synthetic course destination.',
@@ -795,15 +786,8 @@ assert(
   'EAS signing injection is blocked or can fall back to the debug key.',
 );
 assert(
-  /checkoutActivityEnabled:\s*roknDistributionChannel\s*!=\s*"play"\s*\?\s*"true"\s*:\s*"false"/.test(
-    androidGradle,
-  ) &&
-    activities.some(
-      activity =>
-        activity['android:name'] === '.checkout.CheckoutActivity' &&
-        activity['android:enabled'] === '${checkoutActivityEnabled}',
-    ),
-  'The native checkout Activity is not fail-closed for Google Play builds.',
+  !activities.some(activity => activity['android:name'] === '.checkout.CheckoutActivity'),
+  'Payments must open in the external browser.',
 );
 
 const nativeSplashPlugin = app.plugins?.find(

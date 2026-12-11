@@ -31,32 +31,20 @@ final class RateLimitObservabilityService
             'window_started_at' => $window,
         ];
 
-        $updated = DB::table('rate_limit_events')
-            ->where($identity)
-            ->increment('hit_count', 1, [
+        $table = DB::table('rate_limit_events');
+        $hits = $table->getGrammar()->wrap('rate_limit_events.hit_count');
+        $table->upsert(
+            $identity + [
+                'actor_type' => $actorType,
+                'user_id' => $request->user()?->getAuthIdentifier(),
+                'method' => mb_substr($request->method(), 0, 10),
+                'hit_count' => 1,
                 'retry_after_seconds' => max(0, $retryAfter),
+                'created_at' => $now,
                 'updated_at' => $now,
-            ]);
-        if ($updated > 0) {
-            return;
-        }
-
-        $inserted = DB::table('rate_limit_events')->insertOrIgnore($identity + [
-            'actor_type' => $actorType,
-            'user_id' => $request->user()?->getAuthIdentifier(),
-            'method' => mb_substr($request->method(), 0, 10),
-            'hit_count' => 1,
-            'retry_after_seconds' => max(0, $retryAfter),
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-        if ($inserted === 0) {
-            DB::table('rate_limit_events')
-                ->where($identity)
-                ->increment('hit_count', 1, [
-                    'retry_after_seconds' => max(0, $retryAfter),
-                    'updated_at' => $now,
-                ]);
-        }
+            ],
+            array_keys($identity),
+            ['hit_count' => DB::raw("$hits + 1"), 'retry_after_seconds', 'updated_at']
+        );
     }
 }

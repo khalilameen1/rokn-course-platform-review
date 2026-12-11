@@ -66,70 +66,6 @@ trait HasPhoto
     }
 
     /**
-     * @return mixed
-     */
-    public function identity()
-    {
-        return $this->morphOne(Photo::class, 'photoable')->where('type', 'identity');
-    }
-
-    /**
-     * @return mixed
-     */
-    public function family()
-    {
-        return $this->morphOne(Photo::class, 'photoable')->where('type', 'family');
-    }
-
-    /**
-     * @return mixed
-     */
-    public function licence()
-    {
-        return $this->morphOne(Photo::class, 'photoable')->where('type', 'licence');
-    }
-
-    /**
-     * @return mixed
-     */
-    public function personal()
-    {
-        return $this->morphOne(Photo::class, 'photoable')->where('type', 'personal');
-    }
-
-    /**
-     * @return mixed
-     */
-    public function car_licence()
-    {
-        return $this->morphOne(Photo::class, 'photoable')->where('type', 'car_licence');
-    }
-
-    /**
-     * @return mixed
-     */
-    public function car_photo()
-    {
-        return $this->morphOne(Photo::class, 'photoable')->where('type', 'car_photo');
-    }
-
-    /**
-     * @return mixed
-     */
-    public function car_photo2()
-    {
-        return $this->morphOne(Photo::class, 'photoable')->where('type', 'car_photo2');
-    }
-
-    /**
-     * @return mixed
-     */
-    public function certification()
-    {
-        return $this->morphOne(Photo::class, 'photoable')->where('type', 'certification');
-    }
-
-    /**
      * Adds an image or multiple images to the model.
      *
      * @param  string  $type
@@ -202,50 +138,6 @@ trait HasPhoto
         );
     }
 
-    public function deleteImage()
-    {
-        $this->photo()->delete();
-    }
-
-    public function deleteIdentityImage()
-    {
-        $this->identity()->delete();
-    }
-
-    public function deleteFamilyImage()
-    {
-        $this->family()->delete();
-    }
-
-    public function deleteLicenceImage()
-    {
-        $this->licence()->delete();
-    }
-
-    public function deleteCertificationImage()
-    {
-        $this->certification()->delete();
-    }
-
-    public function deleteCheck()
-    {
-        if ($this->photo) {
-            $this->deleteImage();
-        }
-        if ($this->identity) {
-            $this->deleteIdentityImage();
-        }
-        if ($this->family) {
-            $this->deleteFamilyImage();
-        }
-        if ($this->licence) {
-            $this->deleteLicenceImage();
-        }
-        if ($this->certification) {
-            $this->deleteCertificationImage();
-        }
-    }
-
     /**
      * @return mixed
      */
@@ -259,9 +151,7 @@ trait HasPhoto
      */
     public function deleteImages()
     {
-        $this->allPhotos()->get()->each(function ($photo) {
-            $photo->delete();
-        });
+        $this->allPhotos()->get()->each->delete();
     }
 
     /**
@@ -270,13 +160,8 @@ trait HasPhoto
     public function getImagesAttribute()
     {
         $photos = $this->photos;
-        if (! $photos || ! $photos->count()) {
-            return collect([]);
-        }
 
-        return $photos->map(function ($photo) {
-            return $photo;
-        });
+        return $photos->isEmpty() ? collect() : clone $photos;
     }
 
     /**
@@ -315,110 +200,6 @@ trait HasPhoto
         }
 
         return PublicDiskUrl::from($galleyPhoto->path);
-    }
-
-    /**
-     * @return null|string
-     */
-    public function getIdentityImageAttribute()
-    {
-        $photo = $this->identity;
-        if (! $photo) {
-            return null;
-        }
-
-        return PublicDiskUrl::from($photo->path);
-    }
-
-    /**
-     * @return null|string
-     */
-    public function getFamilyImageAttribute()
-    {
-        $photo = $this->family;
-        if (! $photo) {
-            return null;
-        }
-
-        return PublicDiskUrl::from($photo->path);
-    }
-
-    /**
-     * @return null|string
-     */
-    public function getLicenceImageAttribute()
-    {
-        $photo = $this->licence;
-        if (! $photo) {
-            return null;
-        }
-
-        return PublicDiskUrl::from($photo->path);
-    }
-
-    /**
-     * @return null|string
-     */
-    public function getPersonalImageAttribute()
-    {
-        $photo = $this->personal;
-        if (! $photo) {
-            return null;
-        }
-
-        return PublicDiskUrl::from($photo->path);
-    }
-
-    /**
-     * @return null|string
-     */
-    public function getCarLicenceImageAttribute()
-    {
-        $photo = $this->car_licence;
-        if (! $photo) {
-            return null;
-        }
-
-        return PublicDiskUrl::from($photo->path);
-    }
-
-    /**
-     * @return null|string
-     */
-    public function getCarPhotoImageAttribute()
-    {
-        $photo = $this->car_photo;
-        if (! $photo) {
-            return null;
-        }
-
-        return PublicDiskUrl::from($photo->path);
-    }
-
-    /**
-     * @return null|string
-     */
-    public function getCarPhotoImage2Attribute()
-    {
-        $photo = $this->car_photo2;
-        if (! $photo) {
-            return null;
-        }
-
-        return PublicDiskUrl::from($photo->path);
-    }
-
-    /**
-     * @return null|string
-     */
-    public function getCertificationImageAttribute()
-    {
-        $photo = $this->certification;
-        if (! $photo) {
-            return null;
-        }
-
-        return PublicDiskUrl::from($photo->path);
     }
 
     /**

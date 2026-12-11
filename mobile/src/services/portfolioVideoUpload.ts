@@ -1,3 +1,4 @@
+import {createUploadWatchdog} from './uploadStallTimeout';
 import pLimit from 'p-limit';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {toByteArray} from 'base64-js';
@@ -285,22 +286,15 @@ const freshAuthorization = async (
  */
 const armStallWatchdog = (xhr: StallWatchedRequest | undefined) => {
   if (!xhr?.addEventListener) return () => undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const clear = () => {
-    if (timer) clearTimeout(timer);
-    timer = undefined;
-  };
-  const arm = () => {
-    clear();
-    timer = setTimeout(() => {
-      xhr.abort();
-      xhr.onerror?.(hookError('PORTFOLIO_VIDEO_UPLOAD_TIMEOUT'));
-    }, STALL_TIMEOUT_MS);
-  };
-  xhr.upload?.addEventListener?.('progress', arm);
-  xhr.addEventListener('loadend', clear);
-  arm();
-  return clear;
+  const watchdog = createUploadWatchdog(() => {
+    xhr.abort();
+    xhr.onerror?.(hookError('PORTFOLIO_VIDEO_UPLOAD_TIMEOUT'));
+  });
+  const progress = () => watchdog.arm(STALL_TIMEOUT_MS);
+  xhr.upload?.addEventListener?.('progress', progress);
+  xhr.addEventListener('loadend', watchdog.stop);
+  progress();
+  return watchdog.stop;
 };
 
 const statusOf = (error: DetailedError) =>
@@ -568,8 +562,10 @@ export const uploadPortfolioVideo = async (
   const mime = String(file.type || 'video/mp4').toLowerCase();
   const extension =
     mime === 'video/quicktime' ? 'mov' : mime === 'video/webm' ? 'webm' : 'mp4';
-  const originalName =
-    file.fileName || `portfolio-${clientRequestId}.${extension}`;
+  const suppliedName = file.fileName?.trim();
+  const originalName = suppliedName?.toLowerCase().endsWith('.' + extension)
+    ? suppliedName
+    : (suppliedName?.replace(/\.[^.]+$/, '') || 'portfolio-' + clientRequestId) + '.' + extension;
   const sha256 = await RNFS.hash(path, 'sha256');
   assertAccountSessionBoundary(boundary);
   assertPortfolioTransferActive(signal);

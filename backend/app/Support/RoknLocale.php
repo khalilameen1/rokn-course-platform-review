@@ -61,13 +61,13 @@ final class RoknLocale
 
     public static function applyPublicPageLanguage(Request $request): string
     {
-        $locale = $request->query('lang');
-
-        if ($locale && in_array($locale, config('app.locales', ['ar', 'en']))) {
-            session(['locale' => $locale]);
+        $requested = self::normalize($request->query('lang'));
+        if ($requested !== null) {
+            $request->session()->put('locale', $requested);
         }
 
-        $locale = session('locale', config('app.locale', 'ar'));
+        $locale = $requested ?? self::normalize($request->session()->get('locale'))
+            ?? self::normalize(app()->getLocale()) ?? self::ARABIC;
         app()->setLocale($locale);
 
         return $locale;

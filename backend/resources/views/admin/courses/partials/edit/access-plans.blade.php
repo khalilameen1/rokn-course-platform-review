@@ -11,7 +11,8 @@
     <h2 class="section-title"><div class="section-icon"><i class="fa fa-layer-group"></i></div>اشتراكات الكورس</h2>
     <div class="form-help course-editor__section-help">
         التغييرات للمشتريات الجديدة فقط
-        المكافآت حتى {{ $promotionPercent }}٪ عند الشراء والترقية بفرق السعر بدون مكافآت
+        المكافآت حتى {{ $promotionPercent }}٪ عند الشراء الأول
+        الترقية من باقة مدفوعة بفرق السعر ومن منحة بسعر الباقة الجديدة بالكامل ولا تُستخدم المكافآت في الترقية
     </div>
     <div class="course-editor__plan-grid">
         @foreach($planLabels as $code => $label)
@@ -46,11 +47,20 @@
                     <div class="course-editor__plan-note">العرض الحالي يتضمن مزايا قديمة وسيصبح Basic للمشاهدة فقط عند نشر هذه التعديلات دون تغيير حقوق المشترين السابقين</div>
                 @endif
                 @if($isAdministrator && $plan && $planStats->has($code))
-                    @php $stats = $planStats->get($code); @endphp
+                    @php
+                        $stats = $planStats->get($code);
+                        $knownCost = $stats['chat_cost_usd'] + $stats['review_cost_usd'] + $stats['project_cost_usd'] + $stats['followup_cost_usd'];
+                        $pendingCost = $stats['estimated_cost_requests'];
+                    @endphp
                     <details class="course-editor__plan-history">
                     <summary>المبيعات والاستخدام</summary>
                     <div class="course-editor__plan-stats">
-                        <span>عمليات الشراء <strong>{{ number_format($stats['sales_count']) }}</strong></span>
+                        <span>عمليات الشراء والترقية <strong>{{ number_format($stats['sales_count']) }}</strong></span>
+                        <span>التحصيل المؤكد المنسوب للباقة <strong>{{ number_format($stats['cash_gross_egp'], 2) }} جنيه</strong></span>
+                        <span>صافي التسويات المؤكدة <strong>{{ $stats['cash_net_complete'] || $stats['cash_net_known_egp'] > 0 ? number_format($stats['cash_net_known_egp'], 2).' جنيه' : 'بانتظار التسوية' }}</strong></span>
+                        @unless($stats['cash_net_complete'])
+                            <span class="course-editor__plan-stats-total text-warning">الصافي غير مكتمل لحين مطابقة التحصيل والتسوية</span>
+                        @endunless
                         <span>إجمالي العملات <strong>{{ number_format($stats['total_coins']) }}</strong></span>
                         <span>مدفوعة <strong>{{ number_format($stats['paid_coins']) }}</strong></span>
                         <span>مكافآت <strong>{{ number_format($stats['reward_coins']) }}</strong></span>
@@ -58,7 +68,10 @@
                         <span>مراجعة المشروع <strong>{{ number_format($stats['review_requests']) }}</strong></span>
                         <span>تقارير المشاريع <strong>{{ number_format($stats['project_requests']) }}</strong></span>
                         <span>رسائل المتابعة <strong>{{ number_format($stats['followup_requests']) }}</strong></span>
-                        <span class="course-editor__plan-stats-total">تكلفة OpenRouter <strong>${{ number_format($stats['chat_cost_usd'] + $stats['review_cost_usd'] + $stats['project_cost_usd'] + $stats['followup_cost_usd'], 6) }}</strong></span>
+                        <span class="course-editor__plan-stats-total">تكلفة OpenRouter المؤكدة <strong>{{ $pendingCost && $knownCost <= 0 ? 'بانتظار التأكيد' : '$'.number_format($knownCost, 6).($pendingCost ? ' · مؤكد جزئيًا' : '') }}</strong></span>
+                        @if($pendingCost)
+                            <span class="course-editor__plan-stats-total text-warning">طلبات بانتظار تكلفة المزود <strong>{{ number_format($pendingCost) }}</strong></span>
+                        @endif
                         @if($stats['incomplete_orders'])
                             <span class="course-editor__plan-stats-total text-warning">عمليات تحتاج ربط الدفتر <strong>{{ number_format($stats['incomplete_orders']) }}</strong></span>
                         @endif

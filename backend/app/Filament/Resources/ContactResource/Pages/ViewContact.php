@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\ContactResource\Pages;
 
 use App\Filament\Resources\ContactResource;
+use App\Http\Middleware\ResilientThrottleRequests;
 use App\Models\Contact;
 use App\Models\User;
 use App\Services\AdminContactWorkflowService;
@@ -68,8 +69,8 @@ final class ViewContact extends ViewRecord
             Action::make('markRead')->label('تحديد كمقروءة')->authorize(fn (): bool => ContactResource::allows('read'))
                 ->visible(fn (): bool => ! $this->getRecord()->read)
                 ->action(fn (Action $action) => $this->perform($action, 'read', fn ($workflow) => $workflow->markRead((int) $this->getRecord()->id, $this->editorVersion))),
-            Action::make('reply')->label('الرد عبر البريد')->visible(fn (): bool => ! $this->getRecord()->isAccountDeletionRequest())
-                ->url(fn (): string => 'mailto:'.$this->getRecord()->email),
+            Action::make('reply')->label('الرد عبر البريد')->visible(fn (): bool => ContactResource::replyUrl($this->getRecord()) !== null)
+                ->url(fn (): ?string => ContactResource::replyUrl($this->getRecord())),
             Action::make('startProcessing')->label('بدء المعالجة')->requiresConfirmation()
                 ->authorize(fn (): bool => ContactResource::allows('processing'))
                 ->visible(fn (): bool => $this->getRecord()->isAccountDeletionRequest() && ! $this->getRecord()->isResolved() && ! $this->getRecord()->isProcessing())
@@ -96,6 +97,9 @@ final class ViewContact extends ViewRecord
                 ->action(function (Action $action, array $data): void {
                     $pending = false;
                     $this->perform($action, 'execute-account-deletion', function ($workflow) use ($data, &$pending): void {
+                        app(ResilientThrottleRequests::class)->handle(
+                            request(), fn () => response()->noContent(), 'admin-account-deletion'
+                        );
                         $pending = $workflow->executeVerifiedDeletion((int) $this->getRecord()->id, [...$data, 'editor_version' => $this->editorVersion], (int) auth('web')->id());
                     }, false);
                     Notification::make()->title($pending ? 'تم إغلاق الحساب وبدأ تنظيف ملفاته' : 'تم حذف الحساب وبياناته الشخصية')->success()->send();

@@ -1,4 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {roknApiUrl} from '../src/constants/apiBaseUrl';
+import {queryClient} from '../src/services/query/queryClient';
+import {publicQueryKeys} from '../src/services/query/queryKeys';
 
 jest.mock('../src/constants/api', () => ({
   publicRequest: {get: jest.fn()},
@@ -7,12 +10,12 @@ import {publicRequest} from '../src/constants/api';
 
 import {
   isProductFeatureEnabled,
-  productFeatureSnapshotStorageKey,
   refreshProductFeatures,
   resetProductFeaturesForTests,
 } from '../src/services/productFeatures';
 
 const mockGet = publicRequest.get as jest.Mock;
+const key = publicQueryKeys.productFeatures(roknApiUrl);
 
 describe('product feature control plane', () => {
   beforeEach(async () => {
@@ -20,6 +23,7 @@ describe('product feature control plane', () => {
     await AsyncStorage.clear();
     resetProductFeaturesForTests();
   });
+  afterEach(resetProductFeaturesForTests);
 
   it('uses one validated remote snapshot for product capabilities', async () => {
     mockGet.mockResolvedValue({
@@ -43,9 +47,7 @@ describe('product feature control plane', () => {
     await expect(isProductFeatureEnabled('checkout')).resolves.toBe(false);
     await expect(isProductFeatureEnabled('playback')).resolves.toBe(true);
     expect(mockGet).toHaveBeenCalledTimes(1);
-    expect(await AsyncStorage.getItem(productFeatureSnapshotStorageKey)).toContain(
-      'release-7',
-    );
+    expect(queryClient.getQueryData(key)).toMatchObject({version: 'release-7'});
   });
 
   it('rejects malformed control-plane payloads', async () => {
@@ -60,7 +62,7 @@ describe('product feature control plane', () => {
     });
 
     await expect(refreshProductFeatures()).resolves.toBeNull();
-    expect(await AsyncStorage.getItem(productFeatureSnapshotStorageKey)).toBeNull();
+    expect(queryClient.getQueryData(key)).toBeUndefined();
   });
 
   it('uses the active build profile fallback if the endpoint is unavailable', async () => {
@@ -98,11 +100,16 @@ describe('product feature outage defaults', () => {
       isProductFeatureEnabled: (
         feature: 'project_uploads' | 'ai_chat',
       ) => Promise<boolean>;
+      resetProductFeaturesForTests: () => void;
     };
-    return Promise.all([
-      isolatedFeatures.isProductFeatureEnabled('project_uploads'),
-      isolatedFeatures.isProductFeatureEnabled('ai_chat'),
-    ]);
+    try {
+      return await Promise.all([
+        isolatedFeatures.isProductFeatureEnabled('project_uploads'),
+        isolatedFeatures.isProductFeatureEnabled('ai_chat'),
+      ]);
+    } finally {
+      isolatedFeatures.resetProductFeaturesForTests();
+    }
   };
 
   afterAll(() => {

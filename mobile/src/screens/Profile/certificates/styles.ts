@@ -159,7 +159,7 @@ export const certificateStyles = StyleSheet.create({
   sheet: {
     width: '100%',
     maxWidth: 760,
-    maxHeight: '94%',
+    flex: 1,
     backgroundColor: Palette.canvasSoft,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
@@ -168,7 +168,6 @@ export const certificateStyles = StyleSheet.create({
     overflow: 'hidden',
   },
   issueSheet: {maxWidth: 560},
-  sheetContent: {paddingBottom: Spacing.xl},
   detailHeader: {
     alignItems: 'flex-end',
     paddingVertical: Spacing.xxs,

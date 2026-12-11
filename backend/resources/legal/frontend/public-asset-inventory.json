@@ -41,7 +41,7 @@
     },
     {
       "path": "public/admin/assets/css/course-studio.css",
-      "sha256": "2045c5e376ab9ad80e72b7b5e692fd8d8d080904fe83a2cca67b3f82d95cc5ed",
+      "sha256": "c62a0826bbe6a33a2003c52bfbc13a4fec77c7a7fbbc7d427bd6908ca21e1071",
       "classification": "first_party"
     },
     {
@@ -53,6 +53,12 @@
       "path": "public/admin/assets/css/custom-global.css",
       "sha256": "509448fd367bd574af31736b0de3528b1d6f676a8a0a8f30d8c758d5ae359c51",
       "classification": "first_party"
+    },
+    {
+      "path": "public/admin/assets/css/filepond-plugin-image-preview.min.css",
+      "sha256": "62c3bc68c236d2f4a2cdd99cda6996c760d4d70a1fe2feb4370cbb84806f74cf",
+      "classification": "third_party",
+      "family": "filepond-image-preview"
     },
     {
       "path": "public/admin/assets/css/filepond.min.css",
@@ -152,20 +158,8 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-attachments.js",
-      "sha256": "665b825817940aa050254e1851797633536c6224ceb36d37ad557a207ccc58a7",
+      "sha256": "16472a2530d011fc18e729eb0b29ef4de9447c1693890bf083a94f2a2937bc31",
       "classification": "first_party"
-    },
-    {
-      "path": "public/admin/assets/js/course-studio-bunny-upload-form.js",
-      "sha256": "eedd4b366b4ce997b76b85c0070d7882974bcd77331492385bf2eafebe0c9419",
-      "classification": "third_party",
-      "family": "uppy-control-lock"
-    },
-    {
-      "path": "public/admin/assets/js/course-studio-bunny-upload-queue.js",
-      "sha256": "9670460058a233707b9df2a59987bf74a9b77a4851785d405d267f2077c94795",
-      "classification": "third_party",
-      "family": "p-queue"
     },
     {
       "path": "public/admin/assets/js/course-studio-bunny-upload-records.js",
@@ -175,17 +169,18 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-bunny-upload-transfer.js",
-      "sha256": "3e8223271c5f6b5cdd012295b1877857062d02039b3d538a0ca806086d6f0df7",
-      "classification": "first_party"
+      "sha256": "28cfb5544a2650a1c00552356b9759f60c4801c553a7faa1d35315bdfa5a04ec",
+      "classification": "third_party",
+      "family": "tus-js-client"
     },
     {
       "path": "public/admin/assets/js/course-studio-core.js",
-      "sha256": "fd71c3b2c31dc022562c2cf584b7fe2c6359eb76044d6404693af5a0d6ec462d",
+      "sha256": "ba8aebbb0ddbf3c69fe939631de6d7414dd3767b7ec01b6f81cdbddf2ee154d2",
       "classification": "first_party"
     },
     {
       "path": "public/admin/assets/js/course-studio-details.js",
-      "sha256": "cac54c5865a50d0943aca128f437fd90fe9bdef9e454fed86fbc045aa96914f8",
+      "sha256": "e627a166418b1e3fc3ebc210361d4cc4817da6aba73d7ee2e3f24b815016dda5",
       "classification": "first_party"
     },
     {
@@ -194,30 +189,27 @@
       "classification": "first_party"
     },
     {
-      "path": "public/admin/assets/js/course-studio-module-editor.js",
-      "sha256": "62759f991e2a29e2e36b1f3cd03ab42401948b7140031fd3b9689c9a1bbc0dcd",
-      "classification": "first_party"
-    },
-    {
-      "path": "public/admin/assets/js/course-studio-outline.js",
-      "sha256": "da9171ab679464b0e5f683daba58d64f466873b2dcb0420d67a8dcedd57fa8e6",
-      "classification": "first_party"
-    },
-    {
       "path": "public/admin/assets/js/course-studio-picker.js",
-      "sha256": "c00ad2c714f1ced829fb1929682fc2c5d2cb2b41e4218751ac69c753b107d78c",
+      "sha256": "288840698a742f1ebe2fcfa76eb8ae0a3a33d6b3258b03376b02caba795bdfee",
       "classification": "third_party",
       "family": "filepond"
     },
     {
-      "path": "public/admin/assets/js/course-studio-reel-queue.js",
-      "sha256": "168c7797b71a1b51b23db7664c397f6c64e2bb06fb2ac49f114a8f6c10116fbe",
+      "path": "public/admin/assets/js/course-studio-queued-lesson.js",
+      "sha256": "c91b287743397b89a793835ed0b23563d3da421b4b4eeba2d16fb0d009cec06f",
       "classification": "first_party"
     },
     {
-      "path": "public/admin/assets/js/course-studio-section-editor.js",
-      "sha256": "507bf66ca3889949852704bae6b4d809ab9dc7cca92a4df237b5d2f3f8cce49b",
-      "classification": "first_party"
+      "path": "public/admin/assets/js/course-studio-reel-queue.css",
+      "sha256": "9db93e704569ccd452d24eef0347a952f9f761b284650541ed0e37e993e98320",
+      "classification": "third_party",
+      "family": "uppy-dashboard"
+    },
+    {
+      "path": "public/admin/assets/js/course-studio-reel-queue.js",
+      "sha256": "478acd56086cac772fbddc3601e71b3c5facf26c523120c8b12f9be0f853e4b9",
+      "classification": "third_party",
+      "family": "uppy-dashboard"
     },
     {
       "path": "public/admin/assets/js/course-studio-summary.js",
@@ -228,12 +220,6 @@
       "path": "public/admin/assets/js/course-studio.js",
       "sha256": "17040083dc7f9ac1ce15a4a975f60bc71916d902ba6a52f5f7f55b0b403d4d83",
       "classification": "first_party"
-    },
-    {
-      "path": "public/admin/assets/js/main.js",
-      "sha256": "fc1031a06a43928d4ffbaa41cbc89ae5e785063eb3fbfd039efda1acfcfc76df",
-      "classification": "third_party",
-      "family": "sufee"
     },
     {
       "path": "public/admin/assets/js/request.js",
@@ -264,12 +250,6 @@
       "sha256": "8a9889aecc2f011e15031fed87eeb35ac75e62655a7b4889ba247ee8ea872474",
       "classification": "third_party",
       "family": "sortablejs"
-    },
-    {
-      "path": "public/admin/assets/js/vendor/tus-js-client/tus.min.js",
-      "sha256": "8cbb1b63fccc3bba0ae73ad1deb160ce046c3750851d0c3e94921ae3ef070eb8",
-      "classification": "third_party",
-      "family": "tus-js-client"
     },
     {
       "path": "public/admin/assets/scss/style.css",
@@ -335,7 +315,7 @@
     },
     {
       "path": "public/css/operations-font.css",
-      "sha256": "27470695778d9ac4a4ebd5cb66fe67bf98a2857a377a0b744575d5f7cdb5f347",
+      "sha256": "39848da6870a9873a69dc5688c21c670c3af748bee256866bf04fb17f90f22b7",
       "classification": "first_party"
     },
     {
@@ -485,7 +465,7 @@
     },
     {
       "path": "public/js/authoring-draft.js",
-      "sha256": "7dec24fe23119f42a896b824f5eefec0a94ade91b24b51dce6a61f4aa5b4d6a7",
+      "sha256": "d7fd3de8d1c6522c7fed5ef4f0de54fc4654a878e4fb2ebb443bc941bca0ae48",
       "classification": "third_party",
       "family": "idb-keyval"
     },
@@ -493,6 +473,18 @@
       "path": "public/js/landing.js",
       "sha256": "6468c98f450ce61d411c01f058b80ef9f9fd7e939e8223ad993cac378a115846",
       "classification": "first_party"
+    },
+    {
+      "path": "public/js/portfolio-gallery.css",
+      "sha256": "a08786e11deb84ba5db2a8614488ad90b2c2b500d217148de3127a17c3cb02ee",
+      "classification": "third_party",
+      "family": "swiper"
+    },
+    {
+      "path": "public/js/portfolio-gallery.js",
+      "sha256": "de782021104b14d19ef4afc4b67a61552ba1725bbe8e2c9604d12ecfb31c7486",
+      "classification": "third_party",
+      "family": "swiper"
     },
     {
       "path": "public/legal/source/sufee-1.0.0-rokn/_gauge.scss",
@@ -565,7 +557,7 @@
     },
     {
       "path": "public/THIRD_PARTY_NOTICES.frontend.md",
-      "sha256": "a2a325a4995199a3c13cdc40630972b02fef542f9800fec06fa91a5e9a8fb628",
+      "sha256": "e3e96ed3fc9012748ee00a60fe264baf005e93fa844b9a62d50698071f287bf8",
       "classification": "generated"
     },
     {

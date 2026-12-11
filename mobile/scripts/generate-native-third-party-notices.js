@@ -124,7 +124,6 @@ const ANDROID_LEGAL_METADATA_ABSENCE_ALLOWLIST = new Map([
     'com.google.android.gms:play-services-base:18.9.0',
     'com.google.android.gms:play-services-basement:18.9.0',
     'com.google.android.gms:play-services-cloud-messaging:17.4.0',
-    'com.google.android.gms:play-services-fido:20.0.1',
     'com.google.android.gms:play-services-location:19.0.0',
     'com.google.android.gms:play-services-places-placereport:17.0.0',
     'com.google.android.gms:play-services-stats:17.0.2',
@@ -132,6 +131,15 @@ const ANDROID_LEGAL_METADATA_ABSENCE_ALLOWLIST = new Map([
   ].map(coordinate => [
     coordinate,
     'Google Play services artifact reviewed under the Google APIs/Android SDK terms; its resolved artifact and POM publish no standalone legal file.',
+  ]),
+  ...[
+    'com.google.android.gms:play-services-auth-blockstore:16.4.0',
+    'com.google.android.gms:play-services-fido:21.0.0',
+    'com.google.android.gms:play-services-identity-credentials:16.0.0-alpha02',
+    'com.google.android.libraries.identity.googleid:googleid:1.1.1',
+  ].map(coordinate => [
+    coordinate,
+    'The POM links the Android SDK License. The AAR includes third-party notices and no separate license for the Google component itself.',
   ]),
   ...[
     'com.google.firebase:firebase-iid-interop:17.1.0',
@@ -353,30 +361,6 @@ const POD_EXACT_LICENSE_SELECTIONS = new Map([
     },
   ],
   [
-    'GoogleSignIn@9.2.0',
-    {
-      license: 'Apache-2.0',
-      reason:
-        "The exact GoogleSignIn 9.2.0 podspec abbreviates its license as 'Apache'; the tagged LICENSE contains the reviewed Apache License 2.0 terms.",
-    },
-  ],
-  [
-    'GTMAppAuth@5.0.0',
-    {
-      license: 'Apache-2.0',
-      reason:
-        "The exact GTMAppAuth 5.0.0 podspec abbreviates its license as 'Apache'; the tagged LICENSE contains the reviewed Apache License 2.0 terms.",
-    },
-  ],
-  [
-    'GTMSessionFetcher@3.5.0',
-    {
-      license: 'Apache-2.0',
-      reason:
-        "The exact GTMSessionFetcher 3.5.0 podspec abbreviates its license as 'Apache'; the installed LICENSE contains the reviewed Apache License 2.0 terms.",
-    },
-  ],
-  [
     'glog@0.3.5',
     {
       license: 'BSD-3-Clause',
@@ -417,18 +401,12 @@ const decodeUtf8 = (buffer, label) => {
   return normalized;
 };
 
+const needsLicenseReview = value =>
+  /\b(?:agpl|gpl|lgpl|sspl)\b|proprietary|commercial|source[- ]available|business source|custom license|\b(?:and|or|with)\b|\s\/\s|[+&]/i.test(value);
+
 const normalizeLicense = value => {
-  const text = normalizeText(value || '');
-  const lower = text.toLowerCase();
-  if (!lower) return null;
-  if (
-    /\b(?:agpl|gpl|lgpl|sspl)\b|proprietary|commercial|source[- ]available|business source|custom license/.test(
-      lower,
-    ) ||
-    /\b(?:and|or|with)\b|\s\/\s|[+&]/.test(lower)
-  ) {
-    return null;
-  }
+  const lower = normalizeText(value || '').toLowerCase();
+  if (!lower || needsLicenseReview(lower)) return null;
   if (
     /^(?:the )?apache(?: software)? license(?:,? version)? 2(?:\.0)?$/.test(
       lower,
@@ -513,15 +491,23 @@ const pomParser = new XMLParser({
   isArray: (_, path) => path === 'project.licenses.license',
 });
 
-const parsePomLicenses = xml =>
+const parsePomLicenses = (xml, definitions = []) =>
   (pomParser.parse(xml).project?.licenses?.license ?? []).map(license => {
     const name = license.name || null;
     const url = license.url || null;
+    const definition = definitions.find(entry =>
+      entry.name === name && (!url || entry.url === url),
+    );
+    const declared = name || url || '';
+    const identifier = definition?.spdxId || '';
+    const selected = needsLicenseReview(declared) || needsLicenseReview(identifier)
+      ? null
+      : normalizeLicense(identifier) ?? normalizeLicense(declared);
     return {
       name,
       url,
       distribution: license.distribution || null,
-      selectedLicense: normalizeLicense(name || url),
+      selectedLicense: selected,
     };
   });
 
@@ -889,6 +875,17 @@ const resolveAndroidInputs = () => {
     );
   }
   const value = JSON.parse(fs.readFileSync(outputPath, 'utf8'));
+  const metadata = JSON.parse(fs.readFileSync(value.metadataFile, 'utf8'));
+  if (!Array.isArray(metadata.libraries) || metadata.libraries.length === 0) {
+    throw new Error('AboutLibraries returned an empty release inventory');
+  }
+  const byCoordinate = new Map(metadata.libraries.map(library => [
+    library.uniqueId + ':' + library.artifactVersion,
+    library.licenses.map(key => metadata.licenses[key]).filter(Boolean),
+  ]));
+  for (const item of value.coordinates) {
+    item.declaredLicenses = byCoordinate.get(item.coordinate) ?? [];
+  }
   fs.rmSync(temporaryDirectory, {recursive: true, force: true});
   if (
     value.configuration !== 'releaseRuntimeClasspath' ||
@@ -942,7 +939,7 @@ const buildAndroidSnapshot = async input => {
     }
     const pomBytes = fs.readFileSync(item.pom);
     const pomText = decodeUtf8(pomBytes, item.pom);
-    const pomLicenses = parsePomLicenses(pomText);
+    const pomLicenses = parsePomLicenses(pomText, item.declaredLicenses);
     if (item.coordinate === 'com.parse.bolts:bolts-tasks:1.4.0') {
       for (const license of pomLicenses) {
         if (!license.selectedLicense && license.name === 'BSD License') {
@@ -2400,6 +2397,9 @@ const main = async () => {
     const retainedPods = fs.existsSync(PODS_SNAPSHOT_PATH)
       ? JSON.parse(fs.readFileSync(PODS_SNAPSHOT_PATH, 'utf8'))
       : {dependencyCount: null, dependencies: []};
+    if (retainedPods.documents) {
+      writeOrCheck(MARKDOWN_PATH, renderMarkdown(android, retainedPods, bundledFont), check);
+    }
     writeOrCheck(
       APP_DATA_PATH,
       renderAndroidAppData(android, bundledFont, retainedPods),

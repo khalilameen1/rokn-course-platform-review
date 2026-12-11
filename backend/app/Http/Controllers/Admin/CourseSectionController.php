@@ -7,10 +7,12 @@ use App\Http\Requests\Admin\CourseAuthoringVersionRequest;
 use App\Http\Requests\Admin\CourseSectionOrderRequest;
 use App\Http\Requests\Admin\CourseSectionRequest;
 use App\Models\Course;
+use App\Models\CourseAuthoringRevision;
 use App\Models\CourseSection;
 use App\Services\AdminAuthoringCreateIntentService;
 use App\Services\AdminCourseOutlinePresenter;
 use App\Services\AdminCourseSectionEditor;
+use App\Services\CourseRevisionResolver;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -36,9 +38,12 @@ class CourseSectionController extends Controller
      * body. File inputs remain in the browser while the server confirms
      * whether the original request committed.
      */
-    public function createIntentReceipt(Request $request, Course $course, string $intent)
-    {
-        $this->sections->assertDraft($course);
+    public function createIntentReceipt(
+        Request $request,
+        Course $course,
+        string $intent,
+        CourseRevisionResolver $revisions
+    ) {
         $receipt = $this->createIntents->resourceReceipt(
             $request,
             $intent,
@@ -46,7 +51,11 @@ class CourseSectionController extends Controller
             ['course' => $course],
             CourseSection::class
         );
-        $course->refresh();
+        $archive = CourseAuthoringRevision::query()->where('revision_course_id', $course->id)
+            ->where('status', CourseAuthoringRevision::ARCHIVED)->exists();
+        $course = $archive
+            ? $revisions->canonicalFor($course)
+            : $revisions->authoringCourseFor($course);
 
         if ($receipt['state'] !== 'completed') {
             return response()->json([
@@ -58,7 +67,9 @@ class CourseSectionController extends Controller
         $original = data_get($receipt, 'payload.section');
         $receiptAuthoringVersion = (int) data_get($receipt, 'payload.authoring_version', 0);
         $section = $course->sections()->with('sectionable')->find($receipt['resource_id']);
-        $sameCommittedResource = $section
+        $sameCommittedResource = ! $archive
+            && $course->is_coming_soon
+            && $section
             && is_array($original)
             && $receiptAuthoringVersion > 0
             && $receiptAuthoringVersion <= (int) $course->authoring_version
@@ -76,7 +87,7 @@ class CourseSectionController extends Controller
         return response()->json([
             'state' => 'completed',
             'success' => true,
-            'section' => $this->outline->savedSection($course, $section),
+            'section' => $this->outline->section($course, $section),
             'receipt_authoring_version' => $receiptAuthoringVersion,
             'authoring_version' => (int) $course->authoring_version,
         ])->header('Cache-Control', 'no-store');

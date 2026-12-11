@@ -1,3 +1,5 @@
+import {queryClient} from '../src/services/query/queryClient';
+jest.mock('../src/navigation/rootNavigation', () => ({}));
 import React from 'react';
 import {Alert, Image} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -208,6 +210,7 @@ describe('confirmed profile saves through the real session owner', () => {
       renderer?.unmount();
     });
     renderer = undefined;
+    queryClient.clear();
     jest.useRealTimers();
     jest.restoreAllMocks();
     (AsyncStorage.setItem as jest.Mock).mockImplementation(writeProfile);
@@ -269,6 +272,24 @@ describe('confirmed profile saves through the real session owner', () => {
     });
     return {result};
   };
+  it('loads the new profile after a version conflict and saves a new edit from the same screen', async () => {
+    await mount();
+    await edit('تعديل قديم');
+    mockUpdateProfile.mockRejectedValueOnce({status: 422, data: {errors: {profile: ['تغيرت البيانات']}}});
+    await (await beginSave()).result;
+    const actions = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2];
+    const reload = actions?.find(action => action.text === 'عرض آخر نسخة');
+    expect(reload).toBeDefined();
+    mockGetProfile.mockResolvedValueOnce(profile('اسم الجهاز الثاني', 4));
+    await act(async () => { reload?.onPress?.(); });
+    expect(input().props.value).toBe('اسم الجهاز الثاني');
+    await edit('التعديل الأخير');
+    mockUpdateProfile.mockResolvedValueOnce(profile('التعديل الأخير', 5));
+    await (await beginSave()).result;
+    expect(mockUpdateProfile.mock.calls[1][0].expectedProfileRevision).toBe(4);
+    expect(mockGoBack).toHaveBeenCalledTimes(1);
+  });
+
   const pauseProfileWrite = () => {
     const gate = deferred<void>();
     const started = deferred<void>();

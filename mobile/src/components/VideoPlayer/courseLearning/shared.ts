@@ -1,3 +1,4 @@
+import union from 'lodash/union';
 import {isVideoQuality, resolutions} from '../../../config/playbackQuality';
 import type {VideoQuality, VideoQualitySources} from '../types';
 
@@ -79,10 +80,5 @@ export const qualityOptions = (
 
   const directQualities = Object.keys(sources) as VideoQuality[];
   const adaptive = /\.(m3u8|mpd)(?:[?#]|$)/i.test(videoUrl);
-  if (!adaptive) {
-    return Array.from(new Set<VideoQuality>(['auto', ...directQualities]));
-  }
-  return values.length
-    ? Array.from(new Set<VideoQuality>(['auto', ...values, ...directQualities]))
-    : Array.from(new Set<VideoQuality>(['auto', ...directQualities]));
+  return union<VideoQuality>(['auto'], adaptive ? values : [], directQualities);
 };

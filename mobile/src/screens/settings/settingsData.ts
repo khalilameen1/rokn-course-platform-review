@@ -143,7 +143,8 @@ export const buildSettingsSections = (
     {
       id: 'learning.notifications',
       icon: MoreBellIcon,
-      title: t('Learning notifications'),
+      title: t('Device notifications'),
+      subtitle: t('Controls all Rokn notifications on your device'),
       toggle: {
         value: props.notifications,
         onChange: props.onToggleNotifications,
@@ -155,7 +156,7 @@ export const buildSettingsSections = (
             id: 'learning.reminder-time',
             icon: SettingsReminderIcon,
             onPress: props.onOpenReminderTime,
-            title: t('Reminder time'),
+            title: t('Study reminder time'),
             value: reminderTimeLabel(props.reminderHour),
           } satisfies SettingRowModel,
         ]

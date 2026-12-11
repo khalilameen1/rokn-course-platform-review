@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\User;
+use App\Support\AdminAuditChangeRecorder;
 use App\Support\AdminEditorVersion;
 use App\Support\AdminSingletonLock;
 use App\Support\StudentEditorVersion;
@@ -39,6 +40,7 @@ final class StudentAccountStateService
                 'locked_device_id' => null,
                 'profile_revision' => (int) $locked->profile_revision + 1,
             ])->save();
+            AdminAuditChangeRecorder::recordDeviceReset($locked);
         }, 3);
     }
 
