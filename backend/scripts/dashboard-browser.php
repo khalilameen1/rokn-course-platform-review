@@ -32,12 +32,15 @@ use App\Support\ProjectSubmissionEvaluationSnapshot;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\Support\ProductionCourseCodeSchema;
+
+const BROWSER_FIXTURE_OTP_SECRET = 'JBSWY3DPEHPK3PXP';
 
 /** Disposable local HTTP harness. No auth bypass routes; tests use password + TOTP. */
 if (! in_array(PHP_SAPI, ['cli', 'cli-server'], true)) {
@@ -115,7 +118,7 @@ if (PHP_SAPI === 'cli-server') {
 }
 require $root.'/vendor/autoload.php';
 if (($argv[1] ?? '') === '--otp') {
-    echo (new Google2FA)->getCurrentOtp('JBSWY3DPEHPK3PXP');
+    echo (new Google2FA)->getCurrentOtp(BROWSER_FIXTURE_OTP_SECRET);
     exit;
 }
 if (! in_array($argv[1] ?? '', ['--prepare', '--attachment-form', '--reel-fixture'], true)) {
@@ -158,19 +161,21 @@ try {
     require_once $root.'/tests/Support/ProductionCourseCodeSchema.php';
     ProductionCourseCodeSchema::applySqliteBridge(includeCourses: true);
     Model::clearBootedModels();
+    $secondFactor = [
+        'two_factor_secret' => Crypt::encrypt(BROWSER_FIXTURE_OTP_SECRET),
+        'two_factor_confirmed_at' => now(),
+    ];
     foreach (['admin', 'moderator', 'client'] as $role) {
         $user = User::query()->firstOrNew(['email' => $role.'@dashboard.example.test']);
         $user->forceFill([
             'name_ar' => 'حساب المتصفح '.$role, 'name' => 'Browser '.$role,
             'role' => $role, 'active' => true,
             'password' => Hash::make('Local-browser-fixture-2026'),
-            'admin_totp_secret' => 'JBSWY3DPEHPK3PXP', 'admin_totp_confirmed_at' => now(),
-            'admin_totp_last_used_step' => null,
-        ])->save();
+        ] + $secondFactor)->save();
     }
     $student = User::query()->where('email', 'client@dashboard.example.test')->firstOrFail();
     User::query()->forceCreate(['name_ar' => 'مسؤول استعادة الدخول', 'email' => 'browser-recovery@dashboard.example.test', 'role' => 'moderator', 'active' => true,
-        'password' => Hash::make('Recovery-fixture-password-2026'), 'admin_totp_secret' => 'JBSWY3DPEHPK3PXP', 'admin_totp_confirmed_at' => now()]);
+        'password' => Hash::make('Recovery-fixture-password-2026')] + $secondFactor);
     BunnyVideoCleanupCandidate::query()->create(['video_guid' => 'browser-cleanup-video', 'reason' => 'superseded_video', 'requires_review' => true, 'eligible_after' => now()->addDay()]);
     $student->forceFill(['portfolio_slug' => 'rokn-bbbbbbbbbbbbbbbbbbbbbbbb'])->save();
     $portfolioItem = PortfolioItem::query()->create(['user_id' => $student->id, 'title' => 'عمل المتصفح المختار', 'is_public' => true]);
