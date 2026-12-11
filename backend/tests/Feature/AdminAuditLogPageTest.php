@@ -26,6 +26,7 @@ use App\Models\ProductFeatureFlag;
 use App\Models\Setting;
 use App\Models\StaffRole;
 use App\Models\User;
+use App\Services\AdminAuditLogReadService;
 use App\Services\StaffRoleService;
 use App\Support\AdminAuditChangeRecorder;
 use App\Support\BusinessClock;
@@ -83,6 +84,31 @@ final class AdminAuditLogPageTest extends TestCase
         $actor = $this->staff('admin', 'Operator');
         AdminAuditLog::record($actor, 'admin.test', 'dashboard/:causer.name', []);
         self::assertSame('dashboard/%3Acauser.name', AdminAuditLog::query()->sole()->description);
+    }
+
+    public function test_historical_actor_stays_filterable_with_the_current_display_name_and_recorded_role(): void
+    {
+        $admin = $this->staff('admin', 'Owner Person');
+        $actor = $this->staff('moderator', 'Previous Name');
+        $entry = $this->entry($actor, 'admin.courses.update', now());
+        $actor->forceFill([
+            'role' => 'client',
+            'name' => '',
+            'name_ar' => null,
+            'name_en' => 'Current Display Name',
+        ])->save();
+
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        Livewire::test(ListAuditLogs::class)
+            ->filterTable('criteria', ['actor_id' => $actor->id])
+            ->assertCanSeeTableRecords([$entry])
+            ->assertSee('Current Display Name');
+        $this->get(AuditLogResource::getUrl('view', ['record' => $entry]))
+            ->assertOk()
+            ->assertSee('Current Display Name');
+        self::assertSame([$actor->id => 'Current Display Name'], app(AdminAuditLogReadService::class)->actors()->pluck('name', 'id')->all());
+        self::assertSame('moderator', $entry->fresh()->getExtraProperty('actor_role'));
     }
 
     public function test_staff_history_round_trips_without_copying_order_activity_or_changing_the_actor(): void

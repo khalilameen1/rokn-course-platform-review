@@ -37,7 +37,9 @@ final class AdminAuditLogReadService
             ->allowedFilters(AllowedFilter::exact('actor_id', 'causer_id'))
             ->getEloquentBuilder();
 
-        return $logs->with('actor:id,name,name_ar,role,deleted_at')
+        return $logs->with([
+            'actor' => fn ($actor) => $actor->select(User::displayNameColumns(['id', 'role', 'deleted_at'])),
+        ])
             ->when($action !== '', function ($query) use ($action): void {
                 $query->where(function ($match) use ($action): void {
                     $escaped = AdminStudentSearch::escape($action);
@@ -55,8 +57,8 @@ final class AdminAuditLogReadService
     public function actors(): Collection
     {
         return User::withTrashed()
-            ->dashboardStaff()
+            ->whereIn('id', AdminAuditLog::query()->select('causer_id')->whereNotNull('causer_id'))
             ->orderBy('name')
-            ->get(['id', 'name', 'name_ar', 'role', 'deleted_at']);
+            ->get(User::displayNameColumns(['id', 'role', 'deleted_at']));
     }
 }

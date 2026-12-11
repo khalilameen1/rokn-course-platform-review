@@ -56,7 +56,7 @@ final class AuditLogResource extends ReadResource
                 ->description(fn (AdminAuditLog $record): HtmlString => new HtmlString('<bdi dir="auto">'.e(self::actorLabel($record)).'</bdi><br><bdi dir="ltr">'.e(BusinessClock::format($record->getAttribute('created_at'))).'</bdi>')),
             TextColumn::make('properties.response_status')->label('النتيجة')->badge()->color(fn ($state): string => $state < 400 ? 'success' : 'danger'),
         ])->searchable(false)->filters([Filter::make('criteria')->schema([
-            Select::make('actor_id')->label('المنفّذ')->searchable()->options(fn (): array => app(AdminAuditLogReadService::class)->actors()->mapWithKeys(fn ($actor): array => [$actor->id => $actor->name ?: $actor->name_ar])->all()),
+            Select::make('actor_id')->label('المنفّذ')->searchable()->options(fn (): array => app(AdminAuditLogReadService::class)->actors()->pluck('name', 'id')->all()),
             TextInput::make('action')->label('الإجراء أو المسار')->maxLength(AdminAuditLogReadService::ACTION_FILTER_LENGTH)->extraInputAttributes(['dir' => 'ltr']),
             DatePicker::make('from')->label('من')->native(),
             DatePicker::make('to')->label('إلى')->native()->afterOrEqual(fn (Get $get): string => filled($get('from')) ? 'from' : ''),
@@ -72,7 +72,7 @@ final class AuditLogResource extends ReadResource
         return $schema->components([
             Section::make('تفاصيل العملية')->columns(2)->schema([
                 TextEntry::make('created_at')->label('الوقت بتوقيت القاهرة')->dateTime('Y-m-d H:i:s')->timezone(BusinessClock::timezoneName()),
-                TextEntry::make('actor.name')->label('المنفّذ')->placeholder('سطر الأوامر أو حساب محذوف'),
+                TextEntry::make('actor_name')->label('المنفّذ')->state(fn (AdminAuditLog $record): string => self::actorLabel($record)),
                 TextEntry::make('properties.actor_role')->label('نوع حساب المنفّذ وقت التنفيذ'),
                 TextEntry::make('properties.response_status')->label('نتيجة الطلب'),
                 TextEntry::make('properties.http_method')->label('نوع الطلب')->extraAttributes(['dir' => 'ltr']),
