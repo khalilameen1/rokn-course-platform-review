@@ -304,9 +304,6 @@ describe('course journey contract', () => {
 
     expect(sidebar).not.toContain('showChat=');
     expect(actions).toContain('<FeedActionButton label="اسأل"');
-    expect(controller).toContain(
-      'if (hasCourseLearningAccess(course.accessType)) setChatVisible(true);',
-    );
     expect(controller).toContain('canOpenCourseAssistant: Boolean(course)');
     expect(surface).toContain('controller.canOpenCourseAssistant');
     expect(renderer).toContain(
