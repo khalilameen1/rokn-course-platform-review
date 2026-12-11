@@ -14,7 +14,8 @@ import {
   scheduleNextLearningReminder,
   setSmartRemindersEnabled,
 } from '../../services/smartReminders';
-import {hasSession, updateNotificationStatus} from '../../services/roknApi';
+import {hasSession} from '../../services/roknApi';
+import {saveAccountNotificationStatus} from '../../services/pendingAccountWrites';
 import {confirmLearningReminders} from '../../services/confirmLearningReminders';
 
 type NudgeOwner = {
@@ -185,7 +186,7 @@ export const useReminderNudge = ({
       const rollBack = async () => {
         await Promise.allSettled([
           setSmartRemindersEnabled(false, boundary),
-          updateNotificationStatus(false, boundary),
+          saveAccountNotificationStatus(false, boundary),
         ]);
       };
       const enabled = await confirmLearningReminders({
@@ -200,8 +201,7 @@ export const useReminderNudge = ({
           if (!(await hasSession())) return false;
           assertAccountSessionBoundary(boundary);
           try {
-            if ((await updateNotificationStatus(true, boundary)) !== true)
-              throw new Error('NOTIFICATION_PREFERENCE_NOT_CONFIRMED');
+            await saveAccountNotificationStatus(true, boundary);
           } catch (error) {
             assertAccountSessionBoundary(boundary);
             await rollBack();

@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppState, type AppStateStatus, Linking, Text} from 'react-native';
@@ -65,6 +66,12 @@ jest.mock('../src/components/ui/RoknCoin', () => ({RoknCoinStack: () => null}));
 
 import {useReminderNudge} from '../src/screens/reels/useReminderNudge';
 import NotificationPermissionPrimer from '../src/components/ui/NotificationPermissionPrimer';
+import {resetDurableOutboxForTests} from '../src/services/durableOutbox';
+import {
+  accountWritesOutbox,
+  flushAccountWrites,
+  saveAccountNotificationStatus,
+} from '../src/services/pendingAccountWrites';
 
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
@@ -107,8 +114,21 @@ describe('optional reminder presentation owns its route and account', () => {
     });
   };
 
-  beforeEach(() => {
-    jest.resetAllMocks();
+  beforeEach(async () => {
+    for (const mock of [
+      mockGetEnabled,
+      mockGetSeen,
+      mockSaveSeen,
+      mockEnable,
+      mockSetEnabled,
+      mockUpdate,
+      mockRegister,
+      mockSchedule,
+    ]) {
+      mock.mockReset();
+    }
+    await AsyncStorage.clear();
+    resetDurableOutboxForTests();
     mockForeground = true;
     mockAuthenticated = true;
     mockRenderPrimer = false;
@@ -371,6 +391,37 @@ describe('optional reminder presentation owns its route and account', () => {
     expect(api.reminderNudgeVisible).toBe(false);
   });
 
+  it('retires a pending account opt-out when the learner enables reminders from a course', async () => {
+    const applied: boolean[] = [];
+    let canDeliverOptOut = false;
+    mockUpdate.mockImplementation(async (enabled: boolean) => {
+      if (!enabled && !canDeliverOptOut) {
+        throw new Error('offline during opt-out');
+      }
+      applied.push(enabled);
+      return enabled;
+    });
+    await saveAccountNotificationStatus(false, mockBoundary);
+    await flushAccountWrites(mockBoundary);
+    expect(
+      await accountWritesOutbox.get('notifications_opt_out', {
+        boundary: mockBoundary,
+      }),
+    ).toBeTruthy();
+
+    await mount();
+    await offer();
+    await act(async () => {
+      expect(await api.enableRemindersFromNudge()).toBe(true);
+    });
+    canDeliverOptOut = true;
+    await flushAccountWrites(mockBoundary, {afterCurrent: true});
+
+    expect(applied).toEqual([true]);
+    expect(mockRegister).toHaveBeenCalledTimes(1);
+    expect(mockSchedule).toHaveBeenCalledTimes(1);
+  });
+
   it('compensates a failed server write after local enable even if the route became covered', async () => {
     const remote = deferred<boolean>();
     mockUpdate.mockReturnValueOnce(remote.promise);
@@ -390,12 +441,43 @@ describe('optional reminder presentation owns its route and account', () => {
       await failure;
     });
     expect((await failure).message).toBe(
-      'NOTIFICATION_PREFERENCE_NOT_CONFIRMED',
+      'SETTINGS_REMOTE_WRITE_FAILED',
     );
     expect(mockSetEnabled).toHaveBeenLastCalledWith(false, mockBoundary);
     expect(mockUpdate).toHaveBeenLastCalledWith(false, mockBoundary);
     expect(mockRegister).not.toHaveBeenCalled();
     expect(api.reminderNudgeVisible).toBe(false);
+  });
+
+  it('retries the account opt-out after failed push registration while offline', async () => {
+    mockRegister.mockResolvedValueOnce(false);
+    mockUpdate.mockImplementation(async (enabled: boolean) => {
+      if (!enabled) throw new Error('offline during rollback');
+      return true;
+    });
+    await mount();
+    await offer();
+    await act(async () => {
+      await expect(api.enableRemindersFromNudge()).rejects.toThrow(
+        'PUSH_DEVICE_REGISTRATION_FAILED',
+      );
+    });
+    expect(mockSetEnabled).toHaveBeenLastCalledWith(false, mockBoundary);
+    expect(mockSchedule).not.toHaveBeenCalled();
+    await flushAccountWrites(mockBoundary);
+    const pendingOptOut = () =>
+      accountWritesOutbox.get('notifications_opt_out', {
+        boundary: mockBoundary,
+      });
+    expect(await pendingOptOut()).toBeTruthy();
+
+    mockUpdate
+      .mockClear()
+      .mockImplementation(async (enabled: boolean) => enabled);
+    await flushAccountWrites(mockBoundary, {afterCurrent: true});
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).toHaveBeenLastCalledWith(false, mockBoundary);
+    expect(await pendingOptOut()).toBeNull();
   });
 
   it('accepts settings return from native AppState before the foreground hook rerenders', async () => {
