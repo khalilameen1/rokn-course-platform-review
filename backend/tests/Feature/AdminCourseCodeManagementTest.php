@@ -39,39 +39,38 @@ final class AdminCourseCodeManagementTest extends TestCase
         }
     }
 
-    public function test_batch_completes_one_receipt_in_the_same_transaction(): void
+    public function test_creation_completes_one_receipt_in_the_same_transaction(): void
     {
         $completed = [];
-        $first = app(AdminCourseCodeAuthoringService::class)->createBatch(
-            $this->payload(), 3, static function (CourseCode $first) use (&$completed): void {
+        $first = app(AdminCourseCodeAuthoringService::class)->createGrant(
+            $this->payload(), static function (CourseCode $first) use (&$completed): void {
                 self::assertSame(1, DB::transactionLevel());
-                self::assertSame(3, CourseCode::query()->count());
+                self::assertSame(1, CourseCode::query()->count());
                 $completed[] = $first->id;
             }
         );
         self::assertSame([$first->id], $completed);
-        self::assertSame(3, CourseCode::query()->distinct()->count('code'));
-        self::assertSame('دفعة تدريبية', $first->fresh()->name);
+        self::assertSame('كود تدريبي', $first->fresh()->name);
         self::assertSame(0, DB::transactionLevel());
         Http::assertNothingSent();
     }
 
-    public function test_receipt_failure_rolls_back_every_code_and_allows_a_clean_retry(): void
+    public function test_receipt_failure_rolls_back_the_code_and_allows_a_clean_retry(): void
     {
         $writer = app(AdminCourseCodeAuthoringService::class);
         try {
-            $writer->createBatch($this->payload(), 3, static function (): never {
+            $writer->createGrant($this->payload(), static function (): never {
                 DB::table('admin_singleton_locks')->insert(['lock_key' => 'test-code-receipt']);
                 throw new \RuntimeException('receipt failed');
             });
-            self::fail('An incomplete receipt must roll back the whole batch.');
+            self::fail('An incomplete receipt must roll back the code.');
         } catch (\RuntimeException $error) {
             self::assertSame('receipt failed', $error->getMessage());
         }
         self::assertSame(0, CourseCode::query()->count());
         self::assertFalse(DB::table('admin_singleton_locks')->where('lock_key', 'test-code-receipt')->exists());
-        $writer->createBatch($this->payload(), 3, static function (): void {});
-        self::assertSame(3, CourseCode::query()->count());
+        $writer->createGrant($this->payload(), static function (): void {});
+        self::assertSame(1, CourseCode::query()->count());
     }
 
     public function test_edit_and_delete_use_the_persisted_version_not_a_stale_model(): void
@@ -198,18 +197,18 @@ final class AdminCourseCodeManagementTest extends TestCase
                 array_keys(app(AdminContentInventoryReadService::class)->searchCourseOptions('')));
             foreach ([$draft->id, $deleted->id, null, 999999] as $invalidId) {
                 try {
-                    $writer->createBatch($payload + ['course_id' => $invalidId], 3, static function (): never {
+                    $writer->createGrant($payload + ['course_id' => $invalidId], static function (): never {
                         self::fail('An invalid grant target cannot complete a receipt.');
                     });
-                    self::fail('Grant batches must reference original courses.');
+                    self::fail('Grants must reference original courses.');
                 } catch (ValidationException $error) {
                     self::assertArrayHasKey('course_id', $error->errors());
                 }
             }
         }
         self::assertSame(0, CourseCode::query()->count());
-        $writer->createBatch($payload + ['course_id' => $unpublished->id], 2, static function (): void {});
-        self::assertSame(2, CourseCode::query()->where('course_id', $unpublished->id)->count());
+        $writer->createGrant($payload + ['course_id' => $unpublished->id], static function (): void {});
+        self::assertSame(1, CourseCode::query()->where('course_id', $unpublished->id)->count());
     }
 
     public function test_grant_update_cannot_move_to_a_revision_and_bulk_activation_skips_invalid_targets(): void
@@ -257,22 +256,9 @@ final class AdminCourseCodeManagementTest extends TestCase
         }
     }
 
-    public function test_renaming_a_grant_keeps_its_domains_and_explicit_clearing_removes_them(): void
-    {
-        $writer = app(AdminCourseCodeAuthoringService::class);
-        $grant = $writer->createBatch($this->payload() + ['is_grant' => true, 'allowed_email_domains' => ['campus.edu']],
-            1, static function (): void {});
-        foreach ([['name' => 'اسم جديد'], ['allowed_email_domains' => null, 'is_grant' => false]] as $edit) {
-            $writer->update($grant->id, \App\Support\CourseCodeFormData::payload($edit), CourseCodeEditorVersion::for($grant->fresh()));
-            $grant->refresh();
-            self::assertSame(! isset($edit['is_grant']), $grant->is_grant);
-            self::assertSame(isset($edit['name']) ? ['campus.edu'] : null, $grant->allowed_email_domains);
-        }
-    }
-
     private function payload(): array
     {
-        return ['name' => 'دفعة تدريبية', 'type' => 'course', 'max_uses' => 100, 'is_active' => true,
+        return ['name' => 'كود تدريبي', 'type' => 'course', 'max_uses' => 100, 'is_active' => true,
             'course_id' => $this->course()->id];
     }
 
@@ -287,8 +273,8 @@ final class AdminCourseCodeManagementTest extends TestCase
 
     private function code(): CourseCode
     {
-        return app(AdminCourseCodeAuthoringService::class)->createBatch(
-            $this->payload(), 1, static function (): void {}
+        return app(AdminCourseCodeAuthoringService::class)->createGrant(
+            $this->payload(), static function (): void {}
         );
     }
 }

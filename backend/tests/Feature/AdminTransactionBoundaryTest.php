@@ -19,9 +19,9 @@ use Tests\Support\ProductionCourseCodeSchema;
 use Tests\TestCase;
 
 /**
- * The service-level boundary (receipt inside the batch transaction, full
+ * The service-level boundary (receipt inside the creation transaction, full
  * rollback on a failed receipt) is proven in
- * AdminCourseCodeManagementTest::test_batch_completes_one_receipt_in_the_same_transaction
+ * AdminCourseCodeManagementTest::test_creation_completes_one_receipt_in_the_same_transaction
  * and ::test_receipt_failure_rolls_back_every_code_and_allows_a_clean_retry.
  * These tests prove the dashboard create page goes through that boundary.
  */
@@ -37,7 +37,7 @@ final class AdminTransactionBoundaryTest extends TestCase
         $this->withoutMiddleware(RequireAdminMfa::class);
     }
 
-    public function test_bulk_course_code_creation_completes_one_receipt_for_the_whole_batch(): void
+    public function test_one_code_creation_completes_one_receipt(): void
     {
         $admin = $this->admin();
         $course = $this->course();
@@ -48,11 +48,10 @@ final class AdminTransactionBoundaryTest extends TestCase
         $intent = $page->get('creationIntent');
         for ($attempt = 0; $attempt < 2; $attempt++) {
             $page->call('create')->assertHasNoFormErrors();
-            self::assertSame(3, CourseCode::query()->count(), 'A replayed receipt must not create another batch.');
+            self::assertSame(1, CourseCode::query()->count(), 'A replayed receipt must not create another code.');
         }
 
-        self::assertSame(3, CourseCode::query()->distinct()->count('code'));
-        self::assertSame(3, CourseCode::query()->where('course_id', $course->id)->where('name', 'دفعة الجامعة')->count());
+        $code = CourseCode::query()->where('course_id', $course->id)->where('name', 'كود المنحة')->sole();
         $receipt = DB::table('admin_authoring_create_intents')
             ->where('actor_id', $admin->id)
             ->where('route_name', CourseCodeResource::draftOperation())
@@ -60,10 +59,10 @@ final class AdminTransactionBoundaryTest extends TestCase
             ->sole();
         self::assertSame('completed', $receipt->status);
         self::assertSame(CourseCode::class, $receipt->resource_type);
-        self::assertSame((int) CourseCode::query()->min('id'), (int) $receipt->resource_id);
+        self::assertSame((int) $code->id, (int) $receipt->resource_id);
     }
 
-    public function test_rejected_batch_target_writes_no_codes_and_no_completed_receipt(): void
+    public function test_rejected_target_writes_no_code_and_no_completed_receipt(): void
     {
         $admin = $this->admin();
         // A draft copy passes the request's exists rule; only the service's
@@ -87,10 +86,9 @@ final class AdminTransactionBoundaryTest extends TestCase
     private function payload(int $courseId): array
     {
         return [
-            'name' => 'دفعة الجامعة',
+            'name' => 'كود المنحة',
             'type' => 'course',
             'max_uses' => 50,
-            'number_of_codes' => 3,
             'course_id' => $courseId,
         ];
     }
@@ -98,7 +96,7 @@ final class AdminTransactionBoundaryTest extends TestCase
     private function admin(): User
     {
         return User::query()->forceCreate([
-            'name' => 'Code Admin', 'email' => 'code-batch-admin@rokn.test',
+            'name' => 'Code Admin', 'email' => 'course-grant-admin@rokn.test',
             'role' => 'admin', 'active' => true,
         ]);
     }

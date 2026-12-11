@@ -415,7 +415,7 @@ final class AdminAuditLogPageTest extends TestCase
         ]]], ['X-Livewire' => 'true']);
     }
 
-    public function test_filament_audits_every_code_in_a_full_scholarship_batch(): void
+    public function test_filament_audits_one_grant_without_a_legacy_batch_or_domain(): void
     {
         ProductionCourseCodeSchema::applySqliteBridge();
         $admin = $this->staff('admin', 'Owner Person');
@@ -423,22 +423,25 @@ final class AdminAuditLogPageTest extends TestCase
         $course = Course::query()->forceCreate(['name_ar' => 'كورس المنحة', 'authoring_version' => 1] + $legacyCourseFields);
         Filament::setCurrentPanel(Filament::getPanel('operations'));
         $page = $this->actingAs($admin, 'web')->get(CourseCodeResource::getUrl('create'))->assertOk();
+        $page->assertSee('الحد الأقصى للاستخدامات')->assertDontSee('عدد الأكواد')->assertDontSee('نطاقات البريد المسموح بها');
         $this->postJson(app('livewire')->getUpdateUri(), ['components' => [[
             'snapshot' => $this->snapshot($page, 'creationIntent'),
             'updates' => [
                 'data.type' => 'course',
-                'data.name' => 'دفعة المنحة',
+                'data.name' => 'كود المنحة',
                 'data.course_id' => $course->id,
                 'data.max_uses' => 10,
                 'data.number_of_codes' => 100,
-                'data.is_grant' => true,
+                'data.allowed_email_domains' => ['campus.edu'],
+                'data.is_grant' => false,
             ],
             'calls' => [['path' => '', 'method' => 'create', 'params' => []]],
         ]]], ['X-Livewire' => 'true'])->assertOk();
 
         $issuedIds = CourseCode::query()->where('course_id', $course->id)->orderBy('id')->pluck('id')
             ->map(fn ($id): string => (string) $id)->all();
-        self::assertCount(100, $issuedIds);
+        self::assertCount(1, $issuedIds);
+        self::assertNull(CourseCode::query()->findOrFail($issuedIds[0])->allowed_email_domains);
         $entry = AdminAuditLog::query()->where('event', AuditAdminMutation::LIVEWIRE_ROUTE)->sole();
         self::assertSame((int) $admin->id, (int) $entry->causer_id);
         self::assertSame($issuedIds, array_column($entry->getExtraProperty('changes'), 'id'));

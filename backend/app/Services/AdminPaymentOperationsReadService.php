@@ -133,7 +133,7 @@ final readonly class AdminPaymentOperationsReadService
     {
         return $this->channels->labels() + [
             Order::PAYMENT_METHOD_WALLET_COINS => 'عملات ركن',
-            Order::PAYMENT_METHOD_COURSE_CODE => 'كود جهة تعليمية',
+            Order::PAYMENT_METHOD_COURSE_CODE => 'كود إتاحة كورس',
         ];
     }
 

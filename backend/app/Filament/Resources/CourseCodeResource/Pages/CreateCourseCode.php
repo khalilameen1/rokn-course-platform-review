@@ -24,7 +24,7 @@ final class CreateCourseCode extends CreateRecord
     protected function handleRecordCreation(array $data): Model
     {
         return $this->createWithReceipt(CourseCodeResource::draftOperation(), CourseCode::class, $data,
-            fn ($complete): CourseCode => app(AdminCourseCodeAuthoringService::class)->createBatch(
-                CourseCodeFormData::payload($data), (int) $data['number_of_codes'], $complete));
+            fn ($complete): CourseCode => app(AdminCourseCodeAuthoringService::class)->createGrant(
+                CourseCodeFormData::payload($data), $complete));
     }
 }

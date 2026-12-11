@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\CourseCodeResource\Pages\CreateCourseCode;
+use App\Filament\Resources\CourseCodeResource\Pages\EditCourseCode;
 use App\Models\Course;
 use App\Models\CourseCode;
 use App\Models\CourseEnrollment;
@@ -12,9 +14,12 @@ use App\Models\Lesson;
 use App\Models\User;
 use App\Services\CoursePublishingService;
 use App\Services\CourseStagedAuthoringService;
+use App\Support\CourseCodeRejection;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ProductionCourseCodeSchema;
@@ -81,20 +86,48 @@ final class CourseAttachmentLearnerLifecycleTest extends TestCase
         ]);
     }
 
-    public function test_redeeming_a_grant_unlocks_the_course_attachment_download(): void
+    public function test_dashboard_grant_admits_multiple_learners_and_disabling_preserves_existing_downloads(): void
     {
         CourseEnrollment::query()->where('course_id', $this->course->id)->delete();
         ProductionCourseCodeSchema::applySqliteBridge();
-        CourseCode::create([
-            'code' => 'FILES', 'type' => 'course',
-            'course_id' => $this->course->id, 'is_grant' => true,
-        ]);
-        $this->getJson('/api/v1/courses/'.$this->course->id.'/pdfs')->assertForbidden();
-        $this->postJson('/api/v1/course-codes/redeem', ['code' => 'FILES', 'course_id' => $this->course->id])
+        $admin = User::query()->forceCreate(['name_ar' => 'مدير المنح', 'role' => 'admin', 'active' => true]);
+        $this->actingAs($admin, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        Livewire::test(CreateCourseCode::class)->fillForm([
+            'name' => 'كود الكورس', 'course_id' => $this->course->id, 'max_uses' => 3,
+        ])->call('create')->assertHasNoFormErrors();
+        $code = CourseCode::query()->sole();
+        self::assertNull($code->allowed_email_domains);
+        $claim = ['code' => $code->code, 'course_id' => $this->course->id];
+        $files = '/api/v1/courses/'.$this->course->id.'/pdfs';
+
+        $this->app['auth']->forgetGuards();
+        $this->getJson($files)->assertForbidden();
+        $this->postJson('/api/v1/course-codes/redeem', $claim)
             ->assertOk()->assertJsonPath('data.access_type', 'scholarship');
         $file = $this->metadata($this->original->id);
-        $this->get($file['download_url'], ['X-Rokn-Download-Proof' => $file['download_proof']])
-            ->assertOk()->assertHeader('Content-Type', 'text/plain; charset=utf-8');
+        $downloadHeaders = ['X-Rokn-Download-Proof' => $file['download_proof']];
+        $this->get($file['download_url'], $downloadHeaders)->assertOk();
+
+        $second = User::query()->forceCreate(['email' => 'second@personal.test', 'role' => 'client', 'active' => true]);
+        $this->app['auth']->forgetGuards();
+        $this->postJson('/api/v1/course-codes/redeem', $claim, ['Authorization' => 'Bearer '.$second->generateApiToken()])
+            ->assertOk()->assertJsonPath('data.access_type', 'scholarship');
+
+        $this->actingAs($admin, 'web');
+        Livewire::test(EditCourseCode::class, ['record' => $code->id])->fillForm(['is_active' => false])
+            ->call('save')->assertHasNoFormErrors();
+
+        $third = User::query()->forceCreate(['email' => 'third@personal.test', 'role' => 'client', 'active' => true]);
+        $this->app['auth']->forgetGuards();
+        $this->postJson('/api/v1/course-codes/redeem', $claim, ['Authorization' => 'Bearer '.$third->generateApiToken()])
+            ->assertStatus(400)->assertJsonPath('message', CourseCodeRejection::DISABLED->message());
+        self::assertSame(2, (int) $code->fresh()->used_count);
+
+        $this->app['auth']->forgetGuards();
+        $this->get($file['download_url'], $downloadHeaders)->assertOk()
+            ->assertHeader('Content-Type', 'text/plain; charset=utf-8');
+        $this->getJson($files)->assertOk()->assertJsonCount(1, 'data');
     }
 
     public function test_original_signed_link_and_refresh_id_follow_two_publications_without_exposing_the_draft(): void

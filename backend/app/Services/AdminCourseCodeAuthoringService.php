@@ -15,39 +15,28 @@ final class AdminCourseCodeAuthoringService
 {
     public const NOTE_LENGTH = 1000;
 
-    public const BATCH_NAME_LENGTH = 255;
-
-    public const MAX_BATCH_SIZE = 100;
+    public const NAME_LENGTH = 255;
 
     public const MAX_USES = 10000;
-
-    public const MAX_EMAIL_DOMAINS_LENGTH = 2000;
 
     public function __construct(private readonly AdminContentInventoryReadService $inventory) {}
 
     /**
      * @param  array<string, mixed>  $payload  Validated fields with dates normalized to UTC.
-     * @param  Closure(CourseCode):void  $completeIntent  Completes once inside the batch transaction.
+     * @param  Closure(CourseCode):void  $completeIntent  Completes once inside the creation transaction.
      */
-    public function createBatch(array $payload, int $count, Closure $completeIntent): CourseCode
+    public function createGrant(array $payload, Closure $completeIntent): CourseCode
     {
-        if ($count < 1 || $count > self::MAX_BATCH_SIZE) {
-            throw new \InvalidArgumentException(sprintf('A course-code batch must contain 1 to %d codes.', self::MAX_BATCH_SIZE));
-        }
-
-        return DB::transaction(function () use ($payload, $count, $completeIntent): CourseCode {
+        return DB::transaction(function () use ($payload, $completeIntent): CourseCode {
             $this->assertCourseTarget(new CourseCode($payload));
-            $first = null;
-            for ($i = 0; $i < $count; $i++) {
-                $created = CourseCode::create([
-                    ...$payload,
-                    'code' => CourseCode::generateUniqueCode(),
-                ]);
-                $first ??= $created;
-            }
-            $completeIntent($first);
+            $code = CourseCode::create([
+                ...$payload,
+                'code' => CourseCode::generateUniqueCode(),
+                'is_grant' => true,
+            ]);
+            $completeIntent($code);
 
-            return $first;
+            return $code;
         }, 3);
     }
 
@@ -58,7 +47,7 @@ final class AdminCourseCodeAuthoringService
             $code = CourseCode::query()->whereKey($codeId)->lockForUpdate()->firstOrFail();
             $this->assertVersion(
                 $code, $editorVersion, 'editor_version',
-                "تغيّر كود الجهة منذ فتح الصفحة\nأعد تحميله قبل الحفظ"
+                "تغيّر الكود منذ فتح الصفحة\nأعد تحميله قبل الحفظ"
             );
             $candidate = clone $code;
             $candidate->fill($payload);
@@ -78,7 +67,7 @@ final class AdminCourseCodeAuthoringService
             $code = CourseCode::query()->whereKey($codeId)->lockForUpdate()->firstOrFail();
             $this->assertVersion(
                 $code, $editorVersion, 'editor_version',
-                "تغيّر كود الجهة منذ فتح الصفحة\nأعد تحميله قبل الحذف"
+                "تغيّر الكود منذ فتح الصفحة\nأعد تحميله قبل الحذف"
             );
 
             return $this->removeLockedCode($code);

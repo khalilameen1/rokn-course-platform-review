@@ -38,7 +38,7 @@
                             <div class="name">{{ $line($code->name) }}</div>
                             <div>{{ $line($code->target_content_name) }}</div>
                             <div class="label">{{ $line(match ($code->type) {
-                                'course' => $code->is_grant ? 'منحة جهة' : 'كود إتاحة كورس',
+                                'course' => $code->is_grant ? 'كود منحة' : 'كود إتاحة كورس',
                                 'lesson' => 'كود مقطع',
                                 default => 'كود مقاطع متعددة',
                             }) }}</div>

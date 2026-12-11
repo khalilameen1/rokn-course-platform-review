@@ -466,7 +466,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 [CourseCode](../backend/app/Models/CourseCode.php) → `course_codes` · [CourseCodeUsage](../backend/app/Models/CourseCodeUsage.php) → `course_code_usages` · [CourseGrantClaim](../backend/app/Models/CourseGrantClaim.php) → `course_grant_claims`
 
 **الداش**<br>
-[CourseCodeResource](../backend/app/Filament/Resources/CourseCodeResource.php)
+[CourseCodeResource](../backend/app/Filament/Resources/CourseCodeResource.php) يحفظ كود منحة واحدًا في كل طلب إنشاء عن طريق [AdminCourseCodeAuthoringService::createGrant](../backend/app/Services/AdminCourseCodeAuthoringService.php). الكود له حد استخدامات ويمكن إيقافه من الداش. نطاقات البريد المسجلة في الأكواد القديمة تُقرأ عند الصرف وفي سجل الداش.
 
 **اختبارات قريبة**<br>
 [CourseCodeRedemptionOwnershipTest.php](../backend/tests/Feature/API/CourseCodeRedemptionOwnershipTest.php) · [courseCodeRedemption.test.tsx](../mobile/__tests__/courseCodeRedemption.test.tsx)
