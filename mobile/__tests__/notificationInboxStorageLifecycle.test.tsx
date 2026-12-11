@@ -12,6 +12,7 @@ import type {Notification} from '../src/services/notificationMapper';
 const mockPage = jest.fn();
 const mockGetItem = jest.fn();
 const mockSaveItem = jest.fn();
+const mockMarkRead = jest.fn();
 let mockBoundary = {scope: 'account-a', epoch: 1};
 
 jest.mock('@react-navigation/native', () => ({
@@ -21,7 +22,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 jest.mock('../src/services/roknApi', () => ({
   getNotificationsPage: (...args: unknown[]) => mockPage(...args),
-  markNotificationRead: jest.fn(),
+  markNotificationRead: (...args: unknown[]) => mockMarkRead(...args),
   markAllNotificationsRead: jest.fn(),
   hasSession: async () => true,
 }));
@@ -149,6 +150,45 @@ describe('notification inbox optional storage lifecycle', () => {
       notification('2'),
     ]);
   });
+
+  it.each(['same account', 'replacement account'] as const)(
+    'settles a linked read after navigation only for the same session (%s)',
+    async owner => {
+      const linked = {
+        ...notification('2'),
+        link: 'rokn://wallet',
+        actionLabel: 'افتح المحفظة',
+      };
+      const ack = deferred<void>();
+      mockMarkRead.mockReturnValueOnce(ack.promise);
+      mockPage.mockResolvedValueOnce({...page('2'), notifications: [linked]});
+      await mount();
+      await act(async () => inbox.openNotification(inbox.source[0], false));
+      await act(async () => renderer!.unmount());
+      renderer = undefined;
+      // A newer page was cached while the read was in flight.
+      const latest = {...cache('2'), items: [notification('3'), linked]};
+      mockGetItem.mockResolvedValue(latest);
+      mockSaveItem.mockClear();
+      if (owner === 'replacement account')
+        mockBoundary = {scope: 'account-b', epoch: 2};
+      await act(async () => ack.resolve());
+      if (owner === 'replacement account') {
+        expect(mockSaveItem).not.toHaveBeenCalled();
+        return;
+      }
+      const [key, updated] = mockSaveItem.mock.calls.at(-1)!;
+      expect(key).toContain('account-a');
+      expect(updated.items).toEqual([
+        notification('3'),
+        {...linked, read: true},
+      ]);
+      mockGetItem.mockResolvedValue(updated);
+      mockPage.mockReturnValueOnce(new Promise(() => undefined));
+      await mount();
+      expect(inbox.source.find(item => item.id === '2')?.read).toBe(true);
+    },
+  );
 
   it('shows received notifications before any catalogue artwork is known', async () => {
     await mount();
