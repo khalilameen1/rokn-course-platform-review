@@ -80,7 +80,7 @@ const emitNative = () =>
   emitNativeStoreCreditOnce(
     `credit-recovery-${++receiptSequence}`,
     credit,
-    '@rokn/native-store-reconciliation/v1:user-7',
+    'user-7',
   );
 
 describe('course checkout credit observers share authoritative reconciliation', () => {
