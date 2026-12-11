@@ -115,6 +115,7 @@ final readonly class PaymentOperationState
         })->orWhere(function (Builder $legacy): void {
             $legacy->whereNull('checkout_expires_at')
                 ->where('payment_method', Order::PAYMENT_METHOD_KASHIER)
+                ->whereNotNull('package_id')
                 ->where('created_at', '<=', now()->subMinutes(Order::KASHIER_CHECKOUT_TTL_MINUTES));
         });
     }

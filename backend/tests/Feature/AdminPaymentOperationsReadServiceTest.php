@@ -6,12 +6,14 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\OrderResource;
 use App\Http\Middleware\RequireAdminMfa;
+use App\Models\Course;
 use App\Models\Order;
 use App\Models\Package;
 use App\Models\User;
 use App\Services\AdminPaymentOperationsReadService;
 use App\Services\PaymentChannelReportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 final class AdminPaymentOperationsReadServiceTest extends TestCase
@@ -175,12 +177,32 @@ final class AdminPaymentOperationsReadServiceTest extends TestCase
         $read = app(AdminPaymentOperationsReadService::class);
         $failed = fn () => $read->index(['state' => 'failed'])['orders']->getCollection()->firstWhere('id', $order->id);
         self::assertSame('failed', $failed()?->payment_operation_state);
-        \Illuminate\Support\Facades\DB::table('orders')->where('id', $order->id)->update([
+        DB::table('orders')->where('id', $order->id)->update([
             'payment_gateway_response' => json_encode($decline, JSON_THROW_ON_ERROR),
         ]);
         (require database_path('migrations/2026_12_06_000001_index_kashier_evidence_status.php'))->up();
         self::assertSame('failed', $failed()?->payment_operation_state);
         self::assertNotContains($order->id, $read->index(['state' => 'cancelled'])['orders']->getCollection()->modelKeys());
+    }
+
+    public function test_legacy_fallback_expires_only_kashier_topups_without_a_stored_deadline(): void
+    {
+        [$user, $package] = $this->fixtures();
+        $course = Course::factory()->create(['tenant_id' => 1]);
+        $direct = ['package_id' => null, 'course_id' => $course->id];
+        $this->travel(-1)->days();
+        $legacyPackage = $this->packageOrder($user, $package, ['checkout_expires_at' => null]);
+        $noDeadline = $this->packageOrder($user, $package, $direct + ['checkout_expires_at' => null]);
+        $this->travelBack();
+        $withDeadline = $this->packageOrder($user, $package, $direct + ['checkout_expires_at' => now()->subHour()]);
+
+        $read = app(AdminPaymentOperationsReadService::class);
+        $expired = $read->index(['state' => 'expired'])['orders']->getCollection();
+        self::assertEqualsCanonicalizing([$legacyPackage->id, $withDeadline->id], $expired->modelKeys());
+        $created = $read->index(['state' => 'created'])['orders']->getCollection();
+        self::assertSame([$noDeadline->id], $created->modelKeys());
+        self::assertSame('created', $created->first()->payment_operation_state);
+        self::assertSame([$noDeadline->id], $read->openProviderCheckouts()->pluck('id')->all());
     }
 
     /** @return array{User, Package} */
