@@ -7,7 +7,6 @@ import React, {useMemo, useState} from 'react';
 import {ActivityIndicator, Pressable, Text, View} from 'react-native';
 import Svg, {Path} from 'react-native-svg';
 import {ArrowRight} from '../../../assets/SVG';
-import {List} from 'react-native-paper';
 import {Disclosure} from '../../../components/ui/Disclosure';
 import {CourseDetailsSkeleton} from '../../../components/ui/Skeleton';
 import {StatusView} from '../../../components/ui/PremiumUI';
@@ -43,6 +42,7 @@ export const LockedOutline = ({
   onLockedSelect?: () => void;
 }) => {
   const [projectPrompt, setProjectPrompt] = useState(false);
+  const [expandedModuleId, setExpandedModuleId] = useState<string>();
   const modules = useMemo(() => details?.modules || [], [details]);
   return (
     <View style={styles.lockedOutline}>
@@ -61,116 +61,132 @@ export const LockedOutline = ({
       {details && !modules.length && (
         <Text style={styles.lockedNote}>لم تُنشر خريطة هذا الكورس بعد</Text>
       )}
-      <List.AccordionGroup>
-        {modules.map((module, index) => (
-          <View key={module.id} style={styles.modulePreview}>
-            <Disclosure
-              id={module.id}
-              testID="course-outline-unit"
-              style={styles.moduleHeader}
-              title={formatAuthoredDisplayText(module.title)}
-              titleStyle={styles.moduleTitle}
-              left={() => (
-                <Text style={styles.moduleNumber}>
-                  {formatArabicNumber(index + 1, {minimumIntegerDigits: 2, useGrouping: false})}
-                </Text>
-              )}
-              description={[
-                formatArabicCount(module.reelCount, {
-                  one: 'مقطع', two: 'مقطعين', few: 'مقاطع', many: 'مقطع', other: 'مقطع',
-                }),
-                module.projectCount ? formatArabicCount(module.projectCount, {
-                  one: 'مشروع', two: 'مشروعين', few: 'مشاريع', many: 'مشروع', other: 'مشروع',
-                }) : null,
-              ].filter(Boolean).join(' · ')}
-              descriptionStyle={styles.moduleMeta}
-              descriptionNumberOfLines={0}>
-              <View style={styles.outlineItems}>
-                {module.items.map(item => {
-                  if (item.type === 'project')
-                    return (
-                      <OutlineProjectCard
-                        key={item.id}
-                        title={item.title}
-                        requirements={item.requirements || ''}
-                        onSubmit={() => setProjectPrompt(true)}
-                      />
-                    );
-                  const canPreview = item.type === 'reel' && item.isPreview;
-                  const opensPaywall = !canPreview && Boolean(onLockedSelect);
-                  return (
-                    <Pressable
-                      accessible
-                      accessibilityLabel={`${formatAuthoredDisplayText(
-                        item.title,
-                      )} ${canPreview ? 'شاهد مجانًا' : 'مغلق'}`}
-                      accessibilityRole={
-                        canPreview || opensPaywall ? 'button' : undefined
-                      }
-                      accessibilityHint={
-                        opensPaywall ? 'يفتح مع الاشتراك' : undefined
-                      }
-                      disabled={!canPreview && !opensPaywall}
-                      key={item.id}
-                      onPress={() => {
-                        if (!canPreview) {
-                          onLockedSelect?.();
-                          return;
-                        }
-                        onPreviewSelect(
-                          'reelId' in item && item.reelId
-                            ? item.reelId
-                            : item.id,
-                        );
-                      }}
-                      style={({pressed}) => [
-                        styles.outlineItem,
-                        canPreview && styles.outlineItemPreview,
-                        pressed && styles.pressed,
-                      ]}>
-                      <View style={styles.outlineItemCopy}>
-                        <Text style={styles.outlineItemTitle}>
-                          {formatAuthoredDisplayText(item.title)}
-                        </Text>
-                      </View>
-                      <View
-                        style={[
-                          styles.itemStatus,
-                          canPreview && styles.itemStatusOpen,
-                        ]}>
-                        {item.type === 'reel' && !canPreview ? (
-                          <Svg
-                            accessible={false}
-                            width={20}
-                            height={20}
-                            viewBox="0 0 24 24">
-                            <Path
-                              d="M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3"
-                              fill="none"
-                              stroke={Palette.textMuted}
-                              strokeWidth={1.6}
-                              strokeLinejoin="round"
-                              strokeLinecap="round"
-                            />
-                          </Svg>
-                        ) : (
-                          <Text
-                            style={[
-                              styles.itemStatusText,
-                              canPreview && styles.itemStatusTextOpen,
-                            ]}>
-                            {canPreview ? 'شاهد' : 'مغلق'}
-                          </Text>
-                        )}
-                      </View>
-                    </Pressable>
-                  );
+      {modules.map((module, index) => (
+        <View key={module.id} style={styles.modulePreview}>
+          <Disclosure
+            expanded={expandedModuleId === module.id}
+            onPress={() =>
+              setExpandedModuleId(current =>
+                current === module.id ? undefined : module.id,
+              )
+            }
+            testID="course-outline-unit"
+            style={styles.moduleHeader}
+            title={formatAuthoredDisplayText(module.title)}
+            titleStyle={styles.moduleTitle}
+            left={() => (
+              <Text style={styles.moduleNumber}>
+                {formatArabicNumber(index + 1, {
+                  minimumIntegerDigits: 2,
+                  useGrouping: false,
                 })}
-              </View>
-            </Disclosure>
-          </View>
-        ))}
-      </List.AccordionGroup>
+              </Text>
+            )}
+            description={[
+              formatArabicCount(module.reelCount, {
+                one: 'مقطع',
+                two: 'مقطعين',
+                few: 'مقاطع',
+                many: 'مقطع',
+                other: 'مقطع',
+              }),
+              module.projectCount
+                ? formatArabicCount(module.projectCount, {
+                    one: 'مشروع',
+                    two: 'مشروعين',
+                    few: 'مشاريع',
+                    many: 'مشروع',
+                    other: 'مشروع',
+                  })
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            descriptionStyle={styles.moduleMeta}
+            descriptionNumberOfLines={0}>
+            <View style={styles.outlineItems}>
+              {module.items.map(item => {
+                if (item.type === 'project')
+                  return (
+                    <OutlineProjectCard
+                      key={item.id}
+                      title={item.title}
+                      requirements={item.requirements || ''}
+                      onSubmit={() => setProjectPrompt(true)}
+                    />
+                  );
+                const canPreview = item.type === 'reel' && item.isPreview;
+                const opensPaywall = !canPreview && Boolean(onLockedSelect);
+                return (
+                  <Pressable
+                    accessible
+                    accessibilityLabel={`${formatAuthoredDisplayText(
+                      item.title,
+                    )} ${canPreview ? 'شاهد مجانًا' : 'مغلق'}`}
+                    accessibilityRole={
+                      canPreview || opensPaywall ? 'button' : undefined
+                    }
+                    accessibilityHint={
+                      opensPaywall ? 'يفتح مع الاشتراك' : undefined
+                    }
+                    disabled={!canPreview && !opensPaywall}
+                    key={item.id}
+                    onPress={() => {
+                      if (!canPreview) {
+                        onLockedSelect?.();
+                        return;
+                      }
+                      onPreviewSelect(
+                        'reelId' in item && item.reelId ? item.reelId : item.id,
+                      );
+                    }}
+                    style={({pressed}) => [
+                      styles.outlineItem,
+                      canPreview && styles.outlineItemPreview,
+                      pressed && styles.pressed,
+                    ]}>
+                    <View style={styles.outlineItemCopy}>
+                      <Text style={styles.outlineItemTitle}>
+                        {formatAuthoredDisplayText(item.title)}
+                      </Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.itemStatus,
+                        canPreview && styles.itemStatusOpen,
+                      ]}>
+                      {item.type === 'reel' && !canPreview ? (
+                        <Svg
+                          accessible={false}
+                          width={20}
+                          height={20}
+                          viewBox="0 0 24 24">
+                          <Path
+                            d="M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3"
+                            fill="none"
+                            stroke={Palette.textMuted}
+                            strokeWidth={1.6}
+                            strokeLinejoin="round"
+                            strokeLinecap="round"
+                          />
+                        </Svg>
+                      ) : (
+                        <Text
+                          style={[
+                            styles.itemStatusText,
+                            canPreview && styles.itemStatusTextOpen,
+                          ]}>
+                          {canPreview ? 'شاهد' : 'مغلق'}
+                        </Text>
+                      )}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Disclosure>
+        </View>
+      ))}
     </View>
   );
 };
