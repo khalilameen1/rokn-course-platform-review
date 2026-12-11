@@ -234,10 +234,23 @@ describe('push mutations keep the account captured before queue admission', () =
   });
 
   it('retains offline opt-out invalidation for the same account', async () => {
+    const currentBinding = `${PUSH_TOKEN_KEY}:account-a`;
+    const otherBinding = `${PUSH_TOKEN_KEY}:account-b`;
+    const deletion = {data: {device_token: 'stored-account-a'}};
+    mockValues.set('PREF_NOTIFICATIONS:account-a', false);
     mockDelete.mockRejectedValueOnce(new Error('offline'));
     await expect(unregisterPushDevice(mockBoundary)).resolves.toBe(false);
     expect(mockDeleteNativeToken).toHaveBeenCalledTimes(1);
-    expect(mockRemove).toHaveBeenCalledWith(`${PUSH_TOKEN_KEY}:account-a`);
-    expect(mockValues.get(`${PUSH_TOKEN_KEY}:account-b`)).toBe('stored-account-b');
+    expect(mockDelete).toHaveBeenNthCalledWith(1, 'user/device-token', deletion);
+    expect(mockValues.get(currentBinding)).toBe('stored-account-a');
+    expect(mockValues.get(otherBinding)).toBe('stored-account-b');
+
+    await expect(
+      reconcilePushRegistration({retryOptOutOnly: true}),
+    ).resolves.toBe(true);
+    expect(mockDelete).toHaveBeenNthCalledWith(2, 'user/device-token', deletion);
+    expect(mockValues.has(currentBinding)).toBe(false);
+    expect(mockValues.get(otherBinding)).toBe('stored-account-b');
+    expect(mockPost).not.toHaveBeenCalled();
   });
 });

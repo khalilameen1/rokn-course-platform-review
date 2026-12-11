@@ -12,7 +12,7 @@ import type {Notification} from '../src/services/notificationMapper';
 const mockPage = jest.fn();
 const mockGetItem = jest.fn();
 const mockSaveItem = jest.fn();
-const mockMarkRead = jest.fn();
+const mockPost = jest.fn();
 let mockBoundary = {scope: 'account-a', epoch: 1};
 
 jest.mock('@react-navigation/native', () => ({
@@ -20,9 +20,13 @@ jest.mock('@react-navigation/native', () => ({
     jest.requireActual('react').useEffect(effect, [effect]);
   },
 }));
+jest.mock('../src/constants/api', () => ({
+  publicRequest: {post: (...args: unknown[]) => mockPost(...args)},
+}));
 jest.mock('../src/services/roknApi', () => ({
   getNotificationsPage: (...args: unknown[]) => mockPage(...args),
-  markNotificationRead: (...args: unknown[]) => mockMarkRead(...args),
+  markNotificationRead:
+    jest.requireActual('../src/services/api/notifications').markNotificationRead,
   markAllNotificationsRead: jest.fn(),
   hasSession: async () => true,
 }));
@@ -160,10 +164,11 @@ describe('notification inbox optional storage lifecycle', () => {
         actionLabel: 'افتح المحفظة',
       };
       const ack = deferred<void>();
-      mockMarkRead.mockReturnValueOnce(ack.promise);
+      mockPost.mockReturnValueOnce(ack.promise);
       mockPage.mockResolvedValueOnce({...page('2'), notifications: [linked]});
       await mount();
       await act(async () => inbox.openNotification(inbox.source[0], false));
+      expect(mockPost).toHaveBeenCalledWith('notifications/2/mark-read');
       await act(async () => renderer!.unmount());
       renderer = undefined;
       // A newer page was cached while the read was in flight.
