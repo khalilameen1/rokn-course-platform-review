@@ -185,6 +185,40 @@ final class AdminPaymentOperationsReadServiceTest extends TestCase
         self::assertNotContains($order->id, $read->index(['state' => 'cancelled'])['orders']->getCollection()->modelKeys());
     }
 
+    public function test_order_state_pending_summary_and_expired_export_share_the_deadline_second(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        [$user, $package] = $this->fixtures();
+        $deadline = now();
+        $issued = $this->packageOrder($user, $package, ['checkout_expires_at' => $deadline]);
+        $legacy = $this->packageOrder($user, $package, ['checkout_expires_at' => null]);
+        DB::table('orders')->where('id', $legacy->id)->update([
+            'created_at' => $deadline->copy()->subMinutes(Order::KASHIER_CHECKOUT_TTL_MINUTES),
+        ]);
+        $read = app(AdminPaymentOperationsReadService::class);
+        $ids = [$issued->id, $legacy->id];
+        self::assertSame(['created', 'created'], $read->index([])['orders']->getCollection()->pluck('payment_operation_state')->all());
+        self::assertEqualsCanonicalizing($ids, $read->openProviderCheckouts()->pluck('id')->all());
+        self::assertSame(0, $read->report(['state' => 'expired'])['stats']['total']);
+
+        $this->travelTo($deadline->copy()->addMilliseconds(500));
+        self::assertSame(['created', 'created'], $read->index([])['orders']->getCollection()->pluck('payment_operation_state')->all());
+        self::assertSame(0, $read->report(['state' => 'expired'])['stats']['total']);
+
+        $this->travelTo($deadline->copy()->addSecond());
+        $table = $read->index(['state' => 'expired'])['orders']->getCollection();
+        self::assertEqualsCanonicalizing($ids, $table->modelKeys());
+        self::assertSame(['expired', 'expired'], $table->pluck('payment_operation_state')->all());
+        self::assertSame(2, $read->report(['state' => 'expired'])['stats']['total']);
+        $exported = [];
+        $read->eachForExport(['state' => 'expired'], static function (Order $order) use (&$exported): void {
+            $exported[$order->id] = $order->payment_operation_state;
+        });
+        self::assertEqualsCanonicalizing($ids, array_keys($exported));
+        self::assertSame(['expired', 'expired'], array_values($exported));
+        self::assertSame(0, $read->openProviderCheckouts()->count());
+    }
+
     public function test_legacy_fallback_expires_only_kashier_topups_without_a_stored_deadline(): void
     {
         [$user, $package] = $this->fixtures();
@@ -195,14 +229,17 @@ final class AdminPaymentOperationsReadServiceTest extends TestCase
         $noDeadline = $this->packageOrder($user, $package, $direct + ['checkout_expires_at' => null]);
         $this->travelBack();
         $withDeadline = $this->packageOrder($user, $package, $direct + ['checkout_expires_at' => now()->subHour()]);
+        $missingCreationTime = $this->packageOrder($user, $package, ['checkout_expires_at' => null]);
+        DB::table('orders')->where('id', $missingCreationTime->id)->update(['created_at' => null]);
 
         $read = app(AdminPaymentOperationsReadService::class);
         $expired = $read->index(['state' => 'expired'])['orders']->getCollection();
         self::assertEqualsCanonicalizing([$legacyPackage->id, $withDeadline->id], $expired->modelKeys());
         $created = $read->index(['state' => 'created'])['orders']->getCollection();
-        self::assertSame([$noDeadline->id], $created->modelKeys());
-        self::assertSame('created', $created->first()->payment_operation_state);
-        self::assertSame([$noDeadline->id], $read->openProviderCheckouts()->pluck('id')->all());
+        $openIds = [$noDeadline->id, $missingCreationTime->id];
+        self::assertEqualsCanonicalizing($openIds, $created->modelKeys());
+        self::assertSame(['created', 'created'], $created->pluck('payment_operation_state')->all());
+        self::assertEqualsCanonicalizing($openIds, $read->openProviderCheckouts()->pluck('id')->all());
     }
 
     /** @return array{User, Package} */

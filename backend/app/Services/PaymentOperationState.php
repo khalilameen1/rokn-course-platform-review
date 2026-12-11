@@ -44,6 +44,7 @@ final readonly class PaymentOperationState
         return $providerStatus !== '' ? $providerStatus : null;
     }
 
+    /** @param Builder<Order> $query */
     public function applyFilter(Builder $query, string $state): void
     {
         if ($state === 'paid') {
@@ -107,19 +108,7 @@ final readonly class PaymentOperationState
         });
     }
 
-    private function whereExpiredDeadline(Builder $query): void
-    {
-        $query->where(function (Builder $dated): void {
-            $dated->whereNotNull('checkout_expires_at')
-                ->where('checkout_expires_at', '<=', now());
-        })->orWhere(function (Builder $legacy): void {
-            $legacy->whereNull('checkout_expires_at')
-                ->where('payment_method', Order::PAYMENT_METHOD_KASHIER)
-                ->whereNotNull('package_id')
-                ->where('created_at', '<=', now()->subMinutes(Order::KASHIER_CHECKOUT_TTL_MINUTES));
-        });
-    }
-
+    /** @param Builder<Order> $query */
     private function whereOperationallyExpired(Builder $query): void
     {
         $query->whereIn('payment_method', Order::PROVIDER_PAYMENT_METHODS)
@@ -133,7 +122,7 @@ final readonly class PaymentOperationState
                         ));
                 })->orWhere(function (Builder $localExpiry): void {
                     $localExpiry->where('status', Order::STATUS_PENDING)
-                        ->where(fn (Builder $deadline) => $this->whereExpiredDeadline($deadline))
+                        ->withExpiredCheckout()
                         ->where(fn (Builder $provider) => $this->whereNoKnownProviderStatus(
                             $provider,
                             self::CAPTURABLE_STATUSES
@@ -142,13 +131,14 @@ final readonly class PaymentOperationState
             });
     }
 
+    /** @param Builder<Order> $query */
     private function whereOperationallyOpen(Builder $query): void
     {
         $query->where(fn (Builder $provider) => $this->whereNoKnownProviderStatus(
             $provider,
             ['EXPIRED']
         ))->where(function (Builder $open): void {
-            $open->whereNot(fn (Builder $deadline) => $this->whereExpiredDeadline($deadline))
+            $open->whereNot(fn (Builder $deadline) => $deadline->withExpiredCheckout())
                 ->orWhere(fn (Builder $provider) => $this->whereKnownProviderStatus(
                     $provider,
                     self::CAPTURABLE_STATUSES

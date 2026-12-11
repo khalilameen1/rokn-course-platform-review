@@ -7,6 +7,8 @@ use App\Support\CourseAccessPlanSnapshot;
 use App\Support\Money;
 use App\Support\PaymentEvidencePath;
 use App\Traits\RecordsStaffChanges;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -534,20 +536,41 @@ class Order extends Model
 
     public function isCheckoutExpired(): bool
     {
-        if ($this->checkout_expires_at !== null) {
-            return $this->checkout_expires_at->isPast();
+        $deadline = $this->checkout_expires_at;
+        if ($deadline === null && $this->payment_method === self::PAYMENT_METHOD_KASHIER && $this->package_id !== null) {
+            $deadline = $this->created_at?->copy()->addMinutes(self::KASHIER_CHECKOUT_TTL_MINUTES);
         }
 
-        // Orders issued before checkout expiry was introduced have no stored
-        // deadline. Treat only legacy Kashier package intents as expired from
-        // their immutable creation time; store purchases have a different
-        // provider lifecycle and must not inherit this fallback.
-        return $this->payment_method === self::PAYMENT_METHOD_KASHIER
-            && $this->package_id !== null
-            && $this->created_at !== null
-            && $this->created_at->copy()
-                ->addMinutes(self::KASHIER_CHECKOUT_TTL_MINUTES)
-                ->isPast();
+        return $deadline !== null && $deadline->lt(self::checkoutClock());
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeWithExpiredCheckout(Builder $query): Builder
+    {
+        $at = self::checkoutClock();
+        $legacyCutoff = $at->copy()->subMinutes(self::KASHIER_CHECKOUT_TTL_MINUTES);
+
+        return $query->where(function (Builder $expired) use ($at, $legacyCutoff): void {
+            $expired->where(function (Builder $stored) use ($at): void {
+                $stored->whereNotNull('checkout_expires_at')->where('checkout_expires_at', '<', $at);
+            })->orWhere(function (Builder $legacy) use ($legacyCutoff): void {
+                // Only legacy Kashier package orders have a deadline reconstructed from creation.
+                $legacy->whereNull('checkout_expires_at')
+                    ->where('payment_method', self::PAYMENT_METHOD_KASHIER)
+                    ->whereNotNull('package_id')
+                    ->whereNotNull('created_at')
+                    ->where('created_at', '<', $legacyCutoff);
+            });
+        });
+    }
+
+    private static function checkoutClock(): CarbonInterface
+    {
+        // The order column and signed redirect both use whole seconds.
+        return now()->startOfSecond();
     }
 
     /**
