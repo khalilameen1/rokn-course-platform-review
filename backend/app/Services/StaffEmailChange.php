@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Auth\AdminSessionIdentity;
 use App\Models\User;
+use App\Support\AdminAuditChangeRecorder;
 use Filament\Auth\Notifications\NoticeOfEmailChangeRequest;
 use Filament\Auth\Notifications\VerifyEmailChange;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -40,6 +41,7 @@ final readonly class StaffEmailChange
         $verify->url = $link('confirm');
         Notification::route('mail', $staff->email)->notify((new NoticeOfEmailChangeRequest($email, $link('cancel')))->afterCommit());
         Notification::route('mail', $email)->notify($verify->afterCommit());
+        AdminAuditChangeRecorder::recordStaffSecurityAction($staff, 'email_change_requested');
     }
 
     public function resolve(int $staffId, string $token, bool $confirm): User

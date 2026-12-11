@@ -24,10 +24,10 @@ final class RequireAdminMfa
         );
 
         if (! DatabaseCapabilities::hasColumns('users', [
-            'admin_totp_secret',
-            'admin_totp_confirmed_at',
-            'admin_totp_last_used_step',
-            'admin_mfa_backup_codes',
+            'two_factor_secret',
+            'two_factor_confirmed_at',
+            'two_factor_last_used_step',
+            'two_factor_recovery_codes',
         ])) {
             // A number of legacy feature tests construct a deliberately small
             // users table. Production must fail closed if code precedes its
@@ -40,13 +40,13 @@ final class RequireAdminMfa
         }
 
         try {
-            $secret = trim((string) $user->admin_totp_secret);
+            $secret = $this->mfa->secret($user);
         } catch (\Throwable $exception) {
             report($exception);
             abort(503, 'Administrative MFA cannot be verified.');
         }
 
-        if (! $user->admin_totp_confirmed_at || $secret === '') {
+        if (! $user->two_factor_confirmed_at || $secret === '') {
             return redirect()->route('admin.mfa.setup');
         }
 

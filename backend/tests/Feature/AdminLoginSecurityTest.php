@@ -47,6 +47,8 @@ final class AdminLoginSecurityTest extends TestCase
             $table->timestamp('created_at')->nullable();
         });
         Schema::create('api_tokens', function (Blueprint $table): void {
+            $table->string('name')->default('app');
+            $table->text('abilities')->nullable();
             $table->string('token')->primary();
             $table->foreignId('user_id');
         });

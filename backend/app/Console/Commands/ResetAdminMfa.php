@@ -45,13 +45,10 @@ final class ResetAdminMfa extends Command
         }
 
         $hadEnrolment = $resets->reset($user);
-        AdminAuditLog::query()->create([
+        AdminAuditLog::record(null, 'console.admin.mfa-reset', 'artisan admin:mfa-reset', [
             'request_id' => 'console-'.Str::uuid(),
-            'actor_id' => null,
             'actor_role' => 'console',
-            'route_name' => 'console.admin.mfa-reset',
             'http_method' => 'CLI',
-            'path' => 'artisan admin:mfa-reset',
             'route_parameters' => [
                 'target_user_id' => (string) $user->getKey(),
                 'target_role' => strtolower((string) $user->role),
@@ -59,7 +56,6 @@ final class ResetAdminMfa extends Command
             ],
             'request_fields' => [],
             'response_status' => 200,
-            'occurred_at' => now(),
         ]);
 
         $this->info($hadEnrolment

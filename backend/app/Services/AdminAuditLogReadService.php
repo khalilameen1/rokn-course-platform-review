@@ -8,7 +8,6 @@ use App\Models\AdminAuditLog;
 use App\Models\User;
 use App\Support\AdminStudentSearch;
 use App\Support\BusinessClock;
-use App\Support\DatabaseCapabilities;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -35,20 +34,20 @@ final class AdminAuditLogReadService
         $actor = empty($filters['actor_id']) ? [] : ['actor_id' => (int) $filters['actor_id']];
         $request = new Request(['filter' => $actor]);
         $logs = QueryBuilder::for(AdminAuditLog::class, $request)
-            ->allowedFilters(AllowedFilter::exact('actor_id'))
+            ->allowedFilters(AllowedFilter::exact('actor_id', 'causer_id'))
             ->getEloquentBuilder();
 
         return $logs->with('actor:id,name,name_ar,role,deleted_at')
             ->when($action !== '', function ($query) use ($action): void {
                 $query->where(function ($match) use ($action): void {
                     $escaped = AdminStudentSearch::escape($action);
-                    $match->whereRaw("route_name LIKE ? ESCAPE '!'", [$escaped.'%'])
-                        ->orWhereRaw("path LIKE ? ESCAPE '!'", ['%'.$escaped.'%']);
+                    $match->whereRaw("event LIKE ? ESCAPE '!'", [$escaped.'%'])
+                        ->orWhereRaw("description LIKE ? ESCAPE '!'", ['%'.$escaped.'%']);
                 });
             })
-            ->when($from, fn ($query, $value) => $query->where('occurred_at', '>=', $value))
-            ->when($toExclusive, fn ($query, $value) => $query->where('occurred_at', '<', $value))
-            ->orderByDesc('occurred_at')
+            ->when($from, fn ($query, $value) => $query->where('created_at', '>=', $value))
+            ->when($toExclusive, fn ($query, $value) => $query->where('created_at', '<', $value))
+            ->orderByDesc('created_at')
             ->orderByDesc('id');
     }
 
@@ -59,10 +58,5 @@ final class AdminAuditLogReadService
             ->whereIn('role', ['admin', 'moderator'])
             ->orderBy('name')
             ->get(['id', 'name', 'name_ar', 'role', 'deleted_at']);
-    }
-
-    public function recordsChanges(): bool
-    {
-        return DatabaseCapabilities::hasColumn('admin_audit_logs', 'changes');
     }
 }

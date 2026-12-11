@@ -62,15 +62,24 @@ final class StaffAccess
         $cacheKey = 'staff-permissions:'.$user->getKey();
         $attributes = request()->attributes;
         if (! $attributes->has($cacheKey)) {
-            if (! DatabaseCapabilities::hasTable('staff_members')) {
-                return null;
-            }
-            $member = StaffMember::query()->where('user_id', $user->getKey())->with(['roles.permissions', 'permissions'])->first();
-            $attributes->set($cacheKey, $member ? $member->getAllPermissions()->pluck('name')->all() : null);
+            $attributes->set($cacheKey, $this->assignedPermissions($user));
         }
         $permissions = $attributes->get($cacheKey);
 
         return $permissions === null ? null : in_array($permission, $permissions, true);
+    }
+
+    /** Read grants even on a suspended account, whose access could be restored. */
+    public function assignedPermissions(User $user): ?array
+    {
+        if (! DatabaseCapabilities::hasTable('staff_members')) {
+            return null;
+        }
+        $member = $user->relationLoaded('staffMember')
+            ? $user->staffMember
+            : $user->staffMember()->with(['roles.permissions', 'permissions'])->first();
+
+        return $member?->getAllPermissions()->pluck('name')->all();
     }
 
     public function allowsRoute(User $user, ?string $route, string $method): ?bool
@@ -92,23 +101,32 @@ final class StaffAccess
             || in_array($route, ['admin.admin_data', 'admin.update_admin_data', 'admin.account-email'], true)) {
             return 'session';
         }
+        if ($route === 'admin.feedback.compensate') {
+            return 'finance.manage';
+        }
+        if ($route === 'admin.feedback.portfolio-sharing') {
+            return 'portfolio.manage';
+        }
         $groups = [
             'portfolio' => ['admin.portfolio-', 'admin.users.portfolio-'],
-            'projects' => ['admin.project-submissions.', 'admin.student-progress.'],
+            'projects' => ['admin.project-submissions.'],
             'finance' => ['admin.orders.', 'admin.packages.', 'admin.coupons.', 'admin.course-codes.', 'admin.payment-reconciliation-findings.', 'admin.operating-costs'],
-            'students' => ['admin.users.', 'admin.users.notes.', 'admin.users.reset-device'],
+            'students' => ['admin.student-progress.', 'admin.users.', 'admin.users.notes.', 'admin.users.reset-device'],
             'content' => ['admin.courses.', 'admin.teachers.', 'admin.classifications.', 'admin.paths.', 'admin.levels.', 'admin.media-health.'],
             'rewards' => ['admin.coin-earning-methods.', 'admin.reward-rules.'],
             'notifications' => ['admin.notifications.', 'admin.admin_notifications.'],
             'support' => ['admin.feedback.', 'admin.contacts.'],
             'team' => ['admin.moderators.'],
-            'operations' => ['admin.product-operations.', 'admin.product-analytics.', 'admin.audit-log.', 'admin.user-sessions.', 'admin.playback-operations.', 'admin.app-versions.', 'api.visitors.', 'horizon.', 'pulse'],
+            'operations' => ['admin.product-operations.', 'admin.product-analytics.', 'admin.audit-log.', 'admin.user-sessions.', 'admin.playback-operations.', 'admin.app-versions.', 'api.visitors.', 'api.playback.metrics', 'horizon.', 'pulse'],
             'settings' => ['admin.settings', 'admin.design-settings.', 'admin.abouts.', 'admin.privacy', 'admin.policy', 'admin.about'],
         ];
         foreach ($groups as $group => $prefixes) {
             foreach ($prefixes as $prefix) {
                 if (str_starts_with($route, $prefix)) {
-                    return $group.(in_array(strtoupper($method), ['GET', 'HEAD'], true) ? '.read' : '.manage');
+                    $isRead = in_array(strtoupper($method), ['GET', 'HEAD'], true)
+                        && ! str_ends_with($route, '.create') && ! str_ends_with($route, '.edit');
+
+                    return $group.($isRead ? '.read' : '.manage');
                 }
             }
         }

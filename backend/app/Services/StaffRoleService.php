@@ -25,7 +25,7 @@ final class StaffRoleService
             foreach ([
                 'owner' => array_keys(StaffAccess::permissionLabels()),
                 'finance' => ['finance.read', 'finance.manage'],
-                'portfolio_reviewer' => ['portfolio.read', 'portfolio.manage'],
+                'customer_support' => ['support.read'],
                 'content_editor' => ['content.read', 'content.manage', 'projects.read', 'projects.manage'],
             ] as $name => $permissions) {
                 $role = StaffRole::findOrCreate($name, 'web');
@@ -43,24 +43,32 @@ final class StaffRoleService
 
         return DB::transaction(function () use ($actor, $userId, $roleIds, $originalRoles): StaffMember {
             $user = User::query()->lockForUpdate()->findOrFail($userId);
-            $roles = StaffRole::query()->where('guard_name', 'web')->whereIn('id', $roleIds)->get();
+            $roles = StaffRole::query()->where('guard_name', 'web')->whereIn('id', $roleIds)->orderBy('id')->lockForUpdate()->with('permissions')->get();
             if (! in_array($user->role, ['admin', 'moderator'], true) || ! $user->active
                 || count($roleIds) === 0 || $roles->count() !== count(array_unique($roleIds))) {
                 throw ValidationException::withMessages(['role_ids' => 'اختر حساب فريق نشطًا وأدوارًا صالحة']);
             }
-            if ($actor->is($user) && ! $roles->contains('name', 'owner')) {
+            $member = StaffMember::query()->firstOrNew(['user_id' => $user->id]);
+            $permissions = $roles->flatMap(fn (StaffRole $role) => $role->permissions->pluck('name'));
+            if ($actor->is($user) && array_diff(
+                array_keys(StaffAccess::permissionLabels()),
+                $permissions->merge($member->exists ? $member->getDirectPermissions()->pluck('name') : [])->all(),
+            ) !== []) {
                 throw ValidationException::withMessages(['role_ids' => 'لا يمكنك تقليل صلاحيات حسابك من جلسته الحالية']);
             }
-            $member = StaffMember::query()->firstOrCreate(['user_id' => $user->id]);
-            $current = $member->roles()->allRelatedIds()->map(fn ($id): int => (int) $id)->sort()->values();
+            $currentRoles = $member->exists ? $member->roles()->get()->sortBy('id') : collect();
+            $current = $currentRoles->pluck('id')->map(fn ($id): int => (int) $id)->all();
             if ($originalRoles !== null) {
                 $original = collect($originalRoles)->map(fn ($id): int => (int) $id)->sort()->values();
-                if ($original->all() !== $current->all()) {
+                if ($original->all() !== $current) {
                     throw ValidationException::withMessages(['role_ids' => 'تغيّرت الصلاحيات منذ فتح النموذج أعد فتحه ثم احفظ تعديلك']);
                 }
             }
+            if (! $member->exists) {
+                $member->save();
+            }
             $member->syncRoles($roles);
-            AdminAuditChangeRecorder::recordStaffRoles($member, $current->all(), $roles->pluck('id')->sort()->values()->all());
+            AdminAuditChangeRecorder::recordStaffRoles($member, $currentRoles->pluck('name', 'id')->all(), $roles->pluck('name', 'id')->all());
             request()->attributes->remove('staff-permissions:'.$userId);
 
             return $member;
