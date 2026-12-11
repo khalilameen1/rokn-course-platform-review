@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Certificate;
 use App\Models\ProjectSubmission;
 use App\Models\User;
 use App\Support\PublicDiskUrl;
@@ -62,10 +63,8 @@ final class AccountUploadedContentErasureService
             'updated_at' => now(),
         ]);
 
-        $certificateFiles = DB::table('certificates')
+        $certificateFiles = Certificate::query()->withArtifactPath()
             ->where('user_id', $userId)
-            ->whereNotNull('image_path')
-            ->where('image_path', '!=', 'pending')
             ->pluck('image_path')
             ->filter()
             ->all();
@@ -76,7 +75,7 @@ final class AccountUploadedContentErasureService
         }
 
         DB::table('certificates')->where('user_id', $userId)->update([
-            'image_path' => 'pending',
+            'image_path' => Certificate::PENDING_ARTIFACT_PATH,
             'holder_name' => null,
             'status' => 'revoked',
             'revoked_at' => now(),

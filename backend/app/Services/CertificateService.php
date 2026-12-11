@@ -132,7 +132,7 @@ class CertificateService
                         'public_id' => $publicId,
                         'user_id' => $lockedUser->id,
                         'course_id' => $lockedCourse->id,
-                        'image_path' => 'pending',
+                        'image_path' => Certificate::PENDING_ARTIFACT_PATH,
                         'generated_at' => now(),
                         'status' => 'active',
                     ];

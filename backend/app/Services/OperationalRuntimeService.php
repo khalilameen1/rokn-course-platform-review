@@ -313,7 +313,7 @@ final class OperationalRuntimeService
 
         $staleBefore = Certificate::artifactStaleBefore();
         $pending = Certificate::query()->activeCredential()
-            ->where('image_path', 'pending')
+            ->where('image_path', Certificate::PENDING_ARTIFACT_PATH)
             ->whereNull('recovery_failed_at')
             ->where('updated_at', '<=', $staleBefore);
         $failed = Certificate::query()->activeCredential()

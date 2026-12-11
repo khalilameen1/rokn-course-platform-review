@@ -40,12 +40,12 @@ final class RecoverPendingCertificates extends Command
             })
             ->where(function ($query) use ($staleBefore): void {
                 $query->where(function ($pending) use ($staleBefore): void {
-                    $pending->where('image_path', 'pending')
+                    $pending->where('image_path', Certificate::PENDING_ARTIFACT_PATH)
                         ->where('updated_at', '<=', $staleBefore);
                 })->orWhereNotNull('recovery_failed_at')
                     ->orWhere(function ($audit): void {
                         $audit->whereNotNull('image_path')
-                            ->where('image_path', '!=', 'pending')
+                            ->where('image_path', '!=', Certificate::PENDING_ARTIFACT_PATH)
                             ->where(function ($due): void {
                                 $due->whereNull('artifact_checked_at')
                                     ->orWhere('artifact_checked_at', '<=', now()->subDay());

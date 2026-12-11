@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\ProductAnalyticsController;
+use App\Models\Certificate;
 use App\Models\Course;
 use App\Models\CourseAuthoringRevision;
+use App\Models\User;
+use App\Services\AccountDeletionService;
 use App\Services\AdminContentInventoryReadService;
 use App\Services\AdminNotificationCampaignReadService;
 use App\Services\AdminProductAnalyticsReadService;
@@ -100,5 +103,41 @@ final class AdminProductAnalyticsReadServiceTest extends TestCase
         self::assertSame([$published->id => $published->name_ar], $campaigns->courseOptions((string) $published->id));
         self::assertSame([], $campaigns->courseOptions((string) $draft->id));
         self::assertSame([], $campaigns->courseOptions((string) $deleted->id));
+    }
+
+    public function test_issuance_history_survives_artifact_erasure_without_counting_pending_credentials(): void
+    {
+        Bus::fake();
+        Http::preventStrayRequests();
+        $course = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'كورس الشهادة', 'is_coming_soon' => false]);
+        $certificate = static function (string $email, string $path, bool $checked) use ($course): Certificate {
+            $user = User::query()->forceCreate([
+                'name' => 'Learner', 'email' => $email, 'role' => 'client', 'active' => true,
+            ]);
+
+            return Certificate::query()->create([
+                'public_id' => (string) Str::uuid(), 'user_id' => $user->id, 'course_id' => $course->id,
+                'image_path' => $path, 'generated_at' => now()->subDay(), 'status' => 'active',
+                'artifact_checked_at' => $checked ? now() : null,
+            ]);
+        };
+        $issued = $certificate('issued@example.test', 'certificates/issued.png', true);
+        $certificate('legacy@example.test', 'certificates/legacy.png', false);
+        $certificate('waiting@example.test', 'pending', false);
+
+        $reports = app(AdminProductAnalyticsReadService::class);
+        $issuances = static fn (): array => collect($reports->report($course->id, 'all')['analytics']['activity'])
+            ->firstWhere('event', 'certificate_issued');
+        $before = $issuances();
+        self::assertSame(2, $before['total']);
+        self::assertSame(2, $before['unique_actors']);
+
+        app(AccountDeletionService::class)->delete($issued->user);
+
+        $erased = $issued->fresh();
+        self::assertTrue($erased->isRevokedCredential());
+        self::assertFalse($erased->hasRecordedArtifact());
+        self::assertNotNull($erased->artifact_checked_at);
+        self::assertSame($before, $issuances());
     }
 }

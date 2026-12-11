@@ -80,8 +80,8 @@ final class ProductAnalyticsService
                     ->orWhere(fn (Builder $legacy) => $legacy->whereNull('evaluation_snapshot->course_id')
                         ->whereHas('project.section', fn (Builder $section) => $section->where('course_id', $courseId)));
             }));
-        $certificates = Certificate::query()->when($courseId !== null, fn (Builder $query) => $query->where('course_id', $courseId))
-            ->whereNotNull('image_path')->whereNotIn('image_path', ['', 'pending']);
+        $certificates = Certificate::query()->withIssuanceEvidence()
+            ->when($courseId !== null, fn (Builder $query) => $query->where('course_id', $courseId));
         foreach ([
             'project_submitted' => [$projects, 'submitted_at'],
             'project_passed' => [(clone $projects)->where('review_status', ProjectSubmission::STATUS_PASSED), 'reviewed_at'],

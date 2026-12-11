@@ -8,6 +8,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -25,6 +26,8 @@ use Illuminate\Support\Str;
  */
 class Certificate extends Model
 {
+    public const PENDING_ARTIFACT_PATH = 'pending';
+
     public const ARTIFACT_SUBJECT_MISSING = 'subject_missing';
 
     public const ARTIFACT_SNAPSHOT_INVALID = 'snapshot_invalid';
@@ -150,6 +153,27 @@ class Certificate extends Model
             ->where('status', 'revoked')->orWhereNotNull('revoked_at'));
     }
 
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeWithArtifactPath(Builder $query): Builder
+    {
+        return $query->whereNotIn(DB::raw('TRIM(image_path)'), ['', self::PENDING_ARTIFACT_PATH]);
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeWithIssuanceEvidence(Builder $query): Builder
+    {
+        // Erasure removes the file path but preserves a previously confirmed artifact.
+        return $query->where(fn (Builder $evidence) => $evidence
+            ->whereNotNull('artifact_checked_at')
+            ->orWhere(fn (Builder $stored) => $stored->withArtifactPath()));
+    }
+
     public function hasStoredArtifact(): bool
     {
         if (! $this->hasRecordedArtifact()) {
@@ -169,7 +193,7 @@ class Certificate extends Model
     {
         $path = trim((string) $this->image_path);
 
-        return $path !== '' && $path !== 'pending' && $this->isActiveCredential();
+        return $path !== '' && $path !== self::PENDING_ARTIFACT_PATH && $this->isActiveCredential();
     }
 
     /**

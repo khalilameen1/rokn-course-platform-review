@@ -140,12 +140,10 @@ final class AdminProductOperationsReadService
 
         $issuedCertificates = Certificate::query()
             ->activeCredential()
-            ->whereNotNull('image_path')
-            ->where('image_path', '<>', '')
-            ->where('image_path', '<>', 'pending');
+            ->withArtifactPath();
         $pendingCertificates = Certificate::query()
             ->activeCredential()
-            ->where('image_path', 'pending');
+            ->where('image_path', Certificate::PENDING_ARTIFACT_PATH);
         $revokedCertificates = Certificate::query()
             ->revokedCredential();
 
