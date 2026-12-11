@@ -12,10 +12,6 @@ final class ProjectFeedbackThread extends Model
 {
     protected $guarded = [];
 
-    protected $casts = [
-        'can_reply' => 'boolean',
-    ];
-
     /** @return BelongsTo<ProjectSubmission, $this> */
     public function submission(): BelongsTo
     {
