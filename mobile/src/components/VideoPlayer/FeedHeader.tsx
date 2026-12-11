@@ -60,12 +60,6 @@ const FeedHeader = ({
     };
   }, [onOpenChange, open]);
 
-  useEffect(() => {
-    if (!qualityOptions.includes(selectedQuality)) {
-      onQualityChange('auto');
-    }
-  }, [onQualityChange, qualityOptions, selectedQuality]);
-
   useFocusedOverlayBack(
     useCallback(() => {
       if (!open) return false;

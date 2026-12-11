@@ -297,24 +297,55 @@ it('offers the five reel speeds in order and selects the saved preference', () =
   expect(changeSpeed.mock.calls.flat()).toEqual([1, 1.25, 1.5, 1.75, 2]);
 });
 
-it('selects an offered quality and keeps automatic available', () => {
+it('changes the saved quality only when the learner chooses an available option', () => {
   const changeQuality = jest.fn();
-  act(() => {
-    renderer = TestRenderer.create(
-      <FeedHeader playbackSpeed={1} onPlaybackSpeedChange={jest.fn()}
-        selectedQuality="auto" qualityOptions={['auto', '720p']}
-        onQualityChange={changeQuality} />,
+  const changeSpeed = jest.fn();
+  const qualityHeader = (
+    selectedQuality: 'auto' | '1080p',
+    qualityOptions: ('auto' | '1080p')[],
+  ) => (
+    <FeedHeader
+      playbackSpeed={1}
+      onPlaybackSpeedChange={changeSpeed}
+      selectedQuality={selectedQuality}
+      qualityOptions={qualityOptions}
+      onQualityChange={changeQuality}
+    />
+  );
+  const choices = () => {
+    const groups = renderer.root.findAll(
+      node => node.props.accessibilityRole === 'radiogroup',
+      {deep: false},
     );
+    return groups[1].findAll(
+      node =>
+        node.props.accessibilityRole === 'radio' &&
+        typeof node.props.onPress === 'function',
+      {deep: false},
+    );
+  };
+  const checked = () =>
+    choices().map(option => option.props.accessibilityState.checked);
+
+  act(() => {
+    renderer = TestRenderer.create(qualityHeader('1080p', ['auto', '1080p']));
   });
   const settings = renderer.root.findAll(
-    node => node.props.accessibilityLabel === 'إعدادات المشاهدة' && typeof node.props.onPress === 'function',
+    node =>
+      node.props.accessibilityLabel === 'إعدادات المشاهدة' &&
+      typeof node.props.onPress === 'function',
   )[0];
   act(() => settings.props.onPress());
-  const groups = renderer.root.findAll(node => node.props.accessibilityRole === 'radiogroup', {deep: false});
-  const options = groups[1].findAll(node => node.props.accessibilityRole === 'radio' && typeof node.props.onPress === 'function', {deep: false});
-  expect(options.map(option => option.props.accessibilityState.checked)).toEqual([true, false]);
-  act(() => options[1].props.onPress());
-  expect(changeQuality).toHaveBeenCalledWith('720p');
+  expect(checked()).toEqual([false, true]);
+
+  act(() => renderer.update(qualityHeader('auto', ['auto'])));
+  expect(checked()).toEqual([true]);
+  act(() => renderer.update(qualityHeader('1080p', ['auto', '1080p'])));
+  expect(checked()).toEqual([false, true]);
+  expect(changeQuality).not.toHaveBeenCalled();
+
+  act(() => choices()[0].props.onPress());
+  expect(changeQuality.mock.calls).toEqual([['auto']]);
 });
 
 it('closes viewing settings before navigation, using the same focused back lifecycle', () => {
