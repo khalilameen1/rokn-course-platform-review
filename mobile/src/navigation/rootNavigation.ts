@@ -2,7 +2,7 @@ import {
   CommonActions,
   createNavigationContainerRef,
 } from '@react-navigation/native';
-import {serverNowMs} from '../utils/serverClock';
+import {nextNavigationIntentTime} from './externalNavigationTap';
 import {safeLoginReturnToFromRoute} from './authReturn';
 import {discardPendingCheckoutReturnBefore} from './checkoutReturn';
 import type {RoknDestination} from './deepLinks';
@@ -111,7 +111,9 @@ export function openRoknDestination(destination: RoknDestination) {
   }
   // A new destination replaces the saved navigation, while the server order
   // remains recoverable from its course.
-  void discardPendingCheckoutReturnBefore(serverNowMs()).catch(() => undefined);
+  void discardPendingCheckoutReturnBefore(nextNavigationIntentTime()).catch(
+    () => undefined,
+  );
   navigationRef.dispatch(
     CommonActions.reset(rootResetState({name: destination.name, params})),
   );

@@ -20,12 +20,12 @@ import {
 } from './checkoutReturn';
 import {parseRoknDestination} from './deepLinks';
 import {settleWithin} from '../utils/settleWithin';
-import {serverNowMs} from '../utils/serverClock';
 
 import {resumeCourseCheckout} from '../services/api/courseCheckout';
 import {
   externalNavigationTapSince,
   externalNavigationVersion,
+  nextNavigationIntentTime,
 } from './externalNavigationTap';
 
 import {navigationRef} from './rootNavigation';
@@ -94,7 +94,7 @@ export const useInterruptedJourneyRestore = () => {
 
   const restoreInterruptedJourney = React.useCallback(
     async (operationSessionKey: string) => {
-      const startedAt = serverNowMs();
+      const startedAt = nextNavigationIntentTime();
       const passiveReturn = passiveSessionReturnRef.current;
       const guestTapAt = passiveReturn?.tapAt;
       const olderThanGuestTap = (createdAt: number) =>

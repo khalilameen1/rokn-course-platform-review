@@ -4,6 +4,7 @@ import {
   type AccountSessionBoundary,
 } from '../services/accountStorage';
 import {serverNowMs} from '../utils/serverClock';
+import {nextNavigationIntentTime} from './externalNavigationTap';
 import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
 import {
   checkoutReturnStorageKey,
@@ -61,7 +62,7 @@ export const savePendingCheckoutReturn = async (
   assertAccountSessionBoundary(owner);
   const envelope: CheckoutReturnEnvelope = {
     returnTo,
-    createdAt: serverNowMs(),
+    createdAt: nextNavigationIntentTime(),
     checkoutId,
   };
   const receipt = JSON.stringify(envelope);

@@ -728,8 +728,6 @@ describe('root bottom tabs', () => {
           name: 'CourseDetails',
           params: {courseId: '11'},
         });
-      if (saved === 'before') await save();
-
       const native = jest.spyOn(Linking, 'addEventListener').mockReturnValue({
         remove: jest.fn(),
       } as unknown as ReturnType<typeof Linking.addEventListener>);
@@ -737,7 +735,9 @@ describe('root bottom tabs', () => {
         typeof import('../src/navigation/roknLinking')
       >('../src/navigation/roknLinking');
       const unsubscribe = roknLinking.subscribe!(jest.fn());
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now());
       try {
+        if (saved === 'before') await save();
         const deliver = native.mock.lastCall![1];
         await act(async () => deliver({url: 'https://rokn.app/course/72'}));
         expect(currentRoute()?.params).toMatchObject({courseId: '72'});
@@ -753,6 +753,7 @@ describe('root bottom tabs', () => {
           courseId: saved === 'before' ? '72' : '11',
         });
       } finally {
+        clock.mockRestore();
         unsubscribe?.();
       }
     },

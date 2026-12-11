@@ -12,6 +12,7 @@ import {
   writeLoginReturn,
 } from '../services/navigationReturnStorage';
 import {serverNowMs} from '../utils/serverClock';
+import {nextNavigationIntentTime} from './externalNavigationTap';
 import {isCourseCheckoutFeature} from '../services/api/courseAccessValidation';
 import {safeRoknRouteId, safeSupportCaseId} from './deepLinks';
 import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
@@ -226,7 +227,7 @@ export const savePendingLoginReturnTo = async (
   const generation = ++loginReturnWriteGeneration;
   const ownsWrite = () =>
     generation === loginReturnWriteGeneration && canPersist();
-  const createdAt = serverNowMs();
+  const createdAt = nextNavigationIntentTime();
   const returnTo = safeLoginReturnTo(value);
   if (!returnTo) {
     await mutateLoginReturn(PENDING_LOGIN_RETURN_KEY, async () => {
