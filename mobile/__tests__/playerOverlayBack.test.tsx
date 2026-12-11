@@ -31,6 +31,7 @@ jest.mock('@gorhom/bottom-sheet', () => {
   const Native = require('react-native');
   return {
     BottomSheetBackdrop: Native.View,
+    BottomSheetFlatList: require('react-native').FlatList,
     BottomSheetScrollView: Native.View,
     BottomSheetModal: ReactModule.forwardRef((props: ModalProps, ref) => {
       const record = ReactModule.useMemo(() => {
@@ -47,15 +48,6 @@ jest.mock('@gorhom/bottom-sheet', () => {
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
 }));
-jest.mock('react-native-svg', () => {
-  const Native = require('react-native');
-  return {
-    __esModule: true,
-    default: Native.View,
-    Circle: Native.View,
-    Path: Native.View,
-  };
-});
 jest.mock('../src/hooks/useReducedMotion', () => ({
   useReducedMotion: () => false,
 }));
@@ -303,6 +295,26 @@ it('offers the five reel speeds in order and selects the saved preference', () =
   ]);
   buttons.forEach(button => act(() => button.props.onPress()));
   expect(changeSpeed.mock.calls.flat()).toEqual([1, 1.25, 1.5, 1.75, 2]);
+});
+
+it('selects an offered quality and keeps automatic available', () => {
+  const changeQuality = jest.fn();
+  act(() => {
+    renderer = TestRenderer.create(
+      <FeedHeader playbackSpeed={1} onPlaybackSpeedChange={jest.fn()}
+        selectedQuality="auto" qualityOptions={['auto', '720p']}
+        onQualityChange={changeQuality} />,
+    );
+  });
+  const settings = renderer.root.findAll(
+    node => node.props.accessibilityLabel === 'إعدادات المشاهدة' && typeof node.props.onPress === 'function',
+  )[0];
+  act(() => settings.props.onPress());
+  const groups = renderer.root.findAll(node => node.props.accessibilityRole === 'radiogroup', {deep: false});
+  const options = groups[1].findAll(node => node.props.accessibilityRole === 'radio' && typeof node.props.onPress === 'function', {deep: false});
+  expect(options.map(option => option.props.accessibilityState.checked)).toEqual([true, false]);
+  act(() => options[1].props.onPress());
+  expect(changeQuality).toHaveBeenCalledWith('720p');
 });
 
 it('closes viewing settings before navigation, using the same focused back lifecycle', () => {

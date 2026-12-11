@@ -1,3 +1,6 @@
+import {RadioButton} from 'react-native-paper';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import EllipsisVertical from 'lucide-react-native/icons/ellipsis-vertical';
 import {reelSpeeds} from '../../config/reelSpeeds';
 import {useNavigation} from '@react-navigation/native';
 import type {RootNavigation} from '../../navigation/types';
@@ -10,7 +13,6 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import Svg, {Circle, Path} from 'react-native-svg';
 import {
   formatArabicNumber,
   toArabicDigits,
@@ -25,7 +27,6 @@ import {VideoQuality} from './types';
 import {goBackOrHome} from '../../navigation/rootNavigation';
 import {useFocusedOverlayBack} from './useFocusedOverlayBack';
 
-
 interface FeedHeaderProps {
   playbackSpeed: number;
   onPlaybackSpeedChange: (speed: number) => void;
@@ -35,40 +36,6 @@ interface FeedHeaderProps {
   onOpenChange?: (open: boolean) => void;
   topInset?: number;
 }
-
-const BackIcon = () => (
-  <Svg width={22} height={22} viewBox="0 0 24 24">
-    <Path
-      d="M8.5 5 15.5 12l-7 7"
-      fill="none"
-      stroke="#fff"
-      strokeWidth={2.1}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-
-const DotsIcon = () => (
-  <Svg width={24} height={24} viewBox="0 0 24 24">
-    {[6, 12, 18].map(y => (
-      <Circle key={y} cx={12} cy={y} r={1.7} fill="#fff" />
-    ))}
-  </Svg>
-);
-
-const CheckIcon = () => (
-  <Svg width={17} height={17} viewBox="0 0 20 20">
-    <Path
-      d="m4 10.4 3.7 3.5L16 5.8"
-      fill="none"
-      stroke={Palette.text}
-      strokeWidth={2.2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
 
 const qualityLabel = (quality: VideoQuality) =>
   quality === 'auto' ? 'تلقائي · موصى به' : toArabicDigits(quality);
@@ -116,7 +83,7 @@ const FeedHeader = ({
           hitSlop={10}
           style={styles.iconButton}
           onPress={() => goBackOrHome(navigation)}>
-          <BackIcon />
+          <ChevronRight size={22} color="#fff" strokeWidth={2.1} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -124,7 +91,7 @@ const FeedHeader = ({
           hitSlop={10}
           style={styles.iconButton}
           onPress={() => setOpen(value => !value)}>
-          <DotsIcon />
+          <EllipsisVertical size={24} color="#fff" />
         </Pressable>
       </View>
 
@@ -154,61 +121,55 @@ const FeedHeader = ({
               </Text>
 
               <Text style={styles.sectionLabel}>السرعة</Text>
-              <View accessibilityRole="radiogroup" style={styles.speedRow}>
-                {reelSpeeds.map(speed => {
-                  const selected = playbackSpeed === speed;
-                  return (
-                    <Pressable
+              <RadioButton.Group
+                value={String(playbackSpeed)}
+                onValueChange={value => onPlaybackSpeedChange(Number(value))}>
+                <View style={styles.choiceGrid}>
+                  {reelSpeeds.map(speed => (
+                    <RadioButton.Item
                       key={speed}
-                      accessibilityRole="radio"
-                      accessibilityState={{checked: selected}}
-                      style={[
-                        styles.speedChip,
-                        selected && styles.selectedChip,
-                      ]}
-                      onPress={() => onPlaybackSpeedChange(speed)}>
-                      <Text
-                        style={[
-                          styles.speedText,
-                          selected && styles.selectedText,
-                        ]}>
-                        {formatArabicNumber(speed, {
+                      value={String(speed)}
+                      label={
+                        formatArabicNumber(speed, {
                           minimumFractionDigits: 1,
                           maximumFractionDigits: 2,
-                        })}×{speed === 1 ? ' عادية' : ''}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+                        }) +
+                        '×' +
+                        (speed === 1 ? ' عادية' : '')
+                      }
+                      style={styles.choice}
+                      labelStyle={styles.choiceLabel}
+                      color={Palette.text}
+                      uncheckedColor={Palette.textMuted}
+                    />
+                  ))}
+                </View>
+              </RadioButton.Group>
 
               <View style={styles.divider} />
               <Text style={styles.sectionLabel}>الجودة</Text>
-              <View accessibilityRole="radiogroup" style={styles.qualityGrid}>
-                {qualityOptions.map(quality => {
-                  const selected = selectedQuality === quality;
-                  return (
-                    <Pressable
-                      key={quality}
-                      accessibilityRole="radio"
-                      accessibilityState={{checked: selected}}
-                      style={[
-                        styles.qualityChip,
-                        selected && styles.selectedChip,
-                      ]}
-                      onPress={() => onQualityChange(quality)}>
-                      <Text
-                        style={[
-                          styles.qualityText,
-                          selected && styles.selectedText,
-                        ]}>
-                        {qualityLabel(quality)}
-                      </Text>
-                      {selected && <CheckIcon />}
-                    </Pressable>
+              <RadioButton.Group
+                value={selectedQuality}
+                onValueChange={value => {
+                  const quality = qualityOptions.find(
+                    option => option === value,
                   );
-                })}
-              </View>
+                  if (quality) onQualityChange(quality);
+                }}>
+                <View style={styles.choiceGrid}>
+                  {qualityOptions.map(quality => (
+                    <RadioButton.Item
+                      key={quality}
+                      value={quality}
+                      label={qualityLabel(quality)}
+                      style={styles.choice}
+                      labelStyle={styles.choiceLabel}
+                      color={Palette.text}
+                      uncheckedColor={Palette.textMuted}
+                    />
+                  ))}
+                </View>
+              </RadioButton.Group>
             </ScrollView>
           </View>
         </>
@@ -274,67 +235,29 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginBottom: 10,
   },
-  speedRow: {
-    ...rtlRowStyle,
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  speedChip: {
-    minWidth: 52,
-    minHeight: 48,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Palette.surfaceRaised,
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  selectedChip: {
-    backgroundColor: Palette.surfacePressed,
-    borderColor: Palette.textMuted,
-  },
-  speedText: {
-    color: 'rgba(255,255,255,.74)',
-    fontFamily: Fonts.medium,
-    fontSize: 13,
-    fontVariant: ['tabular-nums'],
-  },
-  selectedText: {
-    color: '#FFFFFF',
-    fontFamily: Fonts.semiBold,
-  },
   divider: {
     height: 1,
     backgroundColor: 'rgba(255,255,255,.1)',
     marginVertical: 17,
   },
-  qualityGrid: {
+  choiceGrid: {
     ...rtlRowStyle,
     flexWrap: 'wrap',
     gap: 8,
   },
-  qualityChip: {
+  choice: {
     minHeight: 48,
-    minWidth: 86,
-    paddingHorizontal: 11,
-    paddingVertical: 10,
-    maxWidth: '100%',
     borderRadius: 12,
-    ...rtlRowStyle,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 5,
+    paddingHorizontal: 8,
     backgroundColor: Palette.surfaceRaised,
-    borderWidth: 1,
-    borderColor: 'transparent',
   },
-  qualityText: {
-    flexShrink: 1,
+  choiceLabel: {
     ...textDirection,
-    color: 'rgba(255,255,255,.75)',
-    fontFamily: Fonts.regular,
-    fontSize: 14,
+    flexGrow: 0,
+    flexShrink: 1,
+    flexBasis: 'auto',
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+    color: Palette.text,
   },
 });
