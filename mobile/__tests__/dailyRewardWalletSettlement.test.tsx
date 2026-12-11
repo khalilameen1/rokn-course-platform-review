@@ -126,8 +126,8 @@ describe('daily reward settlement reaches the visible wallet', () => {
     useDailyCheckin(true, mockBoundary.scope);
     return null;
   };
-  const Wallet = () => {
-    wallet = useWalletData(mockBoundary.scope);
+  const Wallet = ({historyOpen = false}: {historyOpen?: boolean}) => {
+    wallet = useWalletData(mockBoundary.scope, historyOpen);
     return null;
   };
   const Course = () => {
@@ -205,6 +205,57 @@ describe('daily reward settlement reaches the visible wallet', () => {
       expect(mockPost).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('refreshes the first reward history page when a credit overtakes its initial read', async () => {
+    const firstHistory = deferred<ReturnType<typeof response>>();
+    const pagination = {current_page: 1, last_page: 1};
+    const history = jest
+      .fn()
+      .mockReturnValueOnce(firstHistory.promise)
+      .mockResolvedValue(
+        response({
+          transactions: [
+            {
+              id: 'daily-credit',
+              direction: 'credit',
+              amount: 7,
+              reward_coins: 7,
+              label_ar: 'مكافأة يومية',
+            },
+          ],
+          pagination,
+        }),
+      );
+    mockGet.mockImplementation(async (endpoint: string) =>
+      endpoint === 'wallet/transactions' ? history() : walletResponse(),
+    );
+    mockPost.mockImplementationOnce(async () => {
+      mockBalance = 27;
+      return response({awarded: 7, balance: 27, reward_balance: 27});
+    });
+
+    await act(async () => {
+      renderer = TestRenderer.create(
+        withQueryClient(<Wallet historyOpen />, queryTestClient),
+      );
+    });
+    expect(history).toHaveBeenCalledTimes(1);
+    expect(wallet.history.data).toBeUndefined();
+
+    await act(async () => {
+      await claimDailyReward();
+    });
+    expect(wallet.wallet?.balance).toBe(27);
+
+    await act(async () => {
+      firstHistory.resolve(response({transactions: [], pagination}));
+    });
+    expect(wallet.history.data?.pages[0].entries).toMatchObject([
+      {id: 'daily-credit', amount: 7},
+    ]);
+    expect(history).toHaveBeenCalledTimes(2);
+    expect(mockPost).toHaveBeenCalledTimes(1);
+  });
 
   it('leaves course details alone when the daily credit settles after entry', async () => {
     const credit = deferred<ReturnType<typeof response>>();

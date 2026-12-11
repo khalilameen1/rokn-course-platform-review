@@ -111,14 +111,54 @@ export const claimDailyReward = async (
   });
 };
 
-export const getRewardHistoryPage = async (page: number, boundary: AccountSessionBoundary) => {
+const readCurrentWallet = async <T>(
+  boundary: AccountSessionBoundary,
+  read: () => Promise<T>,
+): Promise<T> => {
   assertAccountSessionBoundary(boundary);
-  const result = payload(await publicRequest.get('wallet/transactions', {
-    params: {bucket: 'reward', per_page: 20, page},
-  }));
-  assertAccountSessionBoundary(boundary);
-  if (!Array.isArray(result.transactions) || !isApiRecord(result.pagination) ||
-      Number(result.pagination.current_page) !== page || !Number.isInteger(Number(result.pagination.last_page))) {
+  let settledDuringRead = false;
+  const unsubscribe = subscribeWalletSettlements(settlement => {
+    if (
+      settlement.scope === boundary.scope &&
+      settlement.epoch === boundary.epoch
+    ) {
+      settledDuringRead = true;
+    }
+  });
+  try {
+    const first = await read();
+    assertAccountSessionBoundary(boundary);
+    if (!settledDuringRead) return first;
+
+    // Only an acknowledged mutation supersedes a read. Refresh once even
+    // when the caller has no cached snapshot to invalidate yet.
+    settledDuringRead = false;
+    const refreshed = await read();
+    assertAccountSessionBoundary(boundary);
+    if (settledDuringRead) throw new Error('WALLET_CHANGED_DURING_REQUEST');
+    return refreshed;
+  } finally {
+    unsubscribe();
+  }
+};
+
+export const getRewardHistoryPage = async (
+  page: number,
+  boundary: AccountSessionBoundary,
+) => {
+  const result = payload(
+    await readCurrentWallet(boundary, () =>
+      publicRequest.get('wallet/transactions', {
+        params: {bucket: 'reward', per_page: 20, page},
+      }),
+    ),
+  );
+  if (
+    !Array.isArray(result.transactions) ||
+    !isApiRecord(result.pagination) ||
+    Number(result.pagination.current_page) !== page ||
+    !Number.isInteger(Number(result.pagination.last_page))
+  ) {
     throw new Error('API_CONTRACT_INVALID_REWARD_HISTORY');
   }
   return {
@@ -129,30 +169,9 @@ export const getRewardHistoryPage = async (page: number, boundary: AccountSessio
 
 export const getWallet = async (): Promise<WalletSnapshot> => {
   const boundary = await captureAccountSessionBoundary();
-  let settledDuringRead = false;
-  const unsubscribe = subscribeWalletSettlements(settlement => {
-    if (
-      settlement.scope === boundary.scope &&
-      settlement.epoch === boundary.epoch
-    ) {
-      settledDuringRead = true;
-    }
-  });
-  let data: WalletDto;
-  try {
-    data = payload<WalletDto>(await publicRequest.get('wallet'));
-    assertAccountSessionBoundary(boundary);
-    if (settledDuringRead) {
-      // Do not wait for a pending reward. Only discard a read overtaken by an
-      // acknowledged mutation, including imperative purchase requote reads.
-      settledDuringRead = false;
-      data = payload<WalletDto>(await publicRequest.get('wallet'));
-      assertAccountSessionBoundary(boundary);
-      if (settledDuringRead) throw new Error('WALLET_CHANGED_DURING_REQUEST');
-    }
-  } finally {
-    unsubscribe();
-  }
+  const data = payload<WalletDto>(
+    await readCurrentWallet(boundary, () => publicRequest.get('wallet')),
+  );
   const balances = financialSnapshot(data);
   const seenTransactionIds = new Set<string>();
   if (
