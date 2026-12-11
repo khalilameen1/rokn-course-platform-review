@@ -28,7 +28,7 @@ export const portfolioAction = (
 ): PortfolioAction | null => {
   const hasUploadedWork = portfolioMediaCount(item) > 0;
   if (item.shareReady && hasUploadedWork) return 'share';
-  if (item.publicationState !== 'draft' && item.publicationState !== 'uploading') {
+  if (item.publicationState === 'deleting') {
     return null;
   }
   return hasUploadedWork ? 'complete' : 'upload';
@@ -44,20 +44,13 @@ export const isShareablePortfolioItem = (
 export const portfolioPublicationDisposition = (
   item: PortfolioMediaState,
 ): 'published' | 'retry' | 'incomplete' => {
-  if (item.publicationState === 'published' || isShareablePortfolioItem(item)) {
+  if (isShareablePortfolioItem(item)) {
     return 'published';
   }
   return item.media.some(media => media.status === 'processing')
     ? 'retry'
     : 'incomplete';
 };
-
-/**
- * An upload can finish just before the app is killed, leaving no media outbox
- * entry but a server draft that still needs its idempotent finalize call.
- */
-export const portfolioNeedsPublicationRecovery = (item: PortfolioMediaState) =>
-  portfolioAction(item) === 'complete';
 
 export const portfolioLifecycleAfterMediaRemoval = (
   item: PortfolioMediaState,
@@ -76,22 +69,7 @@ export const portfolioLifecycleAfterMediaRemoval = (
   };
 };
 
-/** Owner-facing sharing state; the live version stays shareable during review. */
-export const portfolioSharingNotice = (profile: PortfolioProfile | null) => {
-  switch (profile?.sharingStatus) {
-    case 'pending':
-      return profile.hasUnpublishedChanges
-        ? 'تعديلاتك قيد المراجعة والنسخة المنشورة شغالة'
-        : 'أعمالك قيد المراجعة\nسيظهر رابط المشاركة بعد الموافقة';
-    case 'rejected': {
-      const notice = profile.sharingRejectionReason
-        ? `عدّل أعمالك لإتاحتها للمشاركة\n${profile.sharingRejectionReason}`
-        : 'عدّل أعمالك لإتاحتها للمشاركة';
-      return profile.published ? `${notice}\nالنسخة المنشورة شغالة` : notice;
-    }
-    case 'suspended':
-      return 'المشاركة موقوفة مؤقتًا\nأعمالك محفوظة ويمكنك التواصل مع الدعم';
-    default:
-      return '';
-  }
-};
+export const portfolioSharingNotice = (profile: PortfolioProfile | null) =>
+  profile?.sharingStatus === 'suspended'
+    ? 'المشاركة موقوفة مؤقتًا\nأعمالك محفوظة ويمكنك التواصل مع الدعم'
+    : '';

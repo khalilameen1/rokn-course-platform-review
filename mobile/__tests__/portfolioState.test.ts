@@ -2,7 +2,6 @@ import {
   isShareablePortfolioItem,
   portfolioLifecycleAfterMediaRemoval,
   portfolioMediaSlots,
-  portfolioNeedsPublicationRecovery,
   portfolioAction,
   portfolioPublicationDisposition,
 } from '../src/screens/Profile/portfolioState';
@@ -84,25 +83,6 @@ describe('portfolio local lifecycle mirror', () => {
         shareReady: true,
       }),
     ).toBe('share');
-  });
-
-  it('recovers an uploaded server draft after the app closed before finalize', () => {
-    expect(
-      portfolioNeedsPublicationRecovery({
-        media: [{id: 'ready', status: 'ready'}],
-        uploadedMediaCount: 1,
-        publicationState: 'uploading',
-        shareReady: false,
-      }),
-    ).toBe(true);
-    expect(
-      portfolioNeedsPublicationRecovery({
-        media: [{id: 'published', status: 'ready'}],
-        uploadedMediaCount: 1,
-        publicationState: 'published',
-        shareReady: true,
-      }),
-    ).toBe(false);
   });
 
   it('uses the authoritative uploaded count when a summary contains one cover', () => {

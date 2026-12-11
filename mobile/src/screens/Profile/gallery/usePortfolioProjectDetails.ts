@@ -224,12 +224,12 @@ export const usePortfolioProjectDetails = ({
   );
 
   const beginMutation = useCallback(
-    (showSaving = true) => {
+    (showSaving = true, supersedePublication = true) => {
       if (mutationFlightRef.current) return null;
       const flight = Symbol('portfolio-project-mutation');
       mutationFlightRef.current = flight;
       const projectId = selectedRef.current?.id;
-      if (projectId) invalidatePublication(projectId);
+      if (projectId && supersedePublication) invalidatePublication(projectId);
       setMutationBlocked(true);
       cancelLibraryLoad();
       cancelDetailLoad();
@@ -258,24 +258,6 @@ export const usePortfolioProjectDetails = ({
       }
     },
     [mountedRef, setMutationBlocked],
-  );
-
-  const settleUploadedProjects = useCallback(
-    async (projectIds: string[]) => {
-      if (!projectIds.length) return;
-      const boundary = await captureBoundary();
-      await Promise.allSettled(
-        projectIds.map(async projectId => {
-          // A visible server item may already contain the first successful file
-          // while later files are still in the durable queue. Finalizing there
-          // would publish a partial portfolio and shrink its expected count.
-          const pending = await listPortfolioMediaUploads(projectId, boundary);
-          if (pending.length) return 'processing' as const;
-          return finalizeAfterUpload(projectId, boundary);
-        }),
-      );
-    },
-    [captureBoundary, finalizeAfterUpload],
   );
 
   const openProject = useCallback(
@@ -521,7 +503,7 @@ export const usePortfolioProjectDetails = ({
   const finalizeSelectedProject = useCallback(async () => {
     const current = selectedRef.current;
     if (!current || saving || mutationFlightRef.current) return;
-    const flight = beginMutation();
+    const flight = beginMutation(true, false);
     if (!flight) return;
     const projectId = current.id;
     try {
@@ -538,6 +520,8 @@ export const usePortfolioProjectDetails = ({
         await discardPortfolioMediaUploads(projectId, boundary).catch(
           () => undefined,
         );
+      } else if (publication === 'processing' && mountedRef.current) {
+        Alert.alert('جارٍ تجهيز الفيديو', 'استكمال النشر تلقائي أثناء وجودك في المعرض');
       } else if (publication === 'incomplete' && mountedRef.current) {
         Alert.alert(
           'المشروع غير مكتمل',
@@ -565,7 +549,7 @@ export const usePortfolioProjectDetails = ({
   ]);
 
   const {addSelectedMedia, resumeSelectedUploads} = usePortfolioMediaAttachments({
-    selection, uploadSession, finalizeAfterUpload, captureBoundary, onSubscriptions,
+    selection, uploadSession, captureBoundary, onSubscriptions,
     mountedRef, mutationFlightRef, uploadFlightRef, beginMutation, finishMutation,
     saving, setSaving, setUploadPreparing, setMediaUploadProgress,
   });
@@ -748,14 +732,13 @@ export const usePortfolioProjectDetails = ({
     selectPreviewMedia,
     selected,
     selectedMediaSlots: selected ? portfolioMediaSlots(selected) : 0,
-    selectedAction: selected ? portfolioAction(selected) : null,
+    selectedAction: selected && !selected.hidden ? portfolioAction(selected) : null,
     selectedRef,
     setEditExternalUrl,
     setEditRole,
     setEditSummary,
     setEditTitle,
     setEditToolInput,
-    settleUploadedProjects,
     toggleSelectedFeatured,
     toggleSelectedVisibility,
   };

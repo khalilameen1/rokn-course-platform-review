@@ -218,7 +218,7 @@ export const finalizePortfolioItem = async (
 ): Promise<PortfolioItem> => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   assertAccountSessionBoundary(boundary);
-  const data = payload(await publicRequest.post(`portfolio/${id}/finalize`));
+  const data = payload(await publicRequest.post(`portfolio/${id}/finalize`, {publish: true}));
   assertAccountSessionBoundary(boundary);
   return mapPortfolioMutation(data, id);
 };
