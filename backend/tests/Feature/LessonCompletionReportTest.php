@@ -162,6 +162,10 @@ final class LessonCompletionReportTest extends TestCase
         $lesson = $template['template']['tiles'][1]['query']['source'];
         self::assertSame($report['window_days'], $lesson['funnelsFilter']['funnelWindowInterval']);
         self::assertSame(ProductEvent::LESSON_TRANSITIONS, array_column($lesson['series'], 'event'));
+        self::assertSame(
+            "concat(distinct_id, ':', toString(properties.course_id), ':', toString(properties.lesson_id))",
+            $lesson['funnelsFilter']['funnelAggregateByHogQL'],
+        );
         self::assertSame(3, $template['template']['tiles'][0]['query']['source']['funnelsFilter']['funnelWindowInterval']);
     }
 

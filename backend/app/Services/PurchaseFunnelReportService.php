@@ -38,7 +38,7 @@ final class PurchaseFunnelReportService
         $windowDays = (int) config('product_events.purchase_window_days');
         $observedAt = BusinessClock::utcNow()->startOfSecond();
         $journeys = $this->journeys->build($courseId, $period, self::STEPS,
-            ['course_id'], $windowDays, $observedAt);
+            ProductEvent::CHECKOUT_DIMENSIONS, $windowDays, $observedAt);
 
         // Every entrance is a candidate, so a failed first visit cannot erase
         // a later successful attempt. Repeats/courses still count an actor once.

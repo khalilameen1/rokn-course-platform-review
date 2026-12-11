@@ -13,7 +13,11 @@ final class ProductEvent extends Model
 
     public const CHECKOUT_TRANSITIONS = ['checkout_quoted', 'purchase_started', 'purchase_completed'];
 
+    public const CHECKOUT_DIMENSIONS = ['course_id'];
+
     public const LESSON_TRANSITIONS = ['lesson_started', 'lesson_completed'];
+
+    public const LESSON_DIMENSIONS = ['course_id', 'lesson_id'];
 
     public const SERVER_TRANSITIONS = [
         ...self::CHECKOUT_TRANSITIONS, ...self::LESSON_TRANSITIONS,

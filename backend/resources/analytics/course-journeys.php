@@ -9,6 +9,12 @@ $series = static fn (array $events): array => array_map(
     $events,
 );
 
+$aggregateBy = static function (array $dimensions): string {
+    $properties = array_map(static fn (string $dimension): string => "toString(properties.{$dimension})", $dimensions);
+
+    return "concat(distinct_id, ':', ".implode(", ':', ", $properties).')';
+};
+
 return [
     'template' => [
         'template_name' => 'رحلة الطالب في ركن',
@@ -26,7 +32,7 @@ return [
                             'funnelOrderType' => 'ordered',
                             'funnelWindowInterval' => (int) config('product_events.purchase_window_days'),
                             'funnelWindowIntervalUnit' => 'day',
-                            'funnelAggregateByHogQL' => 'concat(distinct_id, \':\', toString(properties.course_id))',
+                            'funnelAggregateByHogQL' => $aggregateBy(ProductEvent::CHECKOUT_DIMENSIONS),
                         ],
                     ],
                 ],
@@ -45,7 +51,7 @@ return [
                             'funnelOrderType' => 'ordered',
                             'funnelWindowInterval' => (int) config('product_events.lesson_window_days'),
                             'funnelWindowIntervalUnit' => 'day',
-                            'funnelAggregateByHogQL' => 'concat(distinct_id, \':\', toString(properties.lesson_id))',
+                            'funnelAggregateByHogQL' => $aggregateBy(ProductEvent::LESSON_DIMENSIONS),
                         ],
                     ],
                 ],

@@ -23,21 +23,21 @@ final readonly class LessonCompletionReportService
         $windowDays = (int) config('product_events.lesson_window_days');
         $observedAt = BusinessClock::utcNow()->startOfSecond();
         $journeys = $this->journeys->build($courseId, $period,
-            ProductEvent::LESSON_TRANSITIONS, ['course_id', 'lesson_id'],
+            ProductEvent::LESSON_TRANSITIONS, ProductEvent::LESSON_DIMENSIONS,
             $windowDays, $observedAt);
         // Preserve the original lesson identity across editorial revisions.
         // Correlation is enforced before counting each learner once per lesson.
         $actors = DB::query()->fromSub($journeys, 'journey')
-            ->select(['actor_key', 'course_id', 'lesson_id'])
+            ->select(['actor_key', ...ProductEvent::LESSON_DIMENSIONS])
             ->selectRaw('MAX(deadline_at) as latest_deadline_at, MAX(step_1_at) as completed_at')
-            ->groupBy('actor_key', 'course_id', 'lesson_id');
+            ->groupBy('actor_key', ...ProductEvent::LESSON_DIMENSIONS);
         $lessons = DB::query()->fromSub($actors, 'actor')
-            ->select(['course_id', 'lesson_id'])
+            ->select(ProductEvent::LESSON_DIMENSIONS)
             ->selectRaw('COUNT(*) as starters, COUNT(completed_at) as completers')
             ->selectRaw('COUNT(*) - COUNT(completed_at) as not_completed')
             ->selectRaw('SUM(CASE WHEN completed_at IS NULL AND latest_deadline_at >= ? THEN 1 ELSE 0 END) as pending',
                 [$observedAt->toDateTimeString()])
-            ->groupBy('course_id', 'lesson_id');
+            ->groupBy(...ProductEvent::LESSON_DIMENSIONS);
         $totalLessons = DB::query()->fromSub(clone $lessons, 'lesson')->count();
         $rows = $lessons->orderByDesc('not_completed')->orderByDesc('starters')
             ->orderBy('course_id')->orderBy('lesson_id')->limit(self::ROW_LIMIT)->get();

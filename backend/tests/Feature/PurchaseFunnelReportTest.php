@@ -202,6 +202,10 @@ final class PurchaseFunnelReportTest extends TestCase
         $lesson = $template['template']['tiles'][1]['query']['source'];
         self::assertSame($report['window_days'], $purchase['funnelsFilter']['funnelWindowInterval']);
         self::assertSame(array_column($report['steps'], 'event'), array_column($purchase['series'], 'event'));
+        self::assertSame(
+            "concat(distinct_id, ':', toString(properties.course_id))",
+            $purchase['funnelsFilter']['funnelAggregateByHogQL'],
+        );
         self::assertSame(7, $lesson['funnelsFilter']['funnelWindowInterval']);
     }
 
