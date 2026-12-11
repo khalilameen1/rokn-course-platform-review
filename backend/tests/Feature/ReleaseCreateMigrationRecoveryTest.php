@@ -425,6 +425,111 @@ final class ReleaseCreateMigrationRecoveryTest extends TestCase
         self::assertSame('Unrelated order history', DB::table('activity_log')->where('log_name', 'lunar')->value('description'));
     }
 
+    public function test_lunar_order_migration_recovers_partial_upstream_schema_and_generated_amounts(): void
+    {
+        $migration = '2026_12_06_000003_store_lunar_course_orders';
+        $prefix = config('lunar.database.table_prefix');
+        $lunar = InstalledVersions::getInstallPath('lunarphp/core');
+        $activity = config('activitylog.table_name');
+        (require $lunar.'/database/migrations/2021_08_17_142630_create_activity_log_table.php')->up();
+        (require $lunar.'/database/migrations/2021_07_29_100000_create_channels_table.php')->up();
+        (require $lunar.'/database/migrations/2021_07_29_100003_create_currencies_table.php')->up();
+        Schema::table($activity, fn (Blueprint $table) => $table->dropIndex('causer'));
+        Schema::table($prefix.'channels', fn (Blueprint $table) => $table->dropUnique(['handle']));
+        Schema::table($prefix.'currencies', function (Blueprint $table): void {
+            $table->dropIndex(['decimal_places']);
+            $table->dropColumn('format');
+        });
+
+        // On SQLite the old storefront values can coexist with the new generated columns.
+        $this->createLegacyLunarOrder();
+        Schema::table('orders', function (Blueprint $table): void {
+            $table->renameColumn('sub_total', 'storefront_sub_total');
+            $table->renameColumn('total', 'storefront_total');
+        });
+        Schema::table('orders', fn (Blueprint $table) => $table->bigInteger('sub_total')->virtualAs('ROUND(COALESCE(amount, 0) * 100)'));
+
+        $channel = DB::table($prefix.'channels')->insertGetId([
+            'handle' => 'course', 'name' => 'Existing courses', 'default' => true,
+        ]);
+        $currency = DB::table($prefix.'currencies')->insertGetId([
+            'code' => 'EGP', 'name' => 'Existing EGP', 'exchange_rate' => 1.25, 'decimal_places' => 2,
+            'decimal_point' => '.', 'thousand_point' => ',', 'enabled' => true, 'default' => true,
+        ]);
+
+        $this->completeMigration($migration);
+
+        self::assertTrue(Schema::hasIndex($activity, ['causer_type', 'causer_id']));
+        self::assertTrue(Schema::hasIndex($prefix.'channels', ['handle'], 'unique'));
+        self::assertTrue(Schema::hasIndex($prefix.'currencies', ['decimal_places']));
+        self::assertFalse(Schema::hasColumn($prefix.'currencies', 'decimal_point'));
+        self::assertFalse(Schema::hasColumn($prefix.'currencies', 'thousand_point'));
+        self::assertTrue(Schema::hasColumn($prefix.'currencies', 'sync_prices'));
+        self::assertSame('Existing courses', DB::table($prefix.'channels')->where('id', $channel)->value('name'));
+        self::assertSame(1.25, (float) DB::table($prefix.'currencies')->where('id', $currency)->value('exchange_rate'));
+        $this->assertLunarOrderPreserved();
+    }
+
+    public function test_lunar_order_migration_recovers_partial_final_constraints_on_an_existing_order(): void
+    {
+        $migration = '2026_12_06_000003_store_lunar_course_orders';
+        $prefix = config('lunar.database.table_prefix');
+        $this->createLegacyLunarOrder();
+        (require database_path("migrations/{$migration}.php"))->up();
+        Schema::table($prefix.'order_lines', function (Blueprint $table): void {
+            $table->dropIndex(['purchasable_type', 'purchasable_id']);
+            $table->dropForeign(['order_id']);
+        });
+        Schema::table($prefix.'transactions', fn (Blueprint $table) => $table->dropUnique(['driver', 'type', 'reference']));
+        Schema::table('orders', fn (Blueprint $table) => $table->dropForeign(['channel_id']));
+
+        $this->completeMigration($migration);
+
+        self::assertTrue(Schema::hasIndex($prefix.'order_lines', ['purchasable_type', 'purchasable_id']));
+        self::assertTrue(Schema::hasIndex($prefix.'transactions', ['driver', 'type', 'reference'], 'unique'));
+        self::assertSame('orders', collect(Schema::getForeignKeys($prefix.'order_lines'))->firstWhere('columns', ['order_id'])['foreign_table']);
+        self::assertSame($prefix.'channels', collect(Schema::getForeignKeys('orders'))->firstWhere('columns', ['channel_id'])['foreign_table']);
+        $this->assertLunarOrderPreserved();
+    }
+
+    private function createLegacyLunarOrder(): void
+    {
+        Schema::create('orders', function (Blueprint $table): void {
+            $table->id();
+            $table->string('order_ref');
+            $table->dateTime('approved_at')->nullable();
+            $table->decimal('amount', 10, 2);
+            $table->decimal('discount_amount', 10, 2);
+            $table->decimal('final_amount', 10, 2);
+            $table->decimal('sub_total', 10, 2);
+            $table->decimal('total', 10, 2);
+        });
+        DB::table('orders')->insert([
+            'id' => 27,
+            'order_ref' => 'fixture-order-reference',
+            'approved_at' => '2026-12-01 05:30:00',
+            'amount' => 120.50,
+            'discount_amount' => 20.25,
+            'final_amount' => 100.25,
+            'sub_total' => 93.75,
+            'total' => 73.25,
+        ]);
+    }
+
+    private function assertLunarOrderPreserved(): void
+    {
+        $order = DB::table('orders')->sole();
+        self::assertSame(27, $order->id);
+        self::assertSame('fixture-order-reference', $order->reference);
+        self::assertSame('2026-12-01 05:30:00', $order->placed_at);
+        self::assertSame('EGP', $order->currency_code);
+        self::assertSame(12050, $order->sub_total);
+        self::assertSame(2025, $order->discount_total);
+        self::assertSame(10025, $order->total);
+        self::assertSame(93.75, $order->storefront_sub_total);
+        self::assertSame(73.25, $order->storefront_total);
+    }
+
     private function completeMigration(string $migration): void
     {
         $options = [
