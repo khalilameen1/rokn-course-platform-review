@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Http\Middleware\RequireAdminMfa;
+use App\Models\Course;
 use App\Models\CourseRating;
 use App\Models\Lesson;
 use App\Models\Path;
@@ -153,7 +154,8 @@ final class CourseSocialProofTest extends LearnerCourseApiTestCase
         self::assertSame('مسودة محدّثة', $course->name_ar);
         self::assertSame(900, (int) $course->getRawOriginal('students_count'));
         self::assertSame(0, $course->activeEnrollments()->count());
-        self::assertSame(0, $course->ratings()->count());
-        self::assertSame(0.0, $course->average_rating);
+        $publishedRatings = Course::query()->withCount('ratings')->withAvg('ratings', 'rating')
+            ->findOrFail($course->id)->loadedRatingSummary();
+        self::assertSame(['count' => 0, 'average' => null], $publishedRatings);
     }
 }

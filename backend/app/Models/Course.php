@@ -330,20 +330,6 @@ class Course extends Model
     }
 
     /**
-     * Get the average rating for this course.
-     */
-    public function getAverageRatingAttribute($value): float
-    {
-        $average = array_key_exists('ratings_avg_rating', $this->attributes)
-            ? $this->attributes['ratings_avg_rating']
-            : ($this->relationLoaded('ratings')
-                ? $this->ratings->avg('rating')
-                : $this->ratings()->avg('rating'));
-
-        return $average !== null ? round((float) $average, 1) : 0.0;
-    }
-
-    /**
      * Read aggregates selected by the catalogue query without lazy-loading ratings.
      * Missing aggregates stay empty in display-only previews.
      *
@@ -356,23 +342,9 @@ class Course extends Model
         return [
             'count' => $count,
             'average' => $count > 0 && isset($this->attributes['ratings_avg_rating'])
-                ? $this->average_rating
+                ? round((float) $this->attributes['ratings_avg_rating'], 1)
                 : null,
         ];
-    }
-
-    /**
-     * Get the total number of ratings for this course.
-     */
-    public function getRatingsCountAttribute($value): int
-    {
-        if ($value !== null) {
-            return max(0, (int) $value);
-        }
-
-        return $this->relationLoaded('ratings')
-            ? $this->ratings->count()
-            : $this->ratings()->count();
     }
 
     /**
