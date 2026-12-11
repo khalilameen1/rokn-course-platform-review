@@ -155,7 +155,9 @@ export function PortfolioMediaPager(props: Props) {
       onLayout={event => setWidth(event.nativeEvent.layout.width)}>
       {fullScreen ? (
         <Modal visible onRequestClose={closeFullscreen}>
-          <SafeAreaView style={{flex: 1, backgroundColor: '#000'}}>
+          <SafeAreaView
+            accessibilityViewIsModal
+            style={{flex: 1, backgroundColor: '#000'}}>
             <Pressable
               accessibilityRole="button"
               onPress={closeFullscreen}

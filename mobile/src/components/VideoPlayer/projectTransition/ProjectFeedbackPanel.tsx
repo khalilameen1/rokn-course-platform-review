@@ -349,7 +349,7 @@ const ProjectFeedbackPanel = ({
           onDismiss={finishDismiss}
           onRequestClose={() => setDiscussionOpen(false)}
           animationType="slide">
-          <SafeAreaView style={styles.discussionBody}>
+          <SafeAreaView accessibilityViewIsModal style={styles.discussionBody}>
             <ChatBackButton
               label="الرجوع لتقرير المشروع"
               onPress={() => setDiscussionOpen(false)}
