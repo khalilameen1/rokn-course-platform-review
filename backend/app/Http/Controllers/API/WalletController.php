@@ -33,12 +33,13 @@ final class WalletController extends Controller
     {
         $validated = $request->validate([
             'per_page' => 'nullable|integer|min:1|max:50',
+            'bucket' => 'nullable|in:reward',
         ]);
         /** @var User $user */
         $user = auth('api')->user();
 
         return $this->responses->success(
-            $this->wallet->transactions($user, (int) ($validated['per_page'] ?? 20)),
+            $this->wallet->transactions($user, (int) ($validated['per_page'] ?? 20), ($validated['bucket'] ?? null) === 'reward'),
             'تم تحميل حركات الرصيد'
         );
     }
