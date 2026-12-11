@@ -108,8 +108,8 @@ final class AiInputAttachmentService
 
                 return $existing;
             }
-            // The current contract applies to new reservations. A matching
-            // receipt keeps the original file identity across contract changes.
+            // Enforce the active type list for new reservations. Office files
+            // reaching storage keep their canonical identity for replay.
             if (! $this->content->allowsMimeType($mime)) {
                 throw AttachmentUploadRejected::unsupported();
             }
