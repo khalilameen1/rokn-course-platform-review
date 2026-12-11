@@ -88,11 +88,22 @@ final class RewardRule extends Model
         }
     }
 
-    public static function daysUntilStreakMilestone(int $days, int $interval): int
+    public static function streakIntervalDays(?int $interval): int
     {
-        $interval = max(self::MIN_STREAK_DAYS, $interval);
+        return max(self::MIN_STREAK_DAYS, $interval ?? 7);
+    }
 
-        return $interval - ($days % $interval);
+    /** @return array{interval_days: int, days_until: int, reached: bool} */
+    public static function streakMilestone(int $days, ?int $configuredInterval): array
+    {
+        $interval = self::streakIntervalDays($configuredInterval);
+        $daysIntoInterval = $days % $interval;
+
+        return [
+            'interval_days' => $interval,
+            'days_until' => $interval - $daysIntoInterval,
+            'reached' => $days > 0 && $daysIntoInterval === 0,
+        ];
     }
 
     public static function configuredAmount(string $event): int

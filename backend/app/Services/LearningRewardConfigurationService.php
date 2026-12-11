@@ -43,7 +43,7 @@ final class LearningRewardConfigurationService
             ],
             'streak' => [
                 'enabled' => $streak !== null,
-                'days' => (int) ($streak?->interval_count ?? 0),
+                'days' => $streak ? RewardRule::streakIntervalDays($streak->interval_count) : 0,
                 'coins' => (int) ($streak?->coins_amount ?? 0),
                 'rolling_30_day_cap' => (int) ($streak?->rolling_30_day_cap ?? 0),
             ],
@@ -76,7 +76,7 @@ final class LearningRewardConfigurationService
             return null;
         }
 
-        return RewardRule::daysUntilStreakMilestone($days, (int) $contract['interval_count']);
+        return RewardRule::streakMilestone($days, $contract['interval_count'] ?? null)['days_until'];
     }
 
     public function balanceCap(): int

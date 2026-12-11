@@ -75,9 +75,9 @@ final class LearningRewardService
 
         $streakDays = StreakService::consecutiveDays((int) $user->id, $checkinDay);
         $streakContract = $contracts['streak'];
-        $milestoneDays = max(RewardRule::MIN_STREAK_DAYS, (int) ($streakContract['interval_count'] ?? 7));
+        $milestone = RewardRule::streakMilestone($streakDays, $streakContract['interval_count'] ?? null);
         $streakTransaction = null;
-        if ($streakContract && $streakDays > 0 && $streakDays % $milestoneDays === 0) {
+        if ($streakContract && $milestone['reached']) {
             $streakTransaction = $this->credits->credit(
                 user: $user,
                 requested: (int) $streakContract['coins_amount'],
@@ -88,7 +88,7 @@ final class LearningRewardService
                 metadata: [
                     'reward_rule_id' => $streakContract['rule_id'],
                     'milestone_days' => $streakDays,
-                    'configured_interval_days' => $milestoneDays,
+                    'configured_interval_days' => $milestone['interval_days'],
                 ]
             );
         }

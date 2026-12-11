@@ -64,6 +64,36 @@ final class LearningRewardEndpointTest extends ApiTestCase
         $this->assertSame(1, DB::table('wallet_transactions')->where('category', 'streak_reward')->count());
     }
 
+    public function test_a_preexisting_interval_uses_the_same_period_in_configuration_countdown_and_credit(): void
+    {
+        DB::table('settings')->update(['reward_balance_cap' => 1200]);
+        $rule = RewardRule::query()->where('event_key', 'streak_milestone')->firstOrFail();
+        $rule->update([
+            'interval_count' => 1,
+            'coins_amount' => 25,
+            'rolling_30_day_cap' => 100,
+            'is_active' => true,
+        ]);
+        $this->withToken($this->user->generateApiToken());
+        Carbon::setTestNow(Carbon::parse('2026-11-28 12:00', 'Africa/Cairo'));
+        $this->getJson('/api/v1/economy-config')->assertOk()
+            ->assertJsonPath('data.streak.days', 2);
+        $this->postJson('/api/v1/rewards/daily')->assertOk()
+            ->assertJsonPath('data.streak_awarded', 0)
+            ->assertJsonPath('data.next_streak_reward_at', 1);
+        $this->getJson('/api/v1/streaks')->assertOk()
+            ->assertJsonPath('data.current_streak', 1)
+            ->assertJsonPath('data.days_until_reward', 1);
+
+        Carbon::setTestNow(Carbon::parse('2026-11-29 12:00', 'Africa/Cairo'));
+        $this->postJson('/api/v1/rewards/daily')->assertOk()
+            ->assertJsonPath('data.streak_awarded', 25)
+            ->assertJsonPath('data.next_streak_reward_at', 2);
+        $this->getJson('/api/v1/streaks')->assertOk()
+            ->assertJsonPath('data.current_streak', 2)
+            ->assertJsonPath('data.days_until_reward', 2);
+    }
+
     public function test_crossing_midnight_after_recording_a_checkin_keeps_its_milestone(): void
     {
         $rule = RewardRule::where('event_key', 'streak_milestone')->firstOrFail();
