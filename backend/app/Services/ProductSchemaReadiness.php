@@ -350,26 +350,56 @@ final class ProductSchemaReadiness
         return $paths;
     }
 
-    /** @return list<string> */
-    public function releaseMigrationNames(): array
+    /** @return array<string, string> Migration IDs keyed to their effective source files. */
+    public function releaseMigrationFiles(): array
     {
         $migrator = app('migrator');
 
-        return array_keys($migrator->getMigrationFiles($this->releaseMigrationPaths($migrator)));
+        return $migrator->getMigrationFiles($this->releaseMigrationPaths($migrator));
     }
 
-    /** @param list<string>|null $plan @return list<string> */
+    /** @param array<string, string>|null $plan @return list<string> */
     public function pendingMigrationNames(ConnectionInterface $connection, ?array $plan = null): array
     {
         $table = (string) (config('database.migrations.table') ?? config('database.migrations', 'migrations'));
         $applied = $connection->table($table)->pluck('migration')->all();
 
-        return array_values(array_diff($plan ?? $this->releaseMigrationNames(), $applied));
+        return array_values(array_diff(array_keys($plan ?? $this->releaseMigrationFiles()), $applied));
     }
 
-    /** @param list<string>|null $plan */
-    public function migrationPlanFingerprint(?array $plan = null): string
+    /** @param array<string, string>|null $plan */
+    public function migrationPlanFingerprint(?array $plan = null): ?string
     {
-        return hash('sha256', implode("\n", $plan ?? $this->releaseMigrationNames()));
+        $sources = $plan ?? $this->releaseMigrationFiles();
+        $recovery = database_path('migrations/recovery');
+        $recoveryMigrations = app('migrator')->getMigrationFiles([$recovery]);
+        // Recovery scripts can require locked support files outside Laravel's migration filename convention.
+        foreach (array_diff(glob($recovery.'/*.php') ?: [], $recoveryMigrations) as $file) {
+            $sources['recovery/'.basename($file)] = $file;
+        }
+
+        $fingerprint = hash_init('sha256');
+        foreach ($sources as $id => $file) {
+            $contents = @file_get_contents($file);
+            if ($contents === false) {
+                return null;
+            }
+
+            $normalized = str_replace(["\r\n", "\r"], "\n", $contents);
+            hash_update($fingerprint, $id.':'.hash('sha256', $normalized)."\n");
+        }
+
+        return hash_final($fingerprint);
+    }
+
+    public function matchesMigrationPlanFingerprint(mixed $fingerprint): bool
+    {
+        if (! is_string($fingerprint)) {
+            return false;
+        }
+
+        $current = $this->migrationPlanFingerprint();
+
+        return $current !== null && hash_equals($current, $fingerprint);
     }
 }

@@ -51,8 +51,7 @@ final class RecoveryEvidenceService
             'rpo_verified' => $this->checkpointLagWithinTarget($checkpointLag),
             'rto_verified' => $this->restoreDurationWithinTarget($restoreDuration),
             'schema_current' => ($restore['pending_migrations'] ?? null) === 0
-                && is_string($restore['migration_plan_fingerprint'] ?? null)
-                && hash_equals($this->schema->migrationPlanFingerprint(), $restore['migration_plan_fingerprint']),
+                && $this->schema->matchesMigrationPlanFingerprint($restore['migration_plan_fingerprint'] ?? null),
             'financial_consistent' => ($restore['financial_audit_version'] ?? null) === self::RESTORE_FINANCIAL_AUDIT_VERSION
                 && ($restore['financial_issues'] ?? null) === 0,
             'sampled_objects_present' => isset($restore['missing_objects']) && (int) $restore['missing_objects'] === 0,

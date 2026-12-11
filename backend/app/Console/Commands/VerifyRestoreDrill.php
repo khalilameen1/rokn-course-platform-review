@@ -140,7 +140,11 @@ final class VerifyRestoreDrill extends Command
             // current forward schema so a drill can never mutate production.
             config(['database.default' => 'restore_verify']);
             DB::purge('restore_verify');
-            $migrationPlan = $schemaReadiness->releaseMigrationNames();
+            $migrationPlan = $schemaReadiness->releaseMigrationFiles();
+            $migrationFingerprint = $schemaReadiness->migrationPlanFingerprint($migrationPlan);
+            if ($migrationFingerprint === null) {
+                throw new RuntimeException('Could not read the source files for the release migration plan.');
+            }
             if (Artisan::call('migrate', [
                 '--database' => 'restore_verify',
                 '--force' => true,
@@ -190,7 +194,7 @@ final class VerifyRestoreDrill extends Command
                 'migration_count' => $restored->table('migrations')->count(),
                 'schema_fingerprint' => hash('sha256', $tables->implode("\n")),
                 'pending_migrations' => $pendingMigrations,
-                'migration_plan_fingerprint' => $schemaReadiness->migrationPlanFingerprint($migrationPlan),
+                'migration_plan_fingerprint' => $migrationFingerprint,
                 'financial_issues' => $financialIssues,
                 'orphan_records' => $orphanRecords,
                 'sampled_objects' => $sampledObjects,

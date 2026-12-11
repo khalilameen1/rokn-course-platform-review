@@ -296,6 +296,66 @@ final class ProductionCapabilityTest extends TestCase
         }
     }
 
+    public function test_a_recovery_copy_changes_restore_schema_evidence_without_pending_migrations(): void
+    {
+        $evidence = app(RecoveryEvidenceService::class);
+        $schema = app(ProductSchemaReadiness::class);
+        $restore = $evidence->readSigned($this->restoreEvidencePath);
+        self::assertIsArray($restore);
+
+        $defaultDatabasePath = database_path();
+        $directory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'rokn-release-source-'.bin2hex(random_bytes(6));
+        $migrations = $directory.'/migrations';
+        $recovery = $migrations.'/recovery';
+        self::assertTrue(mkdir($recovery, 0700, true));
+        $migration = '2099_01_01_000001_recover_existing_schema_step';
+        $original = $migrations.'/'.$migration.'.php';
+        $copy = $recovery.'/'.$migration.'.php';
+        $helper = $recovery.'/schema-recovery-helper.php';
+        try {
+            $this->app->useDatabasePath($directory);
+            file_put_contents($original, "<?php\n// Original migration source fixture.\n");
+            DB::table('migrations')->insert(['migration' => $migration, 'batch' => 2]);
+            $originalFingerprint = $schema->migrationPlanFingerprint();
+            $evidence->writeRestoreDrill($this->restoreEvidencePath, array_replace($restore, [
+                'migration_plan_fingerprint' => $originalFingerprint,
+            ]));
+            self::assertTrue($evidence->readiness()['checks']['schema_current']);
+
+            file_put_contents($copy, "<?php\nreturn require __DIR__.'/schema-recovery-helper.php';\n");
+            file_put_contents($helper, "<?php\n// Recovery helper source fixture.\n");
+            $recoveryFingerprint = $schema->migrationPlanFingerprint();
+            self::assertNotSame($originalFingerprint, $recoveryFingerprint);
+            self::assertSame([], $schema->pendingMigrationNames(DB::connection()));
+            $old = $evidence->readiness();
+            self::assertTrue($old['checks']['restore_evidence_signed']);
+            self::assertFalse($old['checks']['schema_current']);
+            self::assertFalse($old['ready']);
+
+            $evidence->writeRestoreDrill($this->restoreEvidencePath, array_replace($restore, [
+                'migration_plan_fingerprint' => $recoveryFingerprint,
+            ]));
+            self::assertTrue($evidence->readiness()['checks']['schema_current']);
+            self::assertTrue($evidence->readiness()['ready']);
+
+            file_put_contents($helper, "<?php\r\n// Recovery helper source fixture.\r\n");
+            self::assertSame($recoveryFingerprint, $schema->migrationPlanFingerprint());
+            file_put_contents($helper, "<?php\n// Changed recovery helper source.\n");
+            self::assertSame([], $schema->pendingMigrationNames(DB::connection()));
+            self::assertFalse($evidence->readiness()['checks']['schema_current']);
+        } finally {
+            $this->app->useDatabasePath($defaultDatabasePath);
+            foreach ([$helper, $copy, $original] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+            rmdir($recovery);
+            rmdir($migrations);
+            rmdir($directory);
+        }
+    }
+
     public function test_recovery_readiness_uses_the_checkpoint_from_the_restored_backup(): void
     {
         config(['operations.recovery_rpo_minutes' => 15]);
