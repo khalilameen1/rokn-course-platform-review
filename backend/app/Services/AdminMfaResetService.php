@@ -40,7 +40,7 @@ final class AdminMfaResetService
                     && $permissions->allowsCapability($actor, AdminPermissionMatrix::ACCOUNT_CREDENTIALS)
                     && $permissions->canManageContentStaff($actor, $locked), 403);
             }
-            if (! in_array(strtolower(trim((string) $locked->role)), ['admin', 'moderator'], true)) {
+            if (! $locked->isDashboardStaff()) {
                 throw new \DomainException('Only dashboard staff accounts have dashboard MFA.');
             }
             $hadEnrolment = $locked->two_factor_confirmed_at !== null

@@ -28,6 +28,8 @@ class User extends Authenticatable implements FilamentUser, HasName
     use HasApiTokens, HasPhoto, InvalidatesCourseCatalogue, Notifiable, ResolvesLocalizedAttributes, SoftDeletes, TwoFactorAuthenticatable;
     use RecordsStaffChanges;
 
+    public const DASHBOARD_ROLES = ['admin', 'moderator'];
+
     public const DISPLAY_NAME_COLUMNS = ['name_ar', 'name_en', 'name'];
 
     /** @param list<string> $columns @return list<string> */
@@ -49,12 +51,23 @@ class User extends Authenticatable implements FilamentUser, HasName
 
     public function canAccessPanel(Panel $panel): bool
     {
-        return $panel->getId() === 'operations' && $this->active && $this->isDashboardStaff();
+        return $panel->getId() === 'operations' && $this->isActiveDashboardStaff();
     }
 
     public function isDashboardStaff(): bool
     {
-        return in_array(strtolower((string) $this->role), ['admin', 'moderator'], true);
+        return in_array(strtolower(trim((string) $this->role)), self::DASHBOARD_ROLES, true);
+    }
+
+    public function isActiveDashboardStaff(): bool
+    {
+        return $this->active && $this->isDashboardStaff();
+    }
+
+    /** @param Builder<User> $query */
+    public function scopeDashboardStaff(Builder $query): void
+    {
+        $query->whereIn($this->qualifyColumn('role'), self::DASHBOARD_ROLES);
     }
 
     /** @return HasOne<StaffMember, $this> */

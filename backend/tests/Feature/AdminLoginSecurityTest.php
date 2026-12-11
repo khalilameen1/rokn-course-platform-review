@@ -175,7 +175,8 @@ final class AdminLoginSecurityTest extends TestCase
         $this->actingAs($learner, 'web');
 
         $this->get('/dashboard/product-operations')->assertForbidden();
-        $this->post('/dashboard/product-operations/features/checkout', ['enabled' => false])->assertForbidden();
+        $this->post(route('admin.mfa.challenge.verify'))->assertForbidden();
+        $this->post('/dashboard/product-operations/features/checkout', ['enabled' => false])->assertNotFound();
         $this->get('/operations')->assertForbidden();
     }
 

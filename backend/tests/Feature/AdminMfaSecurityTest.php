@@ -220,6 +220,21 @@ final class AdminMfaSecurityTest extends TestCase
         self::assertNull($mfa->verifyChallenge($admin, $code));
     }
 
+    public function test_suspension_before_verification_leaves_the_staff_proof_unused(): void
+    {
+        Carbon::setTestNow('2026-08-12 12:00:00');
+        $secret = app(TwoFactorAuthenticationProvider::class)->generateSecretKey();
+        $admin = $this->admin([
+            'two_factor_secret' => Crypt::encrypt($secret),
+            'two_factor_confirmed_at' => now(),
+        ]);
+        User::query()->whereKey($admin->id)->update(['active' => false]);
+
+        $mfa = app(AdminMfaService::class);
+        self::assertNull($mfa->verifyChallenge($admin, app(Google2FA::class)->getCurrentOtp($secret)));
+        self::assertNull($admin->fresh()->two_factor_last_used_step);
+    }
+
     private function admin(array $overrides = []): User
     {
         $admin = User::query()->forceCreate(array_merge([

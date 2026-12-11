@@ -23,7 +23,7 @@ final class StaffAccess
     public function usersWithPermission(string $permission): Builder
     {
         $query = User::query()->where('active', true)
-            ->whereIn('role', ['admin', 'moderator']);
+            ->dashboardStaff();
         if (! DatabaseCapabilities::hasTable('staff_members')) {
             return $query->where('role', 'admin');
         }
@@ -56,7 +56,7 @@ final class StaffAccess
         if (! $user->exists) {
             return null;
         }
-        if (! $user->active || ! in_array(strtolower(trim((string) $user->role)), ['admin', 'moderator'], true)) {
+        if (! $user->isActiveDashboardStaff()) {
             return false;
         }
         $cacheKey = 'staff-permissions:'.$user->getKey();
@@ -87,9 +87,11 @@ final class StaffAccess
         $permission = $this->routePermission((string) $route, $method);
         // These pages contain no business permissions; MFA/self-profile stay available.
         if ($permission === 'session') {
-            $isMigrated = $this->allows($user, 'content.read');
+            if (! $user->isActiveDashboardStaff()) {
+                return false;
+            }
 
-            return $isMigrated === null ? null : (bool) $user->active;
+            return $this->allows($user, 'content.read') === null ? null : true;
         }
 
         return $this->allows($user, $permission ?? '__unmapped_route__');

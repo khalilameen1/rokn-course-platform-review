@@ -91,8 +91,8 @@ class LoginController extends Controller
                 ->onlyInput('email');
         }
 
-        $role = strtolower(trim((string) auth()->user()?->role));
-        if (! in_array($role, ['admin', 'moderator'], true)) {
+        $staff = auth()->user();
+        if (! $staff?->isActiveDashboardStaff()) {
             auth()->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
@@ -105,9 +105,9 @@ class LoginController extends Controller
 
         RateLimiter::clear($key);
         $request->session()->regenerate();
-        $this->sessionIdentity->pinPasswordSession($request, auth()->user());
+        $this->sessionIdentity->pinPasswordSession($request, $staff);
 
-        return $this->authenticated($request, auth()->user());
+        return $this->authenticated($request, $staff);
     }
 
     private function loginRateLimitKey(string $email, string $ip): string

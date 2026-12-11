@@ -153,7 +153,7 @@ final class AdminPermissionMatrix
             self::FINANCIAL_REPORTS => $this->isAdministrator($role),
             self::CONTENT_CURATION => in_array(
                 $this->normalizedRole($role),
-                ['admin', 'moderator'],
+                User::DASHBOARD_ROLES,
                 true
             ),
             default => false,

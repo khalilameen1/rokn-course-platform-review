@@ -27,6 +27,9 @@ final readonly class AdminMfaService
         try {
             return DB::transaction(function () use ($user, $secret, $code): ?array {
                 $locked = User::query()->lockForUpdate()->findOrFail($user->getKey());
+                if (! $locked->isActiveDashboardStaff()) {
+                    return null;
+                }
                 abort_if($locked->hasEnabledTwoFactorAuthentication(), 409, 'MFA is already configured.');
                 $step = $this->provider->verifyStep($secret, $code);
                 if ($step === null) {
@@ -63,7 +66,7 @@ final readonly class AdminMfaService
         try {
             return DB::transaction(function () use ($user, $code): ?string {
                 $locked = User::query()->lockForUpdate()->find($user->getKey());
-                if (! $locked || ! $locked->hasEnabledTwoFactorAuthentication()) {
+                if (! $locked || ! $locked->isActiveDashboardStaff() || ! $locked->hasEnabledTwoFactorAuthentication()) {
                     return null;
                 }
                 $secret = $this->secret($locked);

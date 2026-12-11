@@ -20,7 +20,7 @@ final class AdminSelfAccountAuthoringService
         try {
             return DB::transaction(function () use ($staffId, $email, $passwordHash, $currentPassword): User {
                 $staff = User::query()->whereKey($staffId)->lockForUpdate()->firstOrFail();
-                abort_unless($staff->active && in_array($staff->role, ['admin', 'moderator'], true), 403);
+                abort_unless($staff->isActiveDashboardStaff(), 403);
                 if (! Hash::check($currentPassword, $staff->getAuthPassword())) {
                     throw ValidationException::withMessages(['current_password' => 'كلمة السر الحالية غير صحيحة']);
                 }

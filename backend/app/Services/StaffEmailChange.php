@@ -50,7 +50,7 @@ final readonly class StaffEmailChange
             return DB::transaction(function () use ($staffId, $token, $confirm): User {
                 $staff = User::query()->whereKey($staffId)->lockForUpdate()->firstOrFail();
                 $pending = Cache::get($this->key($staff));
-                abort_unless($staff->active && in_array($staff->role, ['admin', 'moderator'], true)
+                abort_unless($staff->isActiveDashboardStaff()
                     && is_array($pending) && hash_equals($pending['token'], hash('sha256', $token))
                     && hash_equals($pending['identity'], $this->identity->fingerprint($staff)), 410);
                 if ($confirm) {

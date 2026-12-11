@@ -55,7 +55,7 @@ final class AdminAuditLogReadService
     public function actors(): Collection
     {
         return User::withTrashed()
-            ->whereIn('role', ['admin', 'moderator'])
+            ->dashboardStaff()
             ->orderBy('name')
             ->get(['id', 'name', 'name_ar', 'role', 'deleted_at']);
     }

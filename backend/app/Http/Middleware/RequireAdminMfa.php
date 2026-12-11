@@ -16,12 +16,7 @@ final class RequireAdminMfa
     public function handle(Request $request, Closure $next)
     {
         $user = $request->user();
-        abort_unless(
-            $user
-                && (bool) $user->active
-                && in_array(strtolower(trim((string) $user->role)), ['admin', 'moderator'], true),
-            403
-        );
+        abort_unless($user !== null && $user->isActiveDashboardStaff(), 403);
 
         if (! DatabaseCapabilities::hasColumns('users', [
             'two_factor_secret',

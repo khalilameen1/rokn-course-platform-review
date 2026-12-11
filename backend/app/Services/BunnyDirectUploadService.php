@@ -481,7 +481,7 @@ final readonly class BunnyDirectUploadService
 
     private function assertAuthoringContext(Course $course, User $admin, ?CourseSection $section): void
     {
-        if (! in_array(strtolower(trim((string) $admin->role)), ['admin', 'moderator'], true)) {
+        if (! $admin->isDashboardStaff()) {
             abort(403);
         }
         if (DatabaseCapabilities::hasTable('course_authoring_revisions')

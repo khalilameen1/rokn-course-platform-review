@@ -22,7 +22,7 @@ final class AdminPasswordService
         return User::query()
             ->whereRaw('LOWER(email) = ?', [Str::lower(trim($email))])
             ->where('active', true)
-            ->whereRaw('LOWER(role) IN (?, ?)', ['admin', 'moderator']);
+            ->whereIn(DB::raw('LOWER(role)'), User::DASHBOARD_ROLES);
     }
 
     public function sendResetLink(string $email): void

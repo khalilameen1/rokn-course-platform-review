@@ -191,7 +191,7 @@ final class AdminAuditChangeRecorder
                 'bunny_cdn_hostname', 'bunny_storage_zone_name', 'bunny_api_key_secret',
                 'bunny_storage_password_secret', 'bunny_security_key_secret', 'ai_plan_policy',
             ],
-            User::class => $event === 'updated' && in_array($model->role, ['admin', 'moderator'], true)
+            User::class => $event === 'updated' && in_array($model->role, User::DASHBOARD_ROLES, true)
                 ? ['email', 'password', 'phone'] : [],
             default => [],
         };

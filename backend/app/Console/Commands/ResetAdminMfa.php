@@ -27,7 +27,7 @@ final class ResetAdminMfa extends Command
         $email = strtolower(trim((string) $this->argument('email')));
         $user = User::query()
             ->whereRaw('LOWER(email) = ?', [$email])
-            ->whereIn('role', ['admin', 'moderator'])
+            ->dashboardStaff()
             ->first();
         if (! $user) {
             $this->error('No admin or moderator account uses that email.');

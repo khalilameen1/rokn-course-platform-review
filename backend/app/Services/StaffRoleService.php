@@ -44,7 +44,7 @@ final class StaffRoleService
         return DB::transaction(function () use ($actor, $userId, $roleIds, $originalRoles): StaffMember {
             $user = User::query()->lockForUpdate()->findOrFail($userId);
             $roles = StaffRole::query()->where('guard_name', 'web')->whereIn('id', $roleIds)->orderBy('id')->lockForUpdate()->with('permissions')->get();
-            if (! in_array($user->role, ['admin', 'moderator'], true) || ! $user->active
+            if (! $user->isActiveDashboardStaff()
                 || count($roleIds) === 0 || $roles->count() !== count(array_unique($roleIds))) {
                 throw ValidationException::withMessages(['role_ids' => 'اختر حساب فريق نشطًا وأدوارًا صالحة']);
             }
@@ -78,7 +78,7 @@ final class StaffRoleService
     /** @return array<int,string> */
     public function eligibleAccounts(): array
     {
-        return User::query()->whereIn('role', ['admin', 'moderator'])->where('active', true)
+        return User::query()->dashboardStaff()->where('active', true)
             ->orderBy('email')->pluck('email', 'id')->all();
     }
 
