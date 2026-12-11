@@ -335,12 +335,7 @@ final class ProjectFeedbackThreadService
             ->get()
             ->reverse()
             ->values();
-        $initialReport = ProjectFeedbackMessage::query()
-            ->where('thread_id', $thread->id)
-            ->where('role', 'assistant')
-            ->where('client_request_id', 'like', 'report:%')
-            ->orderBy('id')
-            ->first();
+        $initialReport = $thread->initialReport;
         if ($initialReport && ! $recentMessages->contains('id', $initialReport->id)) {
             $recentMessages->prepend($initialReport);
         }
@@ -351,7 +346,7 @@ final class ProjectFeedbackThreadService
         $snapshot = $thread->submission ? ProjectSubmissionEvaluationSnapshot::fromSubmission($thread->submission) : [];
         $reportTerms = data_get($snapshot, 'access.terms');
         $reportContract = $this->accessPlans->publicPayloadFromTerms(is_array($reportTerms) ? $reportTerms : []);
-        $reportIncluded = (bool) $reportContract['project_report_enabled'] || $initialReport !== null;
+        $reportIncluded = (bool) $reportContract['project_report_enabled'] || $thread->hasPublishedReport();
         $replyIncluded = (bool) $contract['project_thread_reply_enabled'];
         $canReply = $this->activeReplyContract($thread) !== null;
         $reportStatus = ProjectSubmissionLifecycle::reportStatus(

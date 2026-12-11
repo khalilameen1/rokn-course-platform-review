@@ -1056,7 +1056,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 [ProjectReportRetryService](../backend/app/Services/ProjectReportRetryService.php)
 
 [ProjectReportAccessService](../backend/app/Services/ProjectReportAccessService.php) يحدد أهلية إنشاء التقرير من الحساب الحالي والاشتراك وشروط التسليم المحفوظة ويستخدمه تسليم المراجعة للتقرير وعرض إعادة المحاولة وقبولها وعامل التقرير نفسه
-قرار عرض تقرير محفوظ بالفعل منفصل عن السماح بتوليد تقرير جديد
+[ProjectFeedbackThread::hasPublishedReport](../backend/app/Models/ProjectFeedbackThread.php) يثبت نشر التقرير من الرد الأول المكتمل ويستخدمه عرض المناقشة والتسليم والفهرس عند غياب عقد التسليم القديم. قراءة التقرير المحفوظ لا تمنح توليدًا جديدًا أو إعادة محاولة.
 
 [ProjectFeedbackThreadService::replyContextFor](../backend/app/Services/ProjectFeedbackThreadService.php) يحدد أهلية الرد الجديد من حالة المناقشة والاشتراك الحالي ويستخدمه العرض ورفع المرفقات وقبول الرسالة والعامل
 استرجاع رد مدفوع بالفعل يسبق هذا الفحص في العامل ولا يولد طلبا جديدا

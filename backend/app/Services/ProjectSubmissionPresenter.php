@@ -42,9 +42,13 @@ final readonly class ProjectSubmissionPresenter
             ? $this->failurePolicy->describe((string) data_get($metadata, 'evaluation.reason'))
             : null;
         $contract = $this->contract($submission);
-        $reportEnabled = (bool) $contract['project_report_enabled'];
-        $replyEnabled = (bool) $contract['project_thread_reply_enabled'];
         $thread = $submission->feedbackThread;
+        $reportEnabled = (bool) $contract['project_report_enabled'] || $thread?->hasPublishedReport() === true;
+        $replyEnabled = (bool) $contract['project_thread_reply_enabled'];
+        $feedbackLevel = (string) $contract['project_feedback_level'];
+        if ($reportEnabled && $feedbackLevel === 'pass_only') {
+            $feedbackLevel = 'report';
+        }
         $reportStatus = ProjectSubmissionLifecycle::reportStatus(
             $reportEnabled,
             $thread?->status,
@@ -55,16 +59,12 @@ final readonly class ProjectSubmissionPresenter
         if ($thread && $reportEnabled) {
             $threadPayload = $includeThreadTranscript
                 ? $this->feedbackThreads->payload($thread)
-                : $this->threadSummary($thread, $contract, $reportStatus, $resolvedReplyEligibility);
+                : $this->threadSummary($thread, $feedbackLevel, $replyEnabled, $reportStatus, $resolvedReplyEligibility);
         }
-        // The report belongs to the captured submission contract, while a
-        // later plan upgrade may legitimately unlock replies on its existing
-        // thread. Never let the frozen report tier hide that current server
-        // capability from the mobile client.
+        // A published report remains readable independently of generation
+        // eligibility. The active plan may separately unlock replies.
         $replyAvailable = (bool) ($threadPayload['can_reply'] ?? false);
-        $effectiveFeedbackLevel = $replyAvailable
-            ? 'enhanced'
-            : (string) $contract['project_feedback_level'];
+        $effectiveFeedbackLevel = $replyAvailable ? 'enhanced' : $feedbackLevel;
         $effectiveReplyEnabled = $replyAvailable || $replyEnabled;
         $canRetryReport = $reportStatus === ProjectSubmissionLifecycle::REPORT_FAILED
             && $this->reportRetries->canRetry($submission);
@@ -127,10 +127,11 @@ final readonly class ProjectSubmissionPresenter
         return $this->accessPlans->publicPayloadFromTerms(is_array($terms) ? $terms : []);
     }
 
-    /** @param array<string,mixed> $contract @return array<string,mixed> */
+    /** @return array<string,mixed> */
     private function threadSummary(
         ProjectFeedbackThread $thread,
-        array $contract,
+        string $feedbackLevel,
+        bool $replyEnabled,
         string $reportStatus,
         ?bool $resolvedReplyEligibility
     ): array {
@@ -140,11 +141,9 @@ final readonly class ProjectSubmissionPresenter
 
         return [
             'id' => (string) $thread->public_id,
-            'feedback_level' => $canReply
-                ? 'enhanced'
-                : (string) $contract['project_feedback_level'],
+            'feedback_level' => $canReply ? 'enhanced' : $feedbackLevel,
             'can_reply' => $canReply,
-            'reply_enabled' => $canReply || (bool) $contract['project_thread_reply_enabled'],
+            'reply_enabled' => $canReply || $replyEnabled,
             'status' => (string) $thread->status,
             'report_status' => $reportStatus,
             'remaining_messages' => 0,

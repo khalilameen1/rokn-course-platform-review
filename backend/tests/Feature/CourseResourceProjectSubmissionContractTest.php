@@ -17,6 +17,7 @@ use App\Models\ProjectFeedbackThread;
 use App\Models\ProjectSubmission;
 use App\Models\User;
 use App\Models\WalletTransaction;
+use App\Services\AiConsentService;
 use App\Services\CourseAccessPlanService;
 use App\Services\ProjectSubmissionPresenter;
 use App\Support\ProjectSubmissionEvaluationSnapshot;
@@ -70,6 +71,52 @@ final class CourseResourceProjectSubmissionContractTest extends TestCase
         self::assertStringNotContainsString('تقرير المشروع الكامل', (string) $response->getContent());
         self::assertMatchesRegularExpression('/from\s+"project_feedback_threads"/i', $queries);
         self::assertDoesNotMatchRegularExpression('/from\s+"project_feedback_messages"/i', $queries);
+    }
+
+    public function test_the_map_and_submission_keep_a_published_report_without_new_generation_rights(): void
+    {
+        Bus::fake();
+        Http::preventStrayRequests();
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
+        [$user, $course, , $submission] = $this->reportedSubmission();
+        $submission->forceFill(['evaluation_snapshot' => null])->save();
+        $thread = $submission->feedbackThread;
+        $this->actingAs($user, 'api');
+        app(AiConsentService::class)->record($user, true);
+
+        $threadPath = "/api/v1/project-feedback-threads/{$thread->public_id}";
+        $submissionPath = "/api/v1/project-submissions/{$submission->public_id}";
+        $outlinePath = "/api/v1/courses/{$course->id}/details";
+        $summary = 'data.modules.0.sections.0.content.latest_submission';
+
+        $this->getJson($threadPath)->assertOk()
+            ->assertJsonPath('data.report_status', 'ready')
+            ->assertJsonPath('data.messages.0.text', 'تقرير المشروع الكامل');
+        $this->getJson($submissionPath)->assertOk()
+            ->assertJsonPath('data.report_enabled', true)
+            ->assertJsonPath('data.report_status', 'ready')
+            ->assertJsonPath('data.feedback_level', 'report')
+            ->assertJsonPath('data.feedback_thread.messages.0.text', 'تقرير المشروع الكامل');
+        $this->getJson($outlinePath)->assertOk()
+            ->assertJsonPath($summary.'.report_status', 'ready')
+            ->assertJsonPath($summary.'.feedback_thread.id', $thread->public_id)
+            ->assertJsonPath($summary.'.feedback_thread.messages', []);
+        $this->postJson($submissionPath.'/report/retry')
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'project_report_retry_unavailable');
+
+        $thread->update(['status' => 'failed']);
+        $thread->messages()->update([
+            'status' => ProjectFeedbackMessage::FAILED,
+            'body' => null,
+        ]);
+        $this->getJson($threadPath)->assertOk()
+            ->assertJsonPath('data.report_status', 'not_included');
+        $this->getJson($submissionPath)->assertOk()
+            ->assertJsonPath('data.report_status', 'not_included')
+            ->assertJsonPath('data.can_retry_report', false);
+        Bus::assertNothingDispatched();
+        Http::assertNothingSent();
     }
 
     public function test_course_map_reuses_the_enrollments_financial_check_for_ready_reports(): void

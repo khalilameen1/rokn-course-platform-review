@@ -7,6 +7,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 final class ProjectFeedbackThread extends Model
 {
@@ -34,6 +35,27 @@ final class ProjectFeedbackThread extends Model
     public function messages(): HasMany
     {
         return $this->hasMany(ProjectFeedbackMessage::class, 'thread_id');
+    }
+
+    /** @return HasOne<ProjectFeedbackMessage, $this> */
+    public function initialReport(): HasOne
+    {
+        return $this->hasOne(ProjectFeedbackMessage::class, 'thread_id')
+            ->where('role', 'assistant')
+            ->where('client_request_id', 'like', 'report:%')
+            ->orderBy('id');
+    }
+
+    public function hasPublishedReport(): bool
+    {
+        if ($this->status !== 'ready') {
+            return false;
+        }
+
+        $report = $this->initialReport;
+
+        return $report?->status === ProjectFeedbackMessage::COMPLETED
+            && trim((string) $report->body) !== '';
     }
 
     public function getRouteKeyName(): string
