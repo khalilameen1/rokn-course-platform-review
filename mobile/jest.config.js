@@ -12,13 +12,16 @@ module.exports = {
   },
   // The desktop recorder owns a separate `node:test` suite. Let Jest run only
   // the React Native app tests instead of treating those files as empty suites.
+  testMatch: [
+    '**/__tests__/**/*.[jt]s?(x)',
+    '**/?(*.)+(spec|test).[tj]s?(x)',
+    '!**/__tests__/helpers/**',
+  ],
   testPathIgnorePatterns: [
     '/node_modules/',
     '/scripts/tests/',
     '/tools/rokn-recorder/test/',
     '/.codex-tmp/',
-    // Shared render helpers (QueryClientProvider wrapper), not suites.
-    '<rootDir>/__tests__/helpers/',
     // Local toolchain binaries and npm's own command named test.js are not
     // application suites. Keep all app tests, including failing ones, in scope.
     '<rootDir>/\\.tools/',
