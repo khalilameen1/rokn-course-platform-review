@@ -1489,6 +1489,7 @@ final class CourseCheckoutServiceTest extends TestCase
             ->assertJsonPath('success', false)
             ->assertJsonPath('code', CourseCheckoutRejected::COURSE_ACCESS_REQUIRED);
 
+        $course->accessPlans()->where('code', 'mentor')->update(['certificate_enabled' => false]);
         $mentor = $service->create($user, array_replace($this->input($course), ['access_plan_code' => 'mentor']));
         self::assertSame('completed', $this->capture($user, $mentor['id'])['status']);
         $before = [(int) $user->fresh()->wallet_coins, WalletTransaction::query()->count(), Order::query()->count()];
@@ -1501,7 +1502,11 @@ final class CourseCheckoutServiceTest extends TestCase
             ->assertJsonPath('data.upgrade_available', false)
             ->assertJsonPath('data.available_plan_codes', [])
             ->assertJsonPath('data.chat_available', true)
+            ->assertJsonPath('data.certificate_available', false)
             ->assertJsonPath('data.course_revision', 1);
+        $this->getJson('/api/v1/courses/'.$course->id.'/details')
+            ->assertOk()
+            ->assertJsonPath('data.certificate_included', false);
         $this->getJson('/api/v1/courses/'.$course->id.'/full-track-upgrade?target_plan_code=mentor')
             ->assertStatus(409)
             ->assertJsonPath('code', CourseCheckoutRejected::FULL_TRACK_UPGRADE_NOT_AVAILABLE);

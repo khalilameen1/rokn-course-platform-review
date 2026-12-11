@@ -21,7 +21,6 @@ final readonly class CoursePlanUpgradeQuoteService
 {
     public function __construct(
         private CourseEntitlementService $access,
-        private CourseAccessPlanService $plans,
         private CoursePlanUpgradeEligibilityService $upgrades,
         private WalletService $wallet
     ) {}
@@ -50,8 +49,7 @@ final readonly class CoursePlanUpgradeQuoteService
             $offerCodes = $offers->pluck('code')->values()->all();
             if (! $requestedCode && $offers->isEmpty()) {
                 if ($requiredFeature === null && $entitlement['chat_available']) {
-                    return ['already_upgraded' => true, 'course' => $paidCourse,
-                        'terms' => $this->plans->termsForEnrollment($enrollment), 'available_plan_codes' => []];
+                    return ['already_upgraded' => true, 'course' => $paidCourse, 'available_plan_codes' => []];
                 }
 
                 return ['already_upgraded' => false, 'payload' => [
@@ -67,7 +65,6 @@ final readonly class CoursePlanUpgradeQuoteService
                 return [
                     'already_upgraded' => true,
                     'course' => $paidCourse,
-                    'terms' => $this->plans->termsForEnrollment($enrollment),
                     'available_plan_codes' => $offerCodes,
                 ];
             }
@@ -93,7 +90,7 @@ final readonly class CoursePlanUpgradeQuoteService
                 'upgrade_available' => false,
                 'available_plan_codes' => $quote['available_plan_codes'],
                 'chat_available' => (bool) $entitlement['chat_available'],
-                'certificate_available' => (bool) ($quote['terms']['certificate_enabled'] ?? true),
+                'certificate_available' => (bool) $entitlement['certificate_available'],
                 'course_revision' => $quote['course']->checkoutRevision(),
             ]];
         }
