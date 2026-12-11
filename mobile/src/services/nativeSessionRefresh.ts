@@ -1,3 +1,4 @@
+import {ACCOUNT_CHANGED_DURING_REQUEST} from './accountSessionErrors';
 import pLimit from 'p-limit';
 import axios, {type AxiosInstance} from 'axios';
 import {roknApiUrl} from '../constants/apiBaseUrl';
@@ -78,7 +79,7 @@ export const refreshNativeSession = (
   const current = readCurrentRotation(bindingHash);
   const rotation = current?.rotation;
   if (!current || !rotation)
-    return Promise.reject(new Error('ACCOUNT_CHANGED_DURING_REQUEST'));
+    return Promise.reject(new Error(ACCOUNT_CHANGED_DURING_REQUEST));
   if (flight?.bindingHash === bindingHash) return flight.promise;
   if (
     rotation.expiresAt > serverNowMs() + 30_000 &&
@@ -92,7 +93,7 @@ export const refreshNativeSession = (
       bindingHash,
       current.apiToken,
     );
-    if (!pending) throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+    if (!pending) throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
     let result;
     try {
       result = await refreshTransport().post('session/refresh', {
@@ -120,7 +121,7 @@ export const refreshNativeSession = (
       pending.exchangeId,
       updated,
     );
-    if (!bearer) throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+    if (!bearer) throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
     return bearer;
   })().finally(() => {
     if (flight?.promise === promise) flight = undefined;
@@ -133,7 +134,7 @@ export const revokeRotatingNativeSession = async (expectedEpoch?: number) => {
   const snapshot = peekSecureSession();
   if (!snapshot.rotationKey) return false;
   if (expectedEpoch !== undefined && snapshot.epoch !== expectedEpoch) {
-    throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+    throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
   }
   const current = readCurrentRotation(snapshot.rotationKey);
   if (!current || !current.rotation) return false;

@@ -1,3 +1,4 @@
+import {ACCOUNT_CHANGED_DURING_REQUEST} from '../accountSessionErrors';
 import {useQueryClient, type QueryClient} from '@tanstack/react-query';
 import {useCallback, useEffect, useSyncExternalStore} from 'react';
 import {
@@ -126,7 +127,7 @@ export const useAccountQueryScope = (identityKey: string) => {
 export const captureScopedBoundary = async (scope: string) => {
   const boundary = await captureAccountSessionBoundary();
   if (boundary.scope !== scope) {
-    throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+    throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
   }
   return boundary;
 };

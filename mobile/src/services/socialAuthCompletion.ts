@@ -1,3 +1,4 @@
+import {ACCOUNT_CHANGED_DURING_REQUEST} from './accountSessionErrors';
 import {socialAuthAttemptKey} from './socialAuthAttemptIdentity';
 import {defer, firstValueFrom, retry, timer} from 'rxjs';
 import {Platform} from 'react-native';
@@ -47,7 +48,7 @@ const runCompletion = (
   if (current) {
     return current.bearer === bearer
       ? current.promise
-      : Promise.reject(new Error('ACCOUNT_CHANGED_DURING_REQUEST'));
+      : Promise.reject(new Error(ACCOUNT_CHANGED_DURING_REQUEST));
   }
 
   let flight: Promise<SocialAuthSession>;

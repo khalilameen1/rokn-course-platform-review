@@ -1,3 +1,4 @@
+import {isAccountChangedDuringRequest} from '../../services/accountSessionErrors';
 import {accountSessionQuery} from '../../services/query/accountSessionQuery';
 import {useFocusEffect} from '@react-navigation/native';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
@@ -23,9 +24,6 @@ import {portfolioSharingNotice} from './portfolioState';
 
 const PARTIAL_READ_ERROR = 'تعذّر تحديث بعض بيانات الحساب';
 const SHARE_STATUS_ERROR = 'تعذّر تحديث حالة المشاركة';
-
-const isAccountChange = (error: unknown) =>
-  error instanceof Error && error.message === 'ACCOUNT_CHANGED_DURING_REQUEST';
 
 /**
  * The أنا tab header: identity and reviewed sharing status as two independent
@@ -131,7 +129,7 @@ export function useProfileOverview() {
     signedIn &&
     identity.isError &&
     !identity.isFetching &&
-    !isAccountChange(identity.error)
+    !isAccountChangedDuringRequest(identity.error)
       ? PARTIAL_READ_ERROR
       : '';
   const portfolioReadError =
@@ -139,7 +137,7 @@ export function useProfileOverview() {
     (signedIn &&
     sharing.isError &&
     !sharing.isFetching &&
-    !isAccountChange(sharing.error)
+    !isAccountChangedDuringRequest(sharing.error)
       ? PARTIAL_READ_ERROR
       : '');
   const sessionReadError =

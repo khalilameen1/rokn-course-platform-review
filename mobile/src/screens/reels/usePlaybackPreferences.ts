@@ -1,3 +1,4 @@
+import {isAccountChangedDuringRequest} from '../../services/accountSessionErrors';
 import {
   isVideoQuality,
   profileVideoQuality,
@@ -210,10 +211,7 @@ export const usePlaybackPreferences = (accountIdentity: string) => {
   // for the latest choice of this field on a still-mounted player.
   const reportUnsavedPreference = useCallback(
     (field: 'quality' | 'speed', epoch: number) => (error: unknown) => {
-      if (
-        error instanceof Error &&
-        error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-      )
+      if (isAccountChangedDuringRequest(error))
         return;
       if (!mountedRef.current || preferenceWriteEpoch.current[field] !== epoch)
         return;

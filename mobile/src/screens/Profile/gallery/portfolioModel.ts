@@ -130,6 +130,3 @@ export const portfolioProjectShareUrl = (
     return null;
   return `${base.replace(/\/$/, '')}/p/${encodeURIComponent(publicId)}`;
 };
-
-export const isPortfolioAccountChangedError = (error: unknown) =>
-  error instanceof Error && error.message === 'ACCOUNT_CHANGED_DURING_REQUEST';

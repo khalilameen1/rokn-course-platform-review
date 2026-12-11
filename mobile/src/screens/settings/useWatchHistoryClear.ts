@@ -1,3 +1,4 @@
+import {isAccountChangedDuringRequest} from '../../services/accountSessionErrors';
 import {useCallback, useRef, useState} from 'react';
 import {Alert} from 'react-native';
 import {
@@ -85,10 +86,7 @@ export function useWatchHistoryClear(
             } catch (error) {
               if (
                 confirmationOwnerRef.current === owner &&
-                !(
-                  error instanceof Error &&
-                  error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-                )
+                !isAccountChangedDuringRequest(error)
               ) {
                 Alert.alert('لم يكتمل المسح', learnerCopy.retry);
               }

@@ -1,3 +1,7 @@
+import {
+  isAccountChangedDuringRequest,
+  ACCOUNT_CHANGED_DURING_REQUEST,
+} from '../../../services/accountSessionErrors';
 import {accountSessionQuery} from '../../../services/query/accountSessionQuery';
 import {useFocusEffect} from '@react-navigation/native';
 import {
@@ -21,7 +25,6 @@ import {
 } from '../../../services/roknApi';
 import {isShareablePortfolioItem} from '../portfolioState';
 import {
-  isPortfolioAccountChangedError,
   fallbackPortfolioCover,
   portfolioProjectCoverUri,
   toPortfolioProject,
@@ -132,7 +135,7 @@ export function usePortfolioLibrary({
       }: QueryFunctionContext<PortfolioKey, string | null>) => {
         const boundary = await captureBoundary();
         if (boundary.scope !== scope) {
-          throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+          throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
         }
         const page = await getPortfolioPage(boundary, pageParam, signal);
         assertAccountSessionBoundary(boundary);
@@ -238,7 +241,7 @@ export function usePortfolioLibrary({
         })
         .catch(error => {
           if (
-            isPortfolioAccountChangedError(error) ||
+            isAccountChangedDuringRequest(error) ||
             !mountedRef.current ||
             generation !== generationRef.current
           ) {
@@ -316,7 +319,7 @@ export function usePortfolioLibrary({
     portfolio.isError &&
     !isFetchNextPageError &&
     !portfolio.isFetching &&
-    !isPortfolioAccountChangedError(portfolio.error)
+    !isAccountChangedDuringRequest(portfolio.error)
   ) {
     loadError = 'تعذّر تحميل البورتفوليو\nمشروعاتك محفوظة';
   }

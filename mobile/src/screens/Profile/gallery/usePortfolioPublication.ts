@@ -1,3 +1,6 @@
+import {
+  isAccountChangedDuringRequest,
+} from '../../../services/accountSessionErrors';
 import {useCallback, useEffect, useRef} from 'react';
 
 import {
@@ -12,7 +15,6 @@ import {
 import {errorStatus} from '../../../utils/errorPayload';
 import {portfolioPublicationDisposition} from '../portfolioState';
 import {
-  isPortfolioAccountChangedError,
   toPortfolioProject,
 } from './portfolioModel';
 
@@ -93,7 +95,7 @@ export const usePortfolioPublication = ({
       try {
         current = await finalizePortfolioItem(projectId, boundary);
       } catch (error: unknown) {
-        if (isPortfolioAccountChangedError(error)) throw error;
+        if (isAccountChangedDuringRequest(error)) throw error;
         if (!isCurrent()) return 'processing';
         if (errorStatus(error) !== 409) throw error;
 
@@ -124,7 +126,7 @@ export const usePortfolioPublication = ({
             const result = await attempt(projectId, boundary);
             if (result !== 'processing') return;
           } catch (error: unknown) {
-            if (isPortfolioAccountChangedError(error)) return;
+            if (isAccountChangedDuringRequest(error)) return;
             // Foreground replay or the explicit completion action owns later
             // recovery; an offline phone must not enter a request loop.
             return;

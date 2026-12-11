@@ -1,4 +1,7 @@
 import {
+  ACCOUNT_CHANGED_DURING_REQUEST,
+} from '../../../services/accountSessionErrors';
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -176,7 +179,7 @@ export const useProjectFeedbackDraftEditor = ({
         if (cancelled || !isCurrent()) return null;
         // Retry may renew the same account, but cannot adopt another account.
         if (ownerBoundary && ownerBoundary.scope !== boundary.scope)
-          throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+          throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
         assertAccountSessionBoundary(boundary);
         lifecycle.boundary = boundary;
         return loadProjectFeedbackDraft(threadId, boundary);

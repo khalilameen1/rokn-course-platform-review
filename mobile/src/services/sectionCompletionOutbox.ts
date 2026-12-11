@@ -1,3 +1,4 @@
+import {ACCOUNT_SESSION_CHANGED} from './accountSessionErrors';
 import {createSingleFlight} from '../utils/singleFlight';
 import {httpFailureCode} from '../constants/apiHttpError';
 import {
@@ -76,7 +77,7 @@ export const sectionCompletionOutbox = createDurableOutbox<SectionCompletion>({
 
 const assertOwner = (generation: number, boundary: AccountSessionBoundary) => {
   if (generation !== runtimeGeneration) {
-    throw new Error('ACCOUNT_SESSION_CHANGED');
+    throw new Error(ACCOUNT_SESSION_CHANGED);
   }
   assertAccountSessionBoundary(boundary);
 };

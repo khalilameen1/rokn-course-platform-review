@@ -1,3 +1,6 @@
+import {
+  isAccountChangedDuringRequest,
+} from '../../../services/accountSessionErrors';
 import {accountSessionQuery} from '../../../services/query/accountSessionQuery';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {useCallback, useEffect, useMemo, useState} from 'react';
@@ -49,9 +52,6 @@ const CACHED_DETAILS_NOTICE =
   'نعرض آخر تفاصيل محفوظة\nسنحدّثها عند عودة الاتصال';
 const UNAVAILABLE_ERROR =
   'هذا الكورس غير متاح الآن\nعد إلى الرئيسية واختر كورسًا آخر';
-const isAccountChange = (error: unknown) =>
-  error instanceof Error && error.message === 'ACCOUNT_CHANGED_DURING_REQUEST';
-
 /**
  * A foreground read can predate an acknowledged rating edit or deletion. Its
  * personal version is monotonic, including deletes. Equal versions still
@@ -161,7 +161,7 @@ export const useCourseDetailsData = ({
   const savedCopyShown = Boolean(
     shownData &&
       (shownData.course.fromCache ||
-        (guestScope && detailsError && !isAccountChange(detailsError))),
+        (guestScope && detailsError && !isAccountChangedDuringRequest(detailsError))),
   );
   const remoteCourse = shownData
     ? savedCopyShown && !shownData.course.fromCache
@@ -263,7 +263,7 @@ export const useCourseDetailsData = ({
   } else if (scopeFailed) {
     remoteError = `تعذّر تجهيز تفاصيل الكورس\n${learnerCopy.retry}`;
   } else if (detailsError && !details.isFetching) {
-    if (isAccountChange(detailsError)) {
+    if (isAccountChangedDuringRequest(detailsError)) {
       remoteError = `تغيّر الحساب\n${learnerCopy.retry}`;
     } else if (unavailable) {
       remoteError = UNAVAILABLE_ERROR;

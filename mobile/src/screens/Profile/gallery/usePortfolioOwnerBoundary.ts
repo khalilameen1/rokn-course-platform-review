@@ -1,3 +1,6 @@
+import {
+  ACCOUNT_CHANGED_DURING_REQUEST,
+} from '../../../services/accountSessionErrors';
 import {useCallback, useRef} from 'react';
 
 import {
@@ -17,7 +20,7 @@ export const usePortfolioOwnerBoundary = () => {
     const boundary = await captureAccountSessionBoundary();
     const previous = boundaryRef.current;
     if (previous && previous.scope !== boundary.scope) {
-      throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+      throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
     }
     boundaryRef.current = boundary;
     return boundary;

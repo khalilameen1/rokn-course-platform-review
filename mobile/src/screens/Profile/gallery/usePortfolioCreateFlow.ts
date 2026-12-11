@@ -1,3 +1,6 @@
+import {
+  isAccountChangedDuringRequest,
+} from '../../../services/accountSessionErrors';
 import {useEligiblePortfolioProjects, type PortfolioEditorVisit} from './useEligiblePortfolioProjects';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {Alert} from 'react-native';
@@ -31,7 +34,6 @@ import {
 import {secureRandomUuid} from '../../../utils/secureRandom';
 import {settleWithin} from '../../../utils/settleWithin';
 import {
-  isPortfolioAccountChangedError,
   PORTFOLIO_PICKER_IMAGE_OPTIONS,
   toPortfolioProject,
   type Project,
@@ -128,7 +130,7 @@ const submittedProjectImages = async (
         ),
       );
     } catch (error) {
-      if (isPortfolioAccountChangedError(error)) {
+      if (isAccountChangedDuringRequest(error)) {
         discardPickerFiles(copies);
         throw error;
       }
@@ -172,7 +174,7 @@ export const usePortfolioCreateFlow = ({
   const suggestions = useEligiblePortfolioProjects(editor, usedSource);
   const {items: eligibleProjects, loading: eligibleLoading} = suggestions;
   useEffect(() => {
-    if (suggestions.error && isPortfolioAccountChangedError(suggestions.error)) setEditor(null);
+    if (suggestions.error && isAccountChangedDuringRequest(suggestions.error)) setEditor(null);
   }, [suggestions.error]);
   const eligibleGenerationRef = useRef(0);
   const pickerFlightRef = useRef(false);
@@ -233,7 +235,7 @@ export const usePortfolioCreateFlow = ({
           mountedRef.current &&
           eligibleGenerationRef.current === generation
         ) {
-          if (!isPortfolioAccountChangedError(error)) {
+          if (!isAccountChangedDuringRequest(error)) {
             if (
               showPortfolioUploadGate(error, onSubscriptions, () =>
                 setEditor(null),
@@ -388,7 +390,7 @@ export const usePortfolioCreateFlow = ({
         setDraftCoverAsset(cover);
       });
     } catch (error: unknown) {
-      if (!isPortfolioAccountChangedError(error) && mountedRef.current) {
+      if (!isAccountChangedDuringRequest(error) && mountedRef.current) {
         showMediaPickerFailure(
           typeof error === 'object' && error && 'errorCode' in error
             ? String(error.errorCode)
@@ -706,7 +708,7 @@ export const usePortfolioCreateFlow = ({
         try {
           await finalizeAfterUpload(item.id, boundary);
         } catch (error) {
-          if (isPortfolioAccountChangedError(error)) throw error;
+          if (isAccountChangedDuringRequest(error)) throw error;
           await reconcileProject(item.id, boundary).catch(() => undefined);
           assertAccountSessionBoundary(boundary);
           if (mountedRef.current) {
@@ -724,7 +726,7 @@ export const usePortfolioCreateFlow = ({
       assertAccountSessionBoundary(boundary);
       if (mountedRef.current) setEditor(null);
     } catch (error: unknown) {
-      if (!isPortfolioAccountChangedError(error) && mountedRef.current) {
+      if (!isAccountChangedDuringRequest(error) && mountedRef.current) {
         if (
           showPortfolioUploadGate(error, onSubscriptions, () =>
             setEditor(null),

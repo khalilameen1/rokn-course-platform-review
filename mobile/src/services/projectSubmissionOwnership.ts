@@ -1,3 +1,4 @@
+import {ACCOUNT_SESSION_CHANGED} from './accountSessionErrors';
 import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
 import {createSingleFlight} from '../utils/singleFlight';
 import {
@@ -32,7 +33,7 @@ export const assertProjectSubmissionOwner = (
   operation: ProjectSubmissionOperation,
 ) => {
   if (operation.generation !== runtimeGeneration) {
-    throw new Error('ACCOUNT_SESSION_CHANGED');
+    throw new Error(ACCOUNT_SESSION_CHANGED);
   }
   assertAccountSessionBoundary(operation.boundary);
 };

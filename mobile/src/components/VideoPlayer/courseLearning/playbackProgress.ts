@@ -1,3 +1,4 @@
+import {ACCOUNT_SESSION_CHANGED} from '../../../services/accountSessionErrors';
 import {createSingleFlight} from '../../../utils/singleFlight';
 import {LRUCache} from 'lru-cache';
 import {serverNowMs} from '../../../utils/serverClock';
@@ -59,7 +60,7 @@ const assertWatchHistoryOwner = (
   boundary: AccountSessionBoundary,
 ) => {
   if (generation !== playbackRuntimeGeneration) {
-    throw new Error('ACCOUNT_SESSION_CHANGED');
+    throw new Error(ACCOUNT_SESSION_CHANGED);
   }
   assertAccountSessionBoundary(boundary);
 };

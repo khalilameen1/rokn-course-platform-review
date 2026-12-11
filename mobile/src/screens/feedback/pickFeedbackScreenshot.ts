@@ -1,3 +1,4 @@
+import {isAccountChangedDuringRequest} from '../../services/accountSessionErrors';
 import policy from '../../config/contracts/feedback_screenshot.json';
 import {toArabicDigits} from '../../constants/arabicFormatting';
 import {Alert} from 'react-native';
@@ -81,10 +82,7 @@ export const pickFeedbackScreenshot = async (
   } catch (error: unknown) {
     await removeLearnerDraftFile(cachedSelection).catch(() => undefined);
     if (!isCurrent()) return undefined;
-    if (
-      error instanceof Error &&
-      error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-    ) {
+    if (isAccountChangedDuringRequest(error)) {
       return undefined;
     }
     showMediaPickerFailure(

@@ -1,3 +1,7 @@
+import {
+  isAccountChangedDuringRequest,
+  ACCOUNT_CHANGED_DURING_REQUEST,
+} from '../services/accountSessionErrors';
 import {useController, useForm} from 'react-hook-form';
 import {truncateToCodePointLimit} from '../utils/unicodeText';
 import {useIsFocused, useNavigation} from '@react-navigation/native';
@@ -362,7 +366,7 @@ export default function EditAccount() {
         sessionIdentityKey(sessionAtStart) !== identityKey ||
         extractApiToken(sessionAtStart) !== accountToken
       )
-        throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+        throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
       const ownerAtStart = extractUserProfile(sessionAtStart);
       const expectedOwner = String(
         ownerAtStart.id ?? ownerAtStart.user_id ?? '',
@@ -450,10 +454,7 @@ export default function EditAccount() {
         navigation.goBack();
       }
     } catch (error: unknown) {
-      if (
-        error instanceof Error &&
-        error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-      ) {
+      if (isAccountChangedDuringRequest(error)) {
         return;
       }
       const current = peekSecureSession();

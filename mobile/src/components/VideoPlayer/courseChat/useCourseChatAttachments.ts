@@ -1,3 +1,6 @@
+import {
+  isAccountChangedDuringRequest,
+} from '../../../services/accountSessionErrors';
 import CHAT_ATTACHMENT_MIME_TYPES from '../../../config/contracts/coach_attachment_types.json';
 import {useCallback, useEffect, useRef} from 'react';
 import type {Dispatch, MutableRefObject, SetStateAction} from 'react';
@@ -179,10 +182,7 @@ export const useCourseChatAttachments = ({
       if (
         preparationRef.current.appIsActive &&
         ownsPicker() &&
-        !(
-          error instanceof Error &&
-          error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-        )
+        !isAccountChangedDuringRequest(error)
       ) {
         showMediaPickerFailure(
           error instanceof Error &&

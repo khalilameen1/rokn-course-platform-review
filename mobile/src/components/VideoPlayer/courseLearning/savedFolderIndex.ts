@@ -260,7 +260,7 @@ const loadSavedFolderOptions = async (
         return loadSavedFolderOptions(accountBoundary, requireFresh);
       return folders;
     } catch (error) {
-      // ACCOUNT_CHANGED_DURING_REQUEST must never fall through to the previous
+      // Re-throw account changes before consulting the previous
       // owner's offline folder list.
       assertAccountSessionBoundary(accountBoundary);
       if (!isCurrent())

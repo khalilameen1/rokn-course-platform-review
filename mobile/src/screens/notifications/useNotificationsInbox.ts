@@ -1,3 +1,4 @@
+import {isAccountChangedDuringRequest} from '../../services/accountSessionErrors';
 import {trackNotificationOpen} from '../../services/notificationOpenAnalytics';
 import {filter, interval, take} from 'rxjs';
 import {useFocusEffect} from '@react-navigation/native';
@@ -277,10 +278,7 @@ export function useNotificationsInbox() {
       }
       setNotificationError('');
     } catch (error) {
-      if (
-        error instanceof Error &&
-        error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-      )
+      if (isAccountChangedDuringRequest(error))
         return;
       if (networkFailureKind(error) === 'cancelled') return;
       if (requestGeneration === notificationGenerationRef.current) {
@@ -484,10 +482,7 @@ export function useNotificationsInbox() {
           if (overlappingRefresh) await refreshNotifications();
         }
       } catch (error) {
-        if (
-          error instanceof Error &&
-          error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-        )
+        if (isAccountChangedDuringRequest(error))
           return;
         if (requestGeneration === notificationGenerationRef.current) {
           setNotificationError(
@@ -523,10 +518,7 @@ export function useNotificationsInbox() {
                 applyReadReceipts(boundary);
               })
               .catch(error => {
-                if (
-                  error instanceof Error &&
-                  error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-                ) {
+                if (isAccountChangedDuringRequest(error)) {
                   return;
                 }
                 if (requestGeneration === notificationGenerationRef.current) {

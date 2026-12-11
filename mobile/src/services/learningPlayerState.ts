@@ -1,3 +1,4 @@
+import {isAccountChangedDuringRequest} from './accountSessionErrors';
 import union from 'lodash/union';
 import {
   PLAYER_STATE_KEY,
@@ -49,9 +50,6 @@ export const emptyLocalLearningState = (): PersistedPlayerState => ({
   savedLessons: [],
   savedFolderLessons: {},
 });
-
-const isAccountBoundaryError = (error: unknown) =>
-  error instanceof Error && error.message === 'ACCOUNT_CHANGED_DURING_REQUEST';
 
 const remoteIds = (value: unknown): string[] =>
   Array.from(
@@ -180,7 +178,7 @@ export const readPlayerState = async (
     return await readStoredPlayerState(storageKey, boundary);
   } catch (error: unknown) {
     if (boundary) assertAccountSessionBoundary(boundary);
-    if (isAccountBoundaryError(error)) throw error;
+    if (isAccountChangedDuringRequest(error)) throw error;
     // Server content remains usable when its optional local overlay is missing.
     // This display fallback is never the starting state for a durable write.
     return {...EMPTY_STATE};

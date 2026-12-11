@@ -1,3 +1,4 @@
+import {isAccountChangedDuringRequest} from './accountSessionErrors';
 import {createSingleFlight} from '../utils/singleFlight';
 import {
   assertAccountSessionBoundary,
@@ -128,10 +129,7 @@ const upload = (
       invalidatePortfolio(boundary.scope);
       return {outcome: 'ack', value: {state: 'uploaded', media}};
     } catch (error: unknown) {
-      if (
-        error instanceof Error &&
-        error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-      ) {
+      if (isAccountChangedDuringRequest(error)) {
         throw error;
       }
       // A learner pause is already durable; the item stays as it is.

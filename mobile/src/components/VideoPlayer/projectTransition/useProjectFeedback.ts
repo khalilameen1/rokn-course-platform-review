@@ -1,3 +1,7 @@
+import {
+  isAccountChangedDuringRequest,
+  ACCOUNT_CHANGED_DURING_REQUEST,
+} from '../../../services/accountSessionErrors';
 import messageLimits from '../../../config/contracts/coach_message_limits.json';
 import coachAttachmentTypes from '../../../config/contracts/coach_attachment_types.json';
 import {useCallback, useEffect, useRef, useState} from 'react';
@@ -225,7 +229,7 @@ export const useProjectFeedback = ({
           draftBoundary.scope !== boundary.scope ||
           draftBoundary.epoch !== boundary.epoch
         ) {
-          throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+          throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
         }
         assertAccountSessionBoundary(boundary);
         if (!ownsPreparation()) return;
@@ -305,8 +309,7 @@ export const useProjectFeedback = ({
         if (
           !ownsContext() ||
           (flight.phase === 'preparing' && !ownsPreparation()) ||
-          (caught instanceof Error &&
-            caught.message === 'ACCOUNT_CHANGED_DURING_REQUEST')
+          isAccountChangedDuringRequest(caught)
         ) {
           return;
         }
@@ -370,7 +373,7 @@ export const useProjectFeedback = ({
         draftBoundary.scope !== boundary.scope ||
         draftBoundary.epoch !== boundary.epoch
       ) {
-        throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+        throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
       }
       const result = await DocumentPicker.getDocumentAsync({
         type: coachAttachmentTypes,
@@ -418,10 +421,7 @@ export const useProjectFeedback = ({
     } catch (caught: unknown) {
       await Promise.all(additions.map(removeLearnerDraftFile));
       if (!ownsPicker()) return;
-      if (
-        caught instanceof Error &&
-        caught.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-      ) {
+      if (isAccountChangedDuringRequest(caught)) {
         return;
       }
       showMediaPickerFailure(

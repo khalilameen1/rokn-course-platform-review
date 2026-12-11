@@ -1,4 +1,7 @@
 import {
+  isAccountChangedDuringRequest,
+} from '../../../services/accountSessionErrors';
+import {
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
 } from '../../../services/accountStorage';
@@ -15,10 +18,7 @@ export const acceptRemoteCacheRepair = async (
     await settleWithin(repair(), undefined);
     assertAccountSessionBoundary(accountBoundary);
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-    ) {
+    if (isAccountChangedDuringRequest(error)) {
       throw error;
     }
     // The server mutation is already authoritative. The next folder/library

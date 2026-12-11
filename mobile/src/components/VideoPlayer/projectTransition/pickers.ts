@@ -1,3 +1,6 @@
+import {
+  isAccountChangedDuringRequest,
+} from '../../../services/accountSessionErrors';
 import * as DocumentPicker from 'expo-document-picker';
 import {ActionSheetIOS, Alert, Platform} from 'react-native';
 import {
@@ -178,10 +181,7 @@ export const pickProjectFilesOwned = async (
     if (!isActive()) return {files: [], ownerBoundary};
     return {files, ownerBoundary};
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-    ) {
+    if (isAccountChangedDuringRequest(error)) {
       throw error;
     }
     if (!isActive()) return {files: [], ownerBoundary};

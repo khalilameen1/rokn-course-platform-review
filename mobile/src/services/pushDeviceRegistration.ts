@@ -1,3 +1,4 @@
+import {isAccountChangedDuringRequest} from './accountSessionErrors';
 import {Platform} from 'react-native';
 import {publicRequest, type RoknRequestConfig} from '../constants/api';
 import {
@@ -78,10 +79,7 @@ const sessionStillCurrent = async (
     assertAccountSessionBoundary(boundary);
     return currentToken === token && currentScope === accountScope;
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-    )
+    if (isAccountChangedDuringRequest(error))
       return false;
     throw error;
   }
@@ -130,10 +128,7 @@ const registerTokenForCurrentAccountNow = async (
     });
     assertAccountSessionBoundary(boundary);
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-    ) {
+    if (isAccountChangedDuringRequest(error)) {
       await removeTokenFromCapturedSession(token, sessionToken).catch(
         () => undefined,
       );

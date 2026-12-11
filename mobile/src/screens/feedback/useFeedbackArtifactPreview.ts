@@ -1,3 +1,4 @@
+import {isAccountChangedDuringRequest} from '../../services/accountSessionErrors';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
 import {
@@ -170,10 +171,7 @@ export const useFeedbackArtifactPreview = (
       });
     } catch (error: unknown) {
       if (!owns(next) || next.controller?.signal.aborted) return;
-      if (
-        error instanceof Error &&
-        error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-      ) {
+      if (isAccountChangedDuringRequest(error)) {
         dismiss();
         return;
       }

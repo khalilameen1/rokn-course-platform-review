@@ -1,4 +1,8 @@
 import {
+  isAccountChangedDuringRequest,
+  ACCOUNT_CHANGED_DURING_REQUEST,
+} from '../../services/accountSessionErrors';
+import {
   completeAccountLogout,
   discardFailedReauthentication,
 } from '../../services/accountExit';
@@ -166,10 +170,7 @@ export const useAccountSettingsActions = ({
             );
           } catch (error) {
             if (
-              !(
-                error instanceof Error &&
-                error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-              )
+              !isAccountChangedDuringRequest(error)
             ) {
               Alert.alert('لم يكتمل تسجيل الخروج', learnerCopy.retry);
             }
@@ -223,7 +224,7 @@ export const useAccountSettingsActions = ({
       ).trim();
       const currentBearer = extractApiToken(snapshot.session);
       if (!deletionOwner || currentOwner !== deletionOwner || !currentBearer) {
-        throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+        throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
       }
       const bearer = snapshot.rotationKey
         ? await refreshNativeSession(snapshot.rotationKey, currentBearer)

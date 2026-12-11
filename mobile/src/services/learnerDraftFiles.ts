@@ -1,3 +1,7 @@
+import {
+  isAccountChangedDuringRequest,
+  ACCOUNT_CHANGED_DURING_REQUEST,
+} from './accountSessionErrors';
 import isEqual from 'lodash/isEqual';
 import {Platform} from 'react-native';
 import RNFS from 'react-native-fs';
@@ -190,7 +194,7 @@ export const cacheLearnerDraftFile = async (
   const scope = boundary.scope;
   const managedSourceScope = accountScopeFromPath(filePath(source.uri));
   if (managedSourceScope && managedSourceScope !== scope) {
-    throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+    throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
   }
   if (!/^[a-z0-9_-]+$/i.test(scope))
     throw new Error('INVALID_ACCOUNT_STORAGE_SCOPE');
@@ -242,10 +246,10 @@ export const cacheLearnerDraftFile = async (
       releaseProvisionalPath(scope, destination);
       await RNFS.unlink(destination).catch(() => undefined);
       if (
-        error instanceof Error &&
-        (error.message.startsWith('LEARNER_FILE_') ||
-          error.message === 'LEARNER_DRAFT_STORAGE_FULL' ||
-          error.message === 'ACCOUNT_CHANGED_DURING_REQUEST')
+        isAccountChangedDuringRequest(error) ||
+        (error instanceof Error &&
+          (error.message.startsWith('LEARNER_FILE_') ||
+            error.message === 'LEARNER_DRAFT_STORAGE_FULL'))
       ) {
         throw error;
       }

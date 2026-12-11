@@ -1,3 +1,4 @@
+import {isAccountChangedDuringRequest} from '../../services/accountSessionErrors';
 import {accountSessionQuery} from '../../services/query/accountSessionQuery';
 import {useFocusEffect} from '@react-navigation/native';
 import {
@@ -31,9 +32,6 @@ const EMPTY_PANELS = {
   activityDays: [],
   currentStreakDays: 0,
 } satisfies Omit<LearningDashboard, 'courses'>;
-
-const isAccountChange = (error: unknown) =>
-  error instanceof Error && error.message === 'ACCOUNT_CHANGED_DURING_REQUEST';
 
 /**
  * ركني's learning dashboard as one account-scoped query.
@@ -217,7 +215,7 @@ export const useMyCornerData = (identityKey: string) => {
       'كورساتك',
     )}\nتقدمك محفوظ`;
   } else if (signedIn && !fetching && error) {
-    dashboardError = isAccountChange(error)
+    dashboardError = isAccountChangedDuringRequest(error)
       ? 'تغيّر الحساب\nافتح ركني من جديد'
       : coursesFreshThisRead
       ? 'تعذّر تحديث بعض بيانات تقدمك\nكورساتك جاهزة للاستكمال'

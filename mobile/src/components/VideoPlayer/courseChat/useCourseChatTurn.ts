@@ -1,4 +1,8 @@
 import {
+  isAccountChangedDuringRequest,
+  ACCOUNT_CHANGED_DURING_REQUEST,
+} from '../../../services/accountSessionErrors';
+import {
   errorCode as responseErrorCode,
   errorStatus,
   learnerErrorMessage,
@@ -279,7 +283,7 @@ export const useCourseChatTurn = ({
       try {
         const turnBoundary = await captureAccountSessionBoundary();
         if (activeAccountScope.current !== turnBoundary.scope) {
-          throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+          throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
         }
         await saveCourseChatHistory(
           courseId,
@@ -460,8 +464,7 @@ export const useCourseChatTurn = ({
       } catch (error: unknown) {
         if (
           !ownsTurn() ||
-          (error instanceof Error &&
-            error.message === 'ACCOUNT_CHANGED_DURING_REQUEST')
+          isAccountChangedDuringRequest(error)
         ) {
           return;
         }

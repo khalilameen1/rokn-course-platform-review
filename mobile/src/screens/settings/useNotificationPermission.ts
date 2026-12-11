@@ -1,3 +1,4 @@
+import {isAccountChangedDuringRequest} from '../../services/accountSessionErrors';
 import {confirmLearningReminders} from '../../services/confirmLearningReminders';
 import {useState} from 'react';
 import {Alert} from 'react-native';
@@ -60,8 +61,8 @@ export function useNotificationPermission({
         await unregisterPushDevice(boundary).catch(() => undefined);
       } catch (error) {
         if (
-          error instanceof Error &&
-          (error.message === 'ACCOUNT_CHANGED_DURING_REQUEST' ||
+          isAccountChangedDuringRequest(error) ||
+          (error instanceof Error &&
             error.message === 'NOTIFICATION_PREFERENCE_SUPERSEDED')
         )
           return;

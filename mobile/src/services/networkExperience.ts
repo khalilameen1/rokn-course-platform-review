@@ -1,3 +1,4 @@
+import {hasAccountSessionChangeCode} from './accountSessionErrors';
 import {formatArabicCount} from '../constants/arabicFormatting';
 import {serverNowMs} from '../utils/serverClock';
 import {httpFailureOf} from '../constants/apiHttpError';
@@ -44,9 +45,7 @@ const classifyNetworkFailure = (
   const diagnostic = [...codes, ...messages].join(' ').toUpperCase();
   if (
     codes.some(code => code === 'ERR_CANCELED' || code === 'ABORT_ERR') ||
-    /(?:^|\s)ACCOUNT_(?:CHANGED_DURING_REQUEST|SESSION_CHANGED)(?:\s|$)/.test(
-      diagnostic,
-    ) ||
+    hasAccountSessionChangeCode(diagnostic) ||
     (!status &&
       messages.some(
         message =>

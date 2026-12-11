@@ -1,3 +1,4 @@
+import {ACCOUNT_SESSION_CHANGED} from '../../services/accountSessionErrors';
 import {
   appDownloadProof,
   isAllowedRemoteUrl,
@@ -68,7 +69,7 @@ type AttachmentOperation = {
 };
 const assertAttachmentOwner = (operation: AttachmentOperation) => {
   if (operation.generation !== privateDownloadGeneration) {
-    throw new Error('ACCOUNT_SESSION_CHANGED');
+    throw new Error(ACCOUNT_SESSION_CHANGED);
   }
   assertAccountSessionBoundary(operation.boundary);
 };

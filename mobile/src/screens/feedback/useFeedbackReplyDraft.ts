@@ -1,3 +1,7 @@
+import {
+  isAccountChangedDuringRequest,
+  ACCOUNT_CHANGED_DURING_REQUEST,
+} from '../../services/accountSessionErrors';
 import {useCallback, useEffect, useRef, useState} from 'react';
 
 import {
@@ -157,7 +161,7 @@ export const useFeedbackReplyDraft = (
         assertAccountSessionBoundary(captured);
         if (!stillOwnsSnapshot()) throw new Error('OBSOLETE_REPLY_DRAFT');
         if (captured.scope !== candidate.scope)
-          throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+          throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
         return captured;
       });
       const operation = (async () => {
@@ -168,10 +172,7 @@ export const useFeedbackReplyDraft = (
         } catch (error) {
           if (
             stillOwnsSnapshot() &&
-            !(
-              error instanceof Error &&
-              error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-            )
+            !isAccountChangedDuringRequest(error)
           )
             publish(candidate, {saveError: true});
           return false;
@@ -355,7 +356,7 @@ export const useFeedbackReplyDraft = (
       boundary: AccountSessionBoundary,
     ) => {
       if (boundary.scope !== submission.owner.scope)
-        throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+        throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
       return persist(submission.owner, submission.snapshot, boundary);
     },
     acceptSubmission: (

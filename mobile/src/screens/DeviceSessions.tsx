@@ -1,3 +1,4 @@
+import {isAccountChangedDuringRequest} from '../services/accountSessionErrors';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {
   captureScopedBoundary,
@@ -251,10 +252,7 @@ export default function DeviceSessions() {
               }
             } catch (requestError) {
               if (ownsRevocationPresentation(owner)) {
-                if (
-                  requestError instanceof Error &&
-                  requestError.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-                ) {
+                if (isAccountChangedDuringRequest(requestError)) {
                   setSessions([]);
                 } else {
                   Alert.alert('لم يتم تسجيل الخروج', learnerCopy.retryLater);
@@ -308,10 +306,7 @@ export default function DeviceSessions() {
               }
             } catch (requestError) {
               if (ownsRevocationPresentation(owner)) {
-                if (
-                  requestError instanceof Error &&
-                  requestError.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-                ) {
+                if (isAccountChangedDuringRequest(requestError)) {
                   setSessions([]);
                 } else {
                   Alert.alert('لم يتم تسجيل الخروج', learnerCopy.retryLater);

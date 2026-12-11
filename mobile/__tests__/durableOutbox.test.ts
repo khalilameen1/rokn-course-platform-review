@@ -265,31 +265,34 @@ describe('durable outbox engine', () => {
     expect(await queue.list({boundary: owner})).toHaveLength(1);
   });
 
-  it('classifies thrown errors and propagates account changes untouched', async () => {
-    const queue = createDurableOutbox<number>(
-      policy({
-        classify: error =>
-          (error as {status?: number}).status === 422 ? 'drop' : 'retry',
-      }),
-    );
-    await queue.enqueue('invalid', 1, {boundary: owner});
-    await queue.enqueue('moved', 2, {boundary: owner});
+  it.each(['ACCOUNT_CHANGED_DURING_REQUEST', 'ACCOUNT_SESSION_CHANGED'])(
+    'propagates %s without consuming the outbox record',
+    async ownershipError => {
+      const queue = createDurableOutbox<number>(
+        policy({
+          classify: error =>
+            (error as {status?: number}).status === 422 ? 'drop' : 'retry',
+        }),
+      );
+      await queue.enqueue('invalid', 1, {boundary: owner});
+      await queue.enqueue('moved', 2, {boundary: owner});
 
-    await expect(
-      queue.flush({
-        boundary: owner,
-        deliver: async item => {
-          if (item.id === 'invalid') {
-            throw Object.assign(new Error('INVALID'), {status: 422});
-          }
-          throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
-        },
-      }),
-    ).rejects.toThrow('ACCOUNT_CHANGED_DURING_REQUEST');
+      await expect(
+        queue.flush({
+          boundary: owner,
+          deliver: async item => {
+            if (item.id === 'invalid') {
+              throw Object.assign(new Error('INVALID'), {status: 422});
+            }
+            throw new Error(ownershipError);
+          },
+        }),
+      ).rejects.toThrow(ownershipError);
 
-    const left = await queue.list({boundary: owner});
-    expect(left.map(item => [item.id, item.attempts])).toEqual([['moved', 0]]);
-  });
+      const left = await queue.list({boundary: owner});
+      expect(left.map(item => [item.id, item.attempts])).toEqual([['moved', 0]]);
+    },
+  );
 
   it('rethrows a foreground failure after recording its classification', async () => {
     const queue = createDurableOutbox<number>(policy({classify: () => 'keep'}));

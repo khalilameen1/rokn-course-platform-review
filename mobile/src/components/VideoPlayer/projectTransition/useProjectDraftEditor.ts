@@ -1,4 +1,7 @@
 import {
+  ACCOUNT_CHANGED_DURING_REQUEST,
+} from '../../../services/accountSessionErrors';
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -164,7 +167,7 @@ export const useProjectDraftEditor = ({
         if (generation !== hydrationGeneration.current) return null;
         // A retry may renew a session for the same account, never adopt another.
         if (ownerBoundary && ownerBoundary.scope !== boundary.scope)
-          throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+          throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
         assertAccountSessionBoundary(boundary);
         lifecycle.boundary = boundary;
         return loadProjectSubmissionDraft(projectId, boundary);

@@ -1,3 +1,6 @@
+import {
+  isAccountChangedDuringRequest,
+} from '../../../services/accountSessionErrors';
 import {canUpgradeCourseCertificate} from '../../../components/VideoPlayer/courseEntitlements';
 import {useFocusEffect, useIsFocused} from '@react-navigation/native';
 import {useCallback, useEffect, useId, useRef, useState} from 'react';
@@ -355,10 +358,7 @@ export function useCertificatesController(
       }
     } catch (error: unknown) {
       if (isCurrent()) {
-        if (
-          error instanceof Error &&
-          error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-        ) {
+        if (isAccountChangedDuringRequest(error)) {
           return;
         }
         setLoadError('تعذّر التحقق من شهاداتك الآن\nشهاداتك محفوظة');
@@ -843,10 +843,7 @@ export function useCertificatesController(
       }
     } catch (error: unknown) {
       if (!ownsIssue(flight, identityKey)) return;
-      if (
-        error instanceof Error &&
-        error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-      ) {
+      if (isAccountChangedDuringRequest(error)) {
         return;
       }
       Alert.alert(
@@ -903,10 +900,7 @@ export function useCertificatesController(
       }
     } catch (error: unknown) {
       if (!ownsIssue(flight, identityKey)) return;
-      if (
-        error instanceof Error &&
-        error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-      ) {
+      if (isAccountChangedDuringRequest(error)) {
         return;
       }
       Alert.alert(

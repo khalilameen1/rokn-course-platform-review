@@ -1,3 +1,4 @@
+import {isAccountSessionBoundaryError} from './accountSessionErrors';
 import {Platform} from 'react-native';
 import {isOutboxIndex, readOutboxRows, writeOutboxRows} from './outboxRows';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -169,16 +170,9 @@ type OwnerOptions = {boundary?: AccountSessionBoundary};
 
 const DEVICE_SCOPE = 'device';
 const MAX_REDELIVERIES = 3;
-const ABORT_CODES = new Set([
-  'ACCOUNT_CHANGED_DURING_REQUEST',
-  'ACCOUNT_SESSION_CHANGED',
-]);
 
 let locks = createKeyedAsyncQueue();
 let flights = new Map<string, {epoch?: number; promise: Promise<unknown>}>();
-
-export const isOutboxAbort = (error: unknown) =>
-  error instanceof Error && ABORT_CODES.has(error.message);
 
 /** Full jitter: uniform in [0, min(cap, base * 2^(attempt-1))). */
 export const durableOutboxBackoffMs = (
@@ -627,7 +621,7 @@ export const createDurableOutbox = <T, Ref = unknown>(
     try {
       return {delivery: normalizeDelivery(await deliver(item))};
     } catch (error) {
-      if (isOutboxAbort(error)) throw error;
+      if (isAccountSessionBoundaryError(error)) throw error;
       return {
         delivery: {outcome: classify ? classify(error) : 'retry'},
         error,
@@ -729,7 +723,7 @@ export const createDurableOutbox = <T, Ref = unknown>(
       try {
         outcome = await deliverBatch(eligible.map(item => item.payload));
       } catch (error) {
-        if (isOutboxAbort(error)) throw error;
+        if (isAccountSessionBoundaryError(error)) throw error;
         outcome = classify ? classify(error) : 'retry';
       }
       report.attempted = eligible.length;
@@ -768,7 +762,9 @@ export const createDurableOutbox = <T, Ref = unknown>(
       } catch (error) {
         // A final remote decision whose local retirement failed keeps the
         // same id for an idempotent replay; it does not fail the pass.
-        if (!terminal(delivery.outcome) || isOutboxAbort(error)) throw error;
+        if (!terminal(delivery.outcome) || isAccountSessionBoundaryError(error)) {
+          throw error;
+        }
       }
       report.results.push({
         item: current,

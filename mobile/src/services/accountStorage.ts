@@ -1,3 +1,4 @@
+import {ACCOUNT_CHANGED_DURING_REQUEST} from './accountSessionErrors';
 import {STORE_RECONCILIATION_KEY} from './financialRecoveryKeys';
 import {
   RECEIPTS_KEY,
@@ -151,7 +152,7 @@ export const captureAccountSessionBoundary =
     );
     const boundary = {epoch: snapshot.epoch, scope};
     if (!accountBoundaryStillMatches(boundary)) {
-      throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+      throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
     }
     return boundary;
   };
@@ -160,7 +161,7 @@ export const assertAccountSessionBoundary = (
   boundary: AccountSessionBoundary,
 ) => {
   if (!accountBoundaryStillMatches(boundary)) {
-    throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+    throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
   }
 };
 

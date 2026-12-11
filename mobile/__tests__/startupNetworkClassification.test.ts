@@ -49,6 +49,13 @@ describe('startup network failure classification', () => {
     expect(
       networkFailureKind(new Error('ACCOUNT_CHANGED_DURING_REQUEST')),
     ).toBe('cancelled');
+    expect(networkFailureKind({code: 'ACCOUNT_SESSION_CHANGED'})).toBe('cancelled');
+    expect(
+      networkFailureKind(new Error('old ACCOUNT_SESSION_CHANGED operation')),
+    ).toBe('cancelled');
+    expect(
+      networkFailureKind({status: 503, data: {code: 'NOT_ACCOUNT_SESSION_CHANGED'}}),
+    ).toBe('maintenance');
     expect(
       friendlyNetworkMessage(
         new Error('ACCOUNT_CHANGED_DURING_REQUEST'),

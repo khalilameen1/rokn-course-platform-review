@@ -1,3 +1,6 @@
+import {
+  isAccountChangedDuringRequest,
+} from '../../../services/accountSessionErrors';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {Alert} from 'react-native';
 import {
@@ -27,7 +30,6 @@ import {
 import {learnerErrorMessage} from '../../../utils/errorPayload';
 import {portfolioAction, portfolioMediaSlots} from '../portfolioState';
 import {
-  isPortfolioAccountChangedError,
   sortPortfolioProjects,
   type Project,
 } from './portfolioModel';
@@ -155,7 +157,7 @@ export const usePortfolioProjectDetails = ({
           mountedRef.current &&
           detailGenerationRef.current === generation &&
           selectedRef.current?.id === projectId &&
-          !isPortfolioAccountChangedError(error)
+          !isAccountChangedDuringRequest(error)
         )
           setPendingUploads({
             projectId,
@@ -352,7 +354,7 @@ export const usePortfolioProjectDetails = ({
         setEditing(false);
       }
     } catch (error: unknown) {
-      if (!isPortfolioAccountChangedError(error) && mountedRef.current) {
+      if (!isAccountChangedDuringRequest(error) && mountedRef.current) {
         Alert.alert(
           'تعذّر حفظ التعديل',
           learnerErrorMessage(error, `مشروعك متغيرش\n${learnerCopy.retry}`),
@@ -400,7 +402,7 @@ export const usePortfolioProjectDetails = ({
         if (patch.featured !== undefined && mountedRef.current)
           setLibraryProjects(sortPortfolioProjects);
       } catch (error: unknown) {
-        if (!isPortfolioAccountChangedError(error) && mountedRef.current) {
+        if (!isAccountChangedDuringRequest(error) && mountedRef.current) {
           Alert.alert(
             failureTitle,
             learnerErrorMessage(error, `مشروعك متغيرش\n${learnerCopy.retry}`),
@@ -484,7 +486,7 @@ export const usePortfolioProjectDetails = ({
         assertAccountSessionBoundary(boundary);
         refresh = true;
       } catch (error: unknown) {
-        if (!isPortfolioAccountChangedError(error) && mountedRef.current) {
+        if (!isAccountChangedDuringRequest(error) && mountedRef.current) {
           refresh = true;
           Alert.alert('تعذّر تغيير الترتيب', learnerErrorMessage(error, learnerCopy.retry));
         }
@@ -528,7 +530,7 @@ export const usePortfolioProjectDetails = ({
         );
       }
     } catch (error: unknown) {
-      if (!isPortfolioAccountChangedError(error) && mountedRef.current) {
+      if (!isAccountChangedDuringRequest(error) && mountedRef.current) {
         Alert.alert(
           'تعذّر إتمام المشروع',
           learnerErrorMessage(error, learnerCopy.retry),
@@ -588,7 +590,7 @@ export const usePortfolioProjectDetails = ({
                 if (selectedRef.current?.id === current.id) closeProject();
               } catch (error: unknown) {
                 if (
-                  !isPortfolioAccountChangedError(error) &&
+                  !isAccountChangedDuringRequest(error) &&
                   mountedRef.current
                 ) {
                   Alert.alert(
@@ -663,7 +665,7 @@ export const usePortfolioProjectDetails = ({
                   }
                 } catch (error) {
                   if (
-                    !isPortfolioAccountChangedError(error) &&
+                    !isAccountChangedDuringRequest(error) &&
                     mountedRef.current
                   ) {
                     Alert.alert(

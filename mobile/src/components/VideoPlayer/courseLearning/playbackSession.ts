@@ -1,3 +1,4 @@
+import {ACCOUNT_SESSION_CHANGED} from '../../../services/accountSessionErrors';
 import {LRUCache} from 'lru-cache';
 import {payload as decodePayload, isApiRecord} from '../../../services/api/responseDecoding';
 import {notifyWalletSettlement} from '../../../services/walletSettlement';
@@ -82,7 +83,7 @@ let runtimeGeneration = 0;
 
 const assertOwner = (generation: number, boundary: AccountSessionBoundary) => {
   if (generation !== runtimeGeneration) {
-    throw new Error('ACCOUNT_SESSION_CHANGED');
+    throw new Error(ACCOUNT_SESSION_CHANGED);
   }
   assertAccountSessionBoundary(boundary);
 };

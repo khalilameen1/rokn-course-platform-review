@@ -1,3 +1,4 @@
+import {isAccountChangedDuringRequest} from '../../services/accountSessionErrors';
 import {useCallback, useRef, useState, type RefObject} from 'react';
 import {Alert} from 'react-native';
 import {launchImageLibrary} from 'react-native-image-picker';
@@ -95,10 +96,7 @@ export function useAccountAvatarDraft({
       }
     } catch (error: unknown) {
       discardAvatar(cachedSelection);
-      if (
-        error instanceof Error &&
-        error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-      )
+      if (isAccountChangedDuringRequest(error))
         return;
       if (ownsSelection()) {
         showMediaPickerFailure(

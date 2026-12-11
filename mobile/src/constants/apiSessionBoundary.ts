@@ -1,3 +1,4 @@
+import {ACCOUNT_CHANGED_DURING_REQUEST} from '../services/accountSessionErrors';
 import type {AxiosRequestConfig} from 'axios';
 import {extractApiToken} from '../services/accountStorage';
 import {loadSecureSession, peekSecureSession} from '../services/secureSession';
@@ -37,7 +38,7 @@ export const assertResponseStillBelongsToSession = async (
     activeSnapshot.epoch !== requestEpoch &&
     !guestRestoreSettledWithoutAnAccount
   ) {
-    throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+    throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
   }
   if (!requestToken) return;
   if (
@@ -51,7 +52,7 @@ export const assertResponseStillBelongsToSession = async (
       : await loadSecureSession().catch(() => null),
   );
   if (activeToken !== requestToken) {
-    throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+    throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
   }
 };
 

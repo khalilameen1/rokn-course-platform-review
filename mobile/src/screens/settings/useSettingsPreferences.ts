@@ -1,3 +1,4 @@
+import {isAccountChangedDuringRequest} from '../../services/accountSessionErrors';
 import {
   defaultReminderHour,
   reminderHours,
@@ -571,10 +572,7 @@ export const useSettingsPreferences = ({
       )
       .then(() => true)
       .catch(error => {
-        if (
-          error instanceof Error &&
-          error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-        ) {
+        if (isAccountChangedDuringRequest(error)) {
           if (failureOwner === 'primer') throw error;
           return false;
         }
@@ -705,10 +703,7 @@ export const useSettingsPreferences = ({
         }
       })
       .catch(async error => {
-        if (
-          error instanceof Error &&
-          error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-        )
+        if (isAccountChangedDuringRequest(error))
           return;
         if (mutationBoundary) {
           try {

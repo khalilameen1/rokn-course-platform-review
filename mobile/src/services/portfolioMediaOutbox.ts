@@ -1,3 +1,4 @@
+import {ACCOUNT_CHANGED_DURING_REQUEST} from './accountSessionErrors';
 import {z} from 'zod';
 import {
   assertAccountSessionBoundary,
@@ -90,7 +91,7 @@ const ownerKey = (
   assertAccountSessionBoundary(boundary);
   const expected = portfolioMediaOutbox.storageKey(boundary);
   if (supplied && supplied !== expected) {
-    throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+    throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
   }
   return expected;
 };

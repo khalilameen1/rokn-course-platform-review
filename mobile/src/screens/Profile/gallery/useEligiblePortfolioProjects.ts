@@ -1,3 +1,6 @@
+import {
+  ACCOUNT_CHANGED_DURING_REQUEST,
+} from '../../../services/accountSessionErrors';
 import {useInfiniteQuery} from '@tanstack/react-query';
 import {useMemo} from 'react';
 import type {AccountSessionBoundary} from '../../../services/accountStorage';
@@ -20,7 +23,7 @@ export function useEligiblePortfolioProjects(editor: PortfolioEditorVisit | null
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     queryFn: async ({pageParam, signal}) => {
-      if (!editor) throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+      if (!editor) throw new Error(ACCOUNT_CHANGED_DURING_REQUEST);
       const {owner, sourceId} = editor;
       const page = await getEligibleProjectPage(owner, {page: pageParam, signal});
       let source: EligibleProject | undefined;

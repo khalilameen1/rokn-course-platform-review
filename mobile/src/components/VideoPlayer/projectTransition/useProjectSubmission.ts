@@ -1,3 +1,6 @@
+import {
+  isAccountChangedDuringRequest,
+} from '../../../services/accountSessionErrors';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Alert, NativeModules, Platform} from 'react-native';
 
@@ -528,8 +531,8 @@ export const useProjectSubmission = ({
     } catch (error: unknown) {
       await Promise.all(cached.map(removeLearnerDraftFile));
       if (!ownsPicker()) return;
+      if (isAccountChangedDuringRequest(error)) return;
       const code = error instanceof Error ? error.message : '';
-      if (code === 'ACCOUNT_CHANGED_DURING_REQUEST') return;
       if (code === 'LEARNER_DRAFT_STORAGE_FULL') {
         Alert.alert(
           'اكتملت مساحة الملفات المعلّقة',

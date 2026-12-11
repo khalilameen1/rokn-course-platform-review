@@ -1,3 +1,4 @@
+import {isAccountChangedDuringRequest} from '../../services/accountSessionErrors';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {
   useAccountQueryScope,
@@ -256,10 +257,7 @@ export const useFeedbackCases = (
         mountedRef.current &&
         generation === replyGenerationRef.current &&
         dataOwnerRef.current === ownerIdentity &&
-        !(
-          replyFailure instanceof Error &&
-          replyFailure.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-        )
+        !isAccountChangedDuringRequest(replyFailure)
       ) {
         setReplyError(`تعذّر تأكيد وصول الرد\n${learnerCopy.retry}\nنصك محفوظ`);
       }

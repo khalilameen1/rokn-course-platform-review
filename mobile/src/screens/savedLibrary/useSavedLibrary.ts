@@ -1,3 +1,4 @@
+import {isAccountChangedDuringRequest} from '../../services/accountSessionErrors';
 import {accountSessionQuery} from '../../services/query/accountSessionQuery';
 import {useFocusEffect} from '@react-navigation/native';
 import {
@@ -66,9 +67,6 @@ type InterruptedReads = {lists: boolean; folders: boolean};
 
 const EMPTY_FOLDERS: SavedFolderOption[] = [];
 const NO_ROWS: SavedLesson[] = [];
-
-const isAccountChange = (error: unknown) =>
-  error instanceof Error && error.message === 'ACCOUNT_CHANGED_DURING_REQUEST';
 
 const ownsSavedWrite = (
   scope: string | null,
@@ -709,7 +707,7 @@ export function useSavedLibrary(initialFolderId?: string) {
     !readingFirstPage &&
     lessons.isError &&
     !lessons.isFetchNextPageError &&
-    !isAccountChange(lessonsError) &&
+    !isAccountChangedDuringRequest(lessonsError) &&
     responseStatus(lessonsError) !== 404;
   let error = '';
   if (scopeFailed) {
@@ -732,7 +730,7 @@ export function useSavedLibrary(initialFolderId?: string) {
     signedIn &&
     folders.isError &&
     !folders.isFetching &&
-    !isAccountChange(folders.error)
+    !isAccountChangedDuringRequest(folders.error)
       ? 'تعذّر تحديث القوائم\nالمحفوظات ما زالت موجودة'
       : '';
   const loadMoreError =

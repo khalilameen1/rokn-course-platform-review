@@ -1,3 +1,6 @@
+import {
+  isAccountChangedDuringRequest,
+} from '../../../services/accountSessionErrors';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {loadProjectFeedbackThread} from '../../../services/courseLearningApi';
 import {observeProjectRead} from './observeProjectRead';
@@ -217,10 +220,7 @@ export const useProjectFeedbackThread = ({
         }
       } catch (caught) {
         if (!ownsThread(signal)) return false;
-        if (
-          caught instanceof Error &&
-          caught.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-        ) {
+        if (isAccountChangedDuringRequest(caught)) {
           setReadError('');
           setHydrating(false);
           finishRetry();

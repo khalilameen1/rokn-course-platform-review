@@ -1,3 +1,6 @@
+import {
+  isAccountChangedDuringRequest,
+} from '../../../services/accountSessionErrors';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {Dispatch, SetStateAction} from 'react';
 import {
@@ -91,11 +94,7 @@ export const useCourseRating = ({
           : await rateCourse(courseId, value, version);
         if (ownsRatingVisit()) updateCourse(result);
       } catch (error) {
-        if (
-          !ownsRatingVisit() ||
-          (error instanceof Error &&
-            error.message === 'ACCOUNT_CHANGED_DURING_REQUEST')
-        ) {
+        if (!ownsRatingVisit() || isAccountChangedDuringRequest(error)) {
           return;
         }
         const fresh = await getCourseDetails(courseId).catch(() => null);

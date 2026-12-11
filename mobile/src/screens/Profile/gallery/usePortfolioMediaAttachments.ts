@@ -1,3 +1,6 @@
+import {
+  isAccountChangedDuringRequest,
+} from '../../../services/accountSessionErrors';
 import {useCallback} from 'react';
 import {Alert} from 'react-native';
 import {launchImageLibrary, type MediaType} from 'react-native-image-picker';
@@ -24,7 +27,6 @@ import {learnerErrorMessage} from '../../../utils/errorPayload';
 import {secureRandomUuid} from '../../../utils/secureRandom';
 import {portfolioMediaSlots} from '../portfolioState';
 import {
-  isPortfolioAccountChangedError,
   PORTFOLIO_PICKER_IMAGE_OPTIONS,
 } from './portfolioModel';
 import type {usePortfolioProjectSelection} from './usePortfolioProjectSelection';
@@ -177,7 +179,7 @@ export function usePortfolioMediaAttachments({
         flight,
       );
     } catch (error) {
-      if (!isPortfolioAccountChangedError(error) && mountedRef.current) {
+      if (!isAccountChangedDuringRequest(error) && mountedRef.current) {
         if (showPortfolioUploadGate(error, onSubscriptions, closeSelection))
           return;
         Alert.alert(
@@ -257,7 +259,7 @@ export function usePortfolioMediaAttachments({
         flight,
       );
     } catch (error: unknown) {
-      if (!isPortfolioAccountChangedError(error) && mountedRef.current) {
+      if (!isAccountChangedDuringRequest(error) && mountedRef.current) {
         if (showPortfolioUploadGate(error, onSubscriptions, closeSelection))
           return;
         Alert.alert(

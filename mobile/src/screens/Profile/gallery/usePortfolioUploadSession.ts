@@ -1,8 +1,10 @@
+import {
+  isAccountChangedDuringRequest,
+} from '../../../services/accountSessionErrors';
 import {useCallback, useRef, useState} from 'react';
 import {Alert} from 'react-native';
 import type {AccountSessionBoundary} from '../../../services/accountStorage';
 import {pausePortfolioMediaDelivery} from '../../../services/portfolioMediaDelivery';
-import {isPortfolioAccountChangedError} from './portfolioModel';
 import {learnerCopy} from '../../../constants/learnerCopy';
 
 /** Presentation owner for one explicitly started/resumed project's transfer. */
@@ -34,7 +36,7 @@ export const usePortfolioUploadSession = (
         if (
           mountedRef.current &&
           ownerRef.current === owner &&
-          !isPortfolioAccountChangedError(error)
+          !isAccountChangedDuringRequest(error)
         ) {
           Alert.alert('تعذّر إيقاف الرفع', `الرفع مستمر\n${learnerCopy.retry}`);
         }
