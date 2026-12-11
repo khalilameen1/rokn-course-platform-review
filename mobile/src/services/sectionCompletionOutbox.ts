@@ -1,10 +1,10 @@
+import {createSingleFlight} from '../utils/singleFlight';
 import {httpFailureCode} from '../constants/apiHttpError';
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
 } from './accountStorage';
-import {roknCalendarDay} from '../constants/roknCalendar';
 import {completeCourseSection} from './api/learningProgress';
 import {createDurableOutbox, type DurableOutboxOutcome} from './durableOutbox';
 import {updatePlayerStateForScope} from './learningPlayerState';
@@ -17,7 +17,7 @@ import {hasSession} from './roknApi';
  */
 type SectionCompletion = {courseId: string; sectionId: string};
 
-const flights = new Map<string, Promise<DurableOutboxOutcome>>();
+const flights = createSingleFlight<DurableOutboxOutcome>();
 let runtimeGeneration = 0;
 
 const responseStatus = (error: unknown): number | null => {
@@ -95,16 +95,17 @@ const deliver = (
   completion: SectionCompletion,
   boundary: AccountSessionBoundary,
   generation: number,
+  confirmedByPlayback?: (boundary: AccountSessionBoundary) => boolean,
 ): Promise<DurableOutboxOutcome> => {
   assertOwner(generation, boundary);
   const key = `${boundary.scope}:${boundary.epoch}:${completionId(completion)}`;
-  const existing = flights.get(key);
-  if (existing) return existing;
-  const flight = (async (): Promise<DurableOutboxOutcome> => {
+  return flights(key, async (): Promise<DurableOutboxOutcome> => {
     if (!(await hasSession())) return 'keep';
     assertOwner(generation, boundary);
     try {
-      await completeCourseSection(completion.courseId, completion.sectionId);
+      if (!confirmedByPlayback?.(boundary)) {
+        await completeCourseSection(completion.courseId, completion.sectionId);
+      }
     } catch (error) {
       assertOwner(generation, boundary);
       return sectionCompletionOutbox.policy.classify!(error);
@@ -119,21 +120,17 @@ const deliver = (
         completedSections: Array.from(
           new Set([...state.completedSections, completion.sectionId]),
         ),
-        activityDays: [...state.activityDays, roknCalendarDay()],
       }),
       boundary,
     ).catch(() => undefined);
     return 'ack';
-  })().finally(() => {
-    if (flights.get(key) === flight) flights.delete(key);
   });
-  flights.set(key, flight);
-  return flight;
 };
 
 export const markSectionComplete = async (
   courseId: string,
   sectionId: string,
+  confirmedByPlayback?: (boundary: AccountSessionBoundary) => boolean,
 ): Promise<boolean> => {
   const generation = runtimeGeneration;
   const boundary = await captureAccountSessionBoundary();
@@ -141,7 +138,7 @@ export const markSectionComplete = async (
   const id = completionId(completion);
   let outcome: DurableOutboxOutcome;
   try {
-    outcome = await deliver(completion, boundary, generation);
+    outcome = await deliver(completion, boundary, generation, confirmedByPlayback);
   } catch {
     return false;
   }
@@ -185,5 +182,5 @@ export const retryPendingSectionCompletions = async () => {
 
 export const resetSectionCompletionRuntime = () => {
   runtimeGeneration += 1;
-  flights.clear();
+  flights.cache.clear?.();
 };

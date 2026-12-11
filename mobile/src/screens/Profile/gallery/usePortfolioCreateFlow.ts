@@ -702,7 +702,7 @@ export const usePortfolioCreateFlow = ({
           'اختر صورة أو فيديو آخر ثم أضفه إلى المشروع',
         );
       }
-      if (!interrupted && !paused) {
+      if (!interrupted && !paused && !discardedFiles) {
         try {
           await finalizeAfterUpload(item.id, boundary);
         } catch (error) {
@@ -712,7 +712,7 @@ export const usePortfolioCreateFlow = ({
           if (mountedRef.current) {
             Alert.alert(
               'اكتمل رفع المشروع',
-              'تعذّر تجهيزه للمشاركة\nافتحه واضغط إتمام المشروع',
+              'تعذّر تجهيزه للمشاركة\nافتحه واضغط نشر العمل',
             );
           }
         }

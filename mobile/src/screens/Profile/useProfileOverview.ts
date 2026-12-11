@@ -17,7 +17,6 @@ import {
 } from '../../services/query/profileQueries';
 import {accountQueryKeys} from '../../services/query/queryKeys';
 import {trustedPortfolioShareUrl} from '../../services/publicLinks';
-import {type PortfolioProfile} from '../../services/roknApi';
 import {shareOnce} from '../../services/systemActions';
 import type {RootState} from '../../store/store';
 import {portfolioSharingNotice} from './portfolioState';
@@ -46,7 +45,6 @@ export function useProfileOverview() {
     useAccountQueryScope(identityKey);
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
-  const keys = useMemo(() => accountQueryKeys(scope), [scope]);
   const mountedRef = useRef(true);
   const shareCheckRef = useRef<symbol | null>(null);
   const hasShareablePortfolioRef = useRef(false);
@@ -219,33 +217,17 @@ export function useProfileOverview() {
       const hadWork = hasShareablePortfolioRef.current;
       hasShareablePortfolioRef.current = available;
       setHasShareablePortfolio(available);
-      // Gallery changes include edits to an already completed project. Its old
-      // approval must not survive just because the number of projects is
-      // equal: the status read starts over and shows nothing until it answers.
-      if ((available || hadWork) && scopeRef.current !== null) {
+      if (available !== hadWork && scopeRef.current !== null) {
         setShareStatusError('');
-        void client
-          .resetQueries({
-            queryKey: accountQueryKeys(scopeRef.current).portfolioProfile(),
-            exact: true,
+        const owner = scopeRef.current;
+        const query = {queryKey: accountQueryKeys(owner).portfolioProfile(), exact: true};
+        // Invalidating alone joins an unfinished first read from before the edit.
+        void client.cancelQueries(query)
+          .then(() => {
+            if (mountedRef.current && scopeRef.current === owner) return client.invalidateQueries(query);
           })
           .catch(() => undefined);
       }
-    },
-    [client],
-  );
-
-  // A saved profile response is authoritative; older in-flight reads lose.
-  const applyPortfolioProfile = useCallback(
-    (profile: PortfolioProfile) => {
-      const owner = scopeRef.current;
-      if (owner === null) return;
-      const queryKey = accountQueryKeys(owner).portfolioProfile();
-      void client.cancelQueries({queryKey, exact: true}).then(() => {
-        if (scopeRef.current !== owner) return;
-        client.setQueryData<PortfolioProfile>(queryKey, profile);
-        setShareStatusError('');
-      });
     },
     [client],
   );
@@ -315,7 +297,6 @@ export function useProfileOverview() {
     portfolioSharingSuspended,
     portfolioSharingNotice: sharingNoticeText,
     publicPortfolioUrl,
-    applyPortfolioProfile,
     refreshPortfolioShareUrl,
     retry,
     role,

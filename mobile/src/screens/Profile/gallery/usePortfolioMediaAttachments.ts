@@ -27,7 +27,6 @@ import {
   isPortfolioAccountChangedError,
   PORTFOLIO_PICKER_IMAGE_OPTIONS,
 } from './portfolioModel';
-import type {usePortfolioPublication} from './usePortfolioPublication';
 import type {usePortfolioProjectSelection} from './usePortfolioProjectSelection';
 import type {PortfolioUploadProgress} from '../../../services/portfolioUploadProgress';
 import type {usePortfolioUploadSession} from './usePortfolioUploadSession';
@@ -36,9 +35,6 @@ import {learnerCopy} from '../../../constants/learnerCopy';
 type Options = {
   selection: ReturnType<typeof usePortfolioProjectSelection>;
   uploadSession: ReturnType<typeof usePortfolioUploadSession>;
-  finalizeAfterUpload: ReturnType<
-    typeof usePortfolioPublication
-  >['finalizeAfterUpload'];
   captureBoundary: () => Promise<AccountSessionBoundary>;
   onSubscriptions?: PortfolioSubscriptionAction;
   mountedRef: React.RefObject<boolean>;
@@ -55,7 +51,6 @@ type Options = {
 export function usePortfolioMediaAttachments({
   selection,
   uploadSession,
-  finalizeAfterUpload,
   captureBoundary,
   onSubscriptions,
   mountedRef,
@@ -72,7 +67,6 @@ export function usePortfolioMediaAttachments({
     applyUploadedMedia,
     closeSelection,
     detailGenerationRef,
-    reconcileProject,
     selectedRef,
   } = selection;
   const {begin: beginUpload, end: endUpload} = uploadSession;
@@ -146,24 +140,6 @@ export function usePortfolioMediaAttachments({
           'لم تُرفع بعض الملفات',
           `اختر صورة أو فيديو آخر و${learnerCopy.retry}`,
         );
-      if (!interrupted && !paused) {
-        try {
-          await finalizeAfterUpload(projectId, boundary, {
-            ownsMutation: true,
-          });
-        } catch (error) {
-          if (isPortfolioAccountChangedError(error)) throw error;
-          await reconcileProject(projectId, boundary, generation).catch(
-            () => undefined,
-          );
-          assertAccountSessionBoundary(boundary);
-          if (mountedRef.current)
-            Alert.alert(
-              'اكتمل رفع الملفات',
-              'تعذّر تجهيز المشروع للمشاركة\nاضغط إتمام المشروع',
-            );
-        }
-      }
     },
     [
       beginUpload,
@@ -172,11 +148,8 @@ export function usePortfolioMediaAttachments({
       endUpload,
       applyUploadedMedia,
       detailGenerationRef,
-      finalizeAfterUpload,
       mountedRef,
       ownsSelectedUpload,
-      reconcileProject,
-      selectedRef,
     ],
   );
 

@@ -1,3 +1,4 @@
+import {createKeyedAsyncQueue} from '../../../utils/keyedAsyncQueue';
 import {listSavedFolders} from '../../../services/api/savedFolders';
 import {
   readSavedFolderIndex,
@@ -12,7 +13,8 @@ import {hasSession} from '../../../services/roknApi';
 import {queryClient} from '../../../services/query/queryClient';
 import {accountQueryKeys} from '../../../services/query/queryKeys';
 import {settleWithin} from '../../../utils/settleWithin';
-import {createSingleFlight, ownerKey} from './savedCollectionConcurrency';
+import {createSingleFlight} from '../../../utils/singleFlight';
+import {ownerKey} from './savedCollectionConcurrency';
 import {acceptRemoteCacheRepair} from './savedCollectionCacheRepair';
 import {valueAsString} from './shared';
 
@@ -25,7 +27,7 @@ type SavedFolderDto = {
 
 const folderListFlights = createSingleFlight<SavedFolderOption[]>();
 const folderListRevisions = new Map<string, number>();
-const folderCacheWrites = new Map<string, Promise<void>>();
+const folderCacheWrites = createKeyedAsyncQueue();
 
 export const invalidateFolderList = (boundary: AccountSessionBoundary) => {
   const key = ownerKey(boundary);
@@ -58,6 +60,8 @@ export type SavedFolderOption = {
   imageUrl?: string;
   lessonsCount?: number;
 };
+
+import {withCreatedFolder} from './savedFolderNames';
 
 export {normalizedFolderName} from './savedFolderNames';
 
@@ -129,26 +133,11 @@ const writeLocalSavedFolders = async (
 ) => {
   // Serialize this existing cache only: a storage write already in progress
   // must finish before the later mutation repair or fresh read replaces it.
-  const previous = folderCacheWrites.get(accountScope) ?? Promise.resolve();
-  const write = previous
-    .catch(() => undefined)
-    .then(async () => {
-      if (isCurrent()) {
-        const folders =
-          typeof next === 'function'
-            ? next(await readLocalSavedFolders(accountScope))
-            : next;
-        if (!isCurrent()) return;
-        await writeSavedFolderIndex(accountScope, JSON.stringify(folders));
-      }
-    });
-  folderCacheWrites.set(accountScope, write);
-  try {
-    await write;
-  } finally {
-    if (folderCacheWrites.get(accountScope) === write)
-      folderCacheWrites.delete(accountScope);
-  }
+  await folderCacheWrites(accountScope, async () => {
+    if (!isCurrent()) return;
+    const folders = typeof next === 'function' ? next(await readLocalSavedFolders(accountScope)) : next;
+    if (isCurrent()) await writeSavedFolderIndex(accountScope, JSON.stringify(folders));
+  });
 };
 
 // The picker receives names and counts without covers. Keep the library's
@@ -206,10 +195,7 @@ export const cacheCreatedSavedFolder = (
   created: SavedFolderOption,
 ) =>
   acceptRemoteCacheRepair(boundary, () =>
-    writeLocalSavedFolders(boundary.scope, latest => [
-      ...latest.filter(item => item.id !== created.id),
-      created,
-    ]),
+    writeLocalSavedFolders(boundary.scope, latest => withCreatedFolder(latest, created)),
   );
 
 export const cacheDeletedSavedFolder = (
@@ -220,10 +206,25 @@ export const cacheDeletedSavedFolder = (
     current.filter(folder => folder.id !== folderId),
   );
 
+const readCachedFolderOptions = async (boundary: AccountSessionBoundary) => {
+  const revision = savedFolderRevision(boundary);
+  const folders = await settleWithin(
+    (async () => {
+      await folderCacheWrites.waitForPending(boundary.scope);
+      return readLocalSavedFolders(boundary.scope);
+    })(),
+    [],
+  );
+  assertAccountSessionBoundary(boundary);
+  return savedFolderRevision(boundary) === revision ? folders : [];
+};
+
 export const getSavedFolderOptions = async (options?: {
   requireFresh?: boolean;
+  cacheOnly?: boolean;
 }): Promise<SavedFolderOption[]> => {
   const accountBoundary = await captureAccountSessionBoundary();
+  if (options?.cacheOnly) return readCachedFolderOptions(accountBoundary);
   return loadSavedFolderOptions(accountBoundary, options?.requireFresh);
 };
 
@@ -267,14 +268,7 @@ const loadSavedFolderOptions = async (
       if (requireFresh || isSavedCollectionContractError(error)) throw error;
       // Bound the whole ordered read: timing out just its queue wait would let
       // a known-stale snapshot escape before the pending repair lands.
-      const cached = await settleWithin(
-        (async () => {
-          await folderCacheWrites.get(accountScope)?.catch(() => undefined);
-          return readLocalSavedFolders(accountScope);
-        })(),
-        [],
-      );
-      assertAccountSessionBoundary(accountBoundary);
+      const cached = await readCachedFolderOptions(accountBoundary);
       if (!isCurrent())
         return loadSavedFolderOptions(accountBoundary, requireFresh);
       if (cached.length) return cached;

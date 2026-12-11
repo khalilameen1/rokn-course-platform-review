@@ -1,4 +1,5 @@
 import {createSingleFlight} from '../../../utils/singleFlight';
+import {LRUCache} from 'lru-cache';
 import {serverNowMs} from '../../../utils/serverClock';
 import {AppState} from 'react-native';
 import {
@@ -46,7 +47,7 @@ let playbackRuntimeGeneration = 0;
 // Reserve enqueue order synchronously, before account/storage awaits. This
 // queue owns only write ordering, never network waits or a second retry clock.
 const evidenceWrites = createKeyedAsyncQueue();
-const closedSessions = new Set<string>();
+const closedSessions = new LRUCache<string, true>({max: 256});
 const evidenceWriteKey = (
   generation: number,
   lessonId: string,
@@ -349,12 +350,7 @@ const enqueueWatchHistory = async (
     assertWatchHistoryOwner(generation, owner);
   }
   if (context?.playbackSessionId && isTerminalWatchHistory(item.payload)) {
-    closedSessions.add(key);
-    while (closedSessions.size > 256) {
-      const oldest = closedSessions.values().next().value;
-      if (!oldest) break;
-      closedSessions.delete(oldest);
-    }
+    if (!closedSessions.has(key)) closedSessions.set(key, true);
   }
   return {key, item, owner, generation};
 };
@@ -410,7 +406,10 @@ export const flushPendingPlaybackPositions = async () => {
   );
 };
 
-const replayPending = async (boundary: AccountSessionBoundary, generation: number) => {
+const replayPending = async (
+  boundary: AccountSessionBoundary,
+  generation: number,
+) => {
   const pending = await playbackProgressOutbox.list({boundary});
   assertWatchHistoryOwner(generation, boundary);
   pending.forEach(item => {

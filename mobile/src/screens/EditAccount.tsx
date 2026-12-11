@@ -41,9 +41,17 @@ import {
 } from '../services/secureSession';
 import learnerName from '../config/contracts/learner_name.json';
 import portfolioText from '../config/contracts/portfolio_text.json';
-import {getProfile, hasSession, updateProfile} from '../services/roknApi';
+import {QueryObserver} from '@tanstack/react-query';
+import {queryClient} from '../services/query/queryClient';
+import {accountProfileQueryOptions} from '../services/query/profileQueries';
+import {hasSession, updateProfile} from '../services/roknApi';
 import type {RootState} from '../store/store';
-import {asRecord, learnerErrorMessage} from '../utils/errorPayload';
+import {
+  asRecord,
+  errorPayload,
+  errorStatus,
+  learnerErrorMessage,
+} from '../utils/errorPayload';
 import {useAccountAvatarDraft} from './settings/useAccountAvatarDraft';
 import {secureRandomUuid} from '../utils/secureRandom';
 import {DefaultAvatar} from '../components/ui/DefaultAvatar';
@@ -78,7 +86,9 @@ export default function EditAccount() {
   const identityKey = sessionIdentityKey(storedUser);
   const initial = sessionFields(user);
   const {control, getValues, reset} = useForm({
-    defaultValues: hasStoredToken ? initial : {...initial, portfolioHeadline: ''},
+    defaultValues: hasStoredToken
+      ? initial
+      : {...initial, portfolioHeadline: ''},
   });
   const nameInput = useController({control, name: 'name'});
   const headlineInput = useController({control, name: 'portfolioHeadline'});
@@ -176,10 +186,18 @@ export default function EditAccount() {
     setProfileRevision(0);
     setServerSession(null);
     profileBaselineRef.current = nextBaseline;
-  }, [identityKey, accountToken, storedUser, currentDraft, releaseDraft, reset]);
+  }, [
+    identityKey,
+    accountToken,
+    storedUser,
+    currentDraft,
+    releaseDraft,
+    reset,
+  ]);
 
   useEffect(() => {
     let active = true;
+    let unsubscribe: (() => void) | undefined;
     const readRevision = profileBaselineRef.current.profileRevision;
     void (async () => {
       if (active) setHydrationState('loading');
@@ -196,10 +214,15 @@ export default function EditAccount() {
         return;
       }
       const boundary = await captureAccountSessionBoundary();
-      const profileResult = await getProfile(boundary).then(
-        value => ({status: 'fulfilled' as const, value}),
-        reason => ({status: 'rejected' as const, reason}),
-      );
+      if (!active) return;
+      const observer = new QueryObserver(queryClient, {
+        ...accountProfileQueryOptions(boundary.scope),
+        enabled: false,
+      });
+      unsubscribe = observer.subscribe(() => {});
+      const result = await observer.refetch({throwOnError: true});
+      const profile = result.data;
+      if (!profile) return;
       assertAccountSessionBoundary(boundary);
       if (
         !active ||
@@ -209,31 +232,25 @@ export default function EditAccount() {
         // equal-revision GET must not replay over work typed after that commit.
         return;
       }
-      if (active && profileResult.status === 'fulfilled') {
-        const profile = profileResult.value;
-        profileBaselineRef.current = {
-          identityKey,
-          accountToken,
-          ...editableFields(profile),
-          avatar: profile.avatar || '',
-          profileRevision: profile.profileRevision,
-        };
-        reset(editableFields(profile));
-        setEmail(profile.email);
-        setAvatar(profile.avatar || '');
-        setProfileRevision(profile.profileRevision);
-      }
-      if (active) {
-        setHydrationState(
-          profileResult.status === 'fulfilled' ? 'ready' : 'error',
-        );
-      }
+      profileBaselineRef.current = {
+        identityKey,
+        accountToken,
+        ...editableFields(profile),
+        avatar: profile.avatar || '',
+        profileRevision: profile.profileRevision,
+      };
+      reset(editableFields(profile));
+      setEmail(profile.email);
+      setAvatar(profile.avatar || '');
+      setProfileRevision(profile.profileRevision);
+      setHydrationState('ready');
     })().catch(() => {
       if (active && profileBaselineRef.current.profileRevision <= readRevision)
         setHydrationState('error');
     });
     return () => {
       active = false;
+      unsubscribe?.();
     };
   }, [hasStoredToken, identityKey, accountToken, reloadProfile, reset]);
 
@@ -266,13 +283,16 @@ export default function EditAccount() {
     // Follow the existing committed account snapshot, not a second profile
     // cache. Merge only untouched fields; a reopened editor may hold new work.
     const draft = getValues();
-    reset({
-      name: draft.name === baseline.name ? next.name : draft.name,
-      portfolioHeadline:
-        draft.portfolioHeadline === baseline.portfolioHeadline
-          ? next.portfolioHeadline
-          : draft.portfolioHeadline,
-    }, {keepTouched: true});
+    reset(
+      {
+        name: draft.name === baseline.name ? next.name : draft.name,
+        portfolioHeadline:
+          draft.portfolioHeadline === baseline.portfolioHeadline
+            ? next.portfolioHeadline
+            : draft.portfolioHeadline,
+      },
+      {keepTouched: true},
+    );
     if (!currentDraft()) setAvatar(next.avatar);
     setEmail(committedUser.email ?? '');
     setProfileRevision(next.profileRevision);
@@ -455,6 +475,29 @@ export default function EditAccount() {
         if (ownsPresentation())
           Alert.alert('حُفظت التغييرات', 'ستظهر عند فتح الصفحة من جديد');
       } else if (ownsPresentation()) {
+        if (
+          errorStatus(error) === 422 &&
+          asRecord(errorPayload(error).errors)?.profile
+        ) {
+          Alert.alert(
+            'بيانات الحساب اتغيّرت',
+            'اعرض آخر نسخة قبل تعديل بياناتك',
+            [
+              {text: 'إلغاء', style: 'cancel'},
+              {
+                text: 'عرض آخر نسخة',
+                onPress: () => {
+                  if (!ownsPresentation()) return;
+                  profileRequestRef.current = null;
+                  releaseDraft(currentDraft());
+                  setHydrationState('loading');
+                  setReloadProfile(value => value + 1);
+                },
+              },
+            ],
+          );
+          return;
+        }
         Alert.alert(
           'تعذّر حفظ التغييرات',
           learnerErrorMessage(
@@ -565,7 +608,9 @@ export default function EditAccount() {
                   autoCapitalize="words"
                   editable={!saving}
                   onChangeText={value =>
-                    nameInput.field.onChange(truncateToCodePointLimit(value, learnerName.max_length))
+                    nameInput.field.onChange(
+                      truncateToCodePointLimit(value, learnerName.max_length),
+                    )
                   }
                   style={[
                     styles.input,
@@ -600,7 +645,12 @@ export default function EditAccount() {
                   accessibilityLabel="المسمّى المهني في ملف أعمالك"
                   editable={!saving}
                   onChangeText={value =>
-                    headlineInput.field.onChange(truncateToCodePointLimit(value, portfolioText.headline_max_length))
+                    headlineInput.field.onChange(
+                      truncateToCodePointLimit(
+                        value,
+                        portfolioText.headline_max_length,
+                      ),
+                    )
                   }
                   placeholder="مصمم منتجات رقمية"
                   placeholderTextColor={Palette.textFaint}

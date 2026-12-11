@@ -4,6 +4,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
 } from '../../services/accountStorage';
+import {openExternalUrlOnce} from '../../services/systemActions';
 import {remainingServerMilliseconds} from '../../utils/serverClock';
 import {useAppForegroundState} from '../../hooks/useAppActiveState';
 import {
@@ -130,8 +131,17 @@ export const useFeedbackArtifactPreview = (
       controller: needsRefresh ? new AbortController() : undefined,
     };
     publish(next);
-    if (!needsRefresh) return;
+    const openFile = async (file: ProductFeedbackArtifact) => {
+      if (file.mime.startsWith('image/')) return false;
+      await openExternalUrlOnce(file.url);
+      if (owns(next)) dismiss();
+      return true;
+    };
     try {
+      if (!needsRefresh) {
+        await openFile(canonical);
+        return;
+      }
       const boundary = await captureAccountSessionBoundary();
       if (!owns(next) || next.controller?.signal.aborted) return;
       assertAccountSessionBoundary(boundary);
@@ -147,6 +157,8 @@ export const useFeedbackArtifactPreview = (
       const renewed = findArtifact(refreshed, canonical.id);
       if (!renewed || !usableLink(renewed))
         throw new Error('SUPPORT_ATTACHMENT_UNAVAILABLE');
+      if (await openFile(renewed)) return;
+      if (!owns(next)) return;
       // Never replace history with a renewal read: a reply may have landed since
       // that GET began. Only this viewer consumes the refreshed descriptor.
       publish({

@@ -1,4 +1,10 @@
-import {useFocusEffect, useNavigation} from '@react-navigation/native';
+import {useQuery, useQueryClient} from '@tanstack/react-query';
+import {
+  captureScopedBoundary,
+  useAccountQueryScope,
+} from '../services/query/accountQueryScope';
+import {accountQueryKeys} from '../services/query/queryKeys';
+import {useFocusEffect} from '@react-navigation/native';
 import React, {useCallback, useRef, useState} from 'react';
 import {
   ActivityIndicator,
@@ -11,9 +17,12 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useSelector} from 'react-redux';
-import Svg, {Circle, Rect, Path} from 'react-native-svg';
+import AppWindow from 'lucide-react-native/icons/app-window';
+import RectangleHorizontal from 'lucide-react-native/icons/rectangle-horizontal';
+import Smartphone from 'lucide-react-native/icons/smartphone';
+import Tablet from 'lucide-react-native/icons/tablet';
 import {Container, Content} from '../components/containers/Containers';
-import {ResponsiveFrame, StatusView} from '../components/ui/PremiumUI';
+import {ResponsiveFrame} from '../components/ui/PremiumUI';
 import HeaderWithBack from '../components/view/HeaderWithBack';
 import {formatRoknDate} from '../utils/dateTime';
 import {
@@ -33,15 +42,12 @@ import {
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
-  extractApiToken,
   sessionIdentityKey,
 } from '../services/accountStorage';
 import {
   currentDeviceClass,
   type RoknDeviceClass,
 } from '../constants/deviceClass';
-import {openGuestLogin} from '../navigation/journeyNavigation';
-import type {RootNavigation} from '../navigation/types';
 import type {RootState} from '../store/store';
 import {learnerCopy} from '../constants/learnerCopy';
 
@@ -81,76 +87,58 @@ const SessionDeviceIcon = ({
   deviceClass: RoknDeviceClass | null;
   platform: string;
 }) => {
-  if (platform === 'web')
-    return (
-      <Svg width={26} height={26} viewBox="0 0 26 26" fill="none">
-        <Rect
-          x={2.5}
-          y={4.5}
-          width={21}
-          height={17}
-          rx={3}
-          stroke={Palette.textMuted}
-          strokeWidth={1.6}
-        />
-        <Path
-          d="M3 10h20M6 7.5h1"
-          stroke={Palette.textMuted}
-          strokeWidth={1.6}
-        />
-      </Svg>
-    );
-  if (!deviceClass)
-    return (
-      <Svg width={26} height={26} viewBox="0 0 26 26" fill="none">
-        <Rect
-          x={3}
-          y={4.5}
-          width={20}
-          height={16}
-          rx={3}
-          stroke={Palette.textMuted}
-          strokeWidth={1.6}
-        />
-      </Svg>
-    );
-  const tablet = deviceClass === 'tablet';
-  return (
-    <Svg height={26} viewBox="0 0 26 26" width={26}>
-      <Rect
-        fill="none"
-        height={tablet ? 20 : 22}
-        rx={tablet ? 2.8 : 4}
-        stroke={Palette.textMuted}
-        strokeWidth={1.8}
-        width={tablet ? 17 : 13}
-        x={tablet ? 4.5 : 6.5}
-        y={tablet ? 3 : 2}
-      />
-      <Circle
-        cx={13}
-        cy={tablet ? 19.5 : 20.5}
-        fill={Palette.textMuted}
-        r={1}
-      />
-    </Svg>
-  );
+  const Icon =
+    platform === 'web'
+      ? AppWindow
+      : !deviceClass
+      ? RectangleHorizontal
+      : deviceClass === 'tablet'
+      ? Tablet
+      : Smartphone;
+  return <Icon size={26} color={Palette.textMuted} strokeWidth={1.7} />;
 };
 
 type RevocationOwner = {identity: string; visit: number};
 
 export default function DeviceSessions() {
-  const navigation = useNavigation<RootNavigation>();
   const insets = useSafeAreaInsets();
   const storedUser = useSelector((state: RootState) => state.auth.userData);
-  const authenticated = Boolean(extractApiToken(storedUser));
   const accountIdentity = sessionIdentityKey(storedUser);
-  const [sessions, setSessions] = useState<DeviceSession[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const client = useQueryClient();
+  const {
+    scope,
+    failed: scopeFailed,
+    retry: retryScope,
+  } = useAccountQueryScope(accountIdentity);
+  const sessionsKey = React.useMemo(
+    () => accountQueryKeys(scope).deviceSessions(),
+    [scope],
+  );
+  const sessionsQuery = useQuery({
+    queryKey: sessionsKey,
+    enabled: false,
+    gcTime: 0,
+    queryFn: async ({signal}) => {
+      const boundary = await captureScopedBoundary(scope!);
+      if (signal.aborted) throw new Error('Device session read cancelled');
+      const result = await getDeviceSessions(signal);
+      assertAccountSessionBoundary(boundary);
+      return result;
+    },
+  });
+  const sessions = sessionsQuery.data ?? [];
   const [removing, setRemoving] = useState<string | null>(null);
-  const [error, setError] = useState('');
-  const loadGenerationRef = useRef(0);
+  const loading =
+    !scopeFailed && sessionsQuery.isPending && !sessionsQuery.isError;
+  const refreshing = sessionsQuery.isRefetching;
+  const error =
+    scopeFailed || sessionsQuery.isError ? 'تعذّر تحميل الأجهزة الآن' : '';
+  const setSessions = (
+    update: DeviceSession[] | ((rows: DeviceSession[]) => DeviceSession[]),
+  ) =>
+    client.setQueryData<DeviceSession[]>(sessionsKey, current =>
+      typeof update === 'function' ? update(current ?? []) : update,
+    );
   const mutationFlightRef = useRef<RevocationOwner | null>(null);
   const pendingRefreshRef = useRef<string | null>(null);
   const screenActiveRef = useRef(false);
@@ -158,52 +146,15 @@ export default function DeviceSessions() {
   const accountIdentityRef = useRef(accountIdentity);
   accountIdentityRef.current = accountIdentity;
 
-  const load = useCallback(
-    async (refresh = false, requestedIdentity = accountIdentityRef.current) => {
-      if (mutationFlightRef.current?.identity === requestedIdentity) {
-        pendingRefreshRef.current = requestedIdentity;
-        if (refresh) setRefreshing(true);
-        return;
-      }
-      const generation = ++loadGenerationRef.current;
-      refresh ? setRefreshing(true) : setLoading(true);
-      setError('');
-      try {
-        const boundary = await captureAccountSessionBoundary();
-        const nextSessions = await getDeviceSessions();
-        assertAccountSessionBoundary(boundary);
-        if (
-          generation !== loadGenerationRef.current ||
-          requestedIdentity !== accountIdentityRef.current
-        )
-          return;
-        setSessions(nextSessions);
-      } catch (requestError) {
-        if (
-          generation !== loadGenerationRef.current ||
-          requestedIdentity !== accountIdentityRef.current
-        )
-          return;
-        if (
-          requestError instanceof Error &&
-          requestError.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-        ) {
-          setSessions([]);
-          return;
-        }
-        setError('تعذّر تحميل الأجهزة الآن');
-      } finally {
-        if (
-          generation === loadGenerationRef.current &&
-          requestedIdentity === accountIdentityRef.current
-        ) {
-          setLoading(false);
-          setRefreshing(false);
-        }
-      }
-    },
-    [],
-  );
+  const refetch = sessionsQuery.refetch;
+  const load = useCallback(() => {
+    if (mutationFlightRef.current?.identity === accountIdentity) {
+      pendingRefreshRef.current = accountIdentity;
+      return;
+    }
+    if (scope) void refetch();
+    else if (scopeFailed) retryScope();
+  }, [accountIdentity, scope, scopeFailed, retryScope, refetch]);
 
   useFocusEffect(
     useCallback(() => {
@@ -211,22 +162,14 @@ export default function DeviceSessions() {
       if (mutationFlightRef.current?.identity !== accountIdentity) {
         setRemoving(null);
       }
-      if (authenticated) {
-        void load(false, accountIdentity);
-      } else {
-        loadGenerationRef.current += 1;
-        setSessions([]);
-        setError('');
-        setLoading(false);
-        setRefreshing(false);
-      }
+      if (scope) load();
       return () => {
         screenActiveRef.current = false;
         screenVisitRef.current += 1;
-        loadGenerationRef.current += 1;
+        void client.cancelQueries({queryKey: sessionsKey, exact: true});
         pendingRefreshRef.current = null;
       };
-    }, [accountIdentity, authenticated, load]),
+    }, [accountIdentity, client, load, scope, sessionsKey]),
   );
 
   const beginRevocation = (id: string) => {
@@ -237,9 +180,7 @@ export default function DeviceSessions() {
     // An interrupted pull-to-refresh still deserves one fresh result, but no
     // read may restore a session using a snapshot from inside revocation.
     pendingRefreshRef.current = refreshing ? identity : null;
-    loadGenerationRef.current += 1;
-    setLoading(false);
-    setRefreshing(false);
+    void client.cancelQueries({queryKey: sessionsKey, exact: true});
     setRemoving(id);
     return owner;
   };
@@ -259,10 +200,9 @@ export default function DeviceSessions() {
       owner.identity === accountIdentityRef.current
     ) {
       setRemoving(null);
-      setRefreshing(false);
       // A new visit can reconcile the account's completed request, but must
       // never inherit an old visit's alert or optimistic list mutation.
-      if (refreshRequested) void load(true, owner.identity);
+      if (refreshRequested) load();
     }
   };
 
@@ -386,27 +326,6 @@ export default function DeviceSessions() {
     );
   };
 
-  if (!authenticated) {
-    return (
-      <Container noPadding>
-        <Content noPadding>
-          <ResponsiveFrame>
-            <HeaderWithBack title="الأجهزة المسجّلة" />
-            <StatusView
-              actionLabel="تسجيل الدخول"
-              description="سجّل الدخول لإدارة أجهزتك"
-              onAction={() =>
-                openGuestLogin(navigation, {name: 'DeviceSessions'})
-              }
-              state="empty"
-              title="أجهزتك مرتبطة بحسابك"
-            />
-          </ResponsiveFrame>
-        </Content>
-      </Container>
-    );
-  }
-
   return (
     <Container noPadding>
       <Content
@@ -415,7 +334,7 @@ export default function DeviceSessions() {
           <RefreshControl
             refreshing={refreshing}
             tintColor={Palette.primary}
-            onRefresh={() => void load(true)}
+            onRefresh={load}
           />
         }>
         <ResponsiveFrame>

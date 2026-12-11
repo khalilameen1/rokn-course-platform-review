@@ -1,3 +1,4 @@
+import {z} from 'zod';
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
@@ -28,17 +29,16 @@ export type PortfolioMediaOutboxEntry = PortfolioMediaPayload & {
 
 const REFERENCE_OWNER = 'portfolio-media-outbox';
 
-const validPayload = (value: unknown): value is PortfolioMediaPayload => {
-  if (!value || typeof value !== 'object') return false;
-  const entry = value as Partial<PortfolioMediaOutboxEntry>;
-  return (
-    /^\d+$/.test(String(entry.projectId || '')) &&
-    /^[0-9a-f-]{36}$/i.test(String(entry.clientRequestId || '')) &&
-    Boolean(entry.file?.uri) &&
-    Number.isFinite(entry.createdAt) &&
-    (entry.paused === undefined || typeof entry.paused === 'boolean')
-  );
-};
+const mediaEntry = z.object({
+  projectId: z.unknown().refine(id => /^\d+$/.test(String(id || ''))),
+  clientRequestId: z.string().regex(/^[0-9a-f-]{36}$/i),
+  file: z.object({uri: z.unknown().refine(Boolean)}),
+  createdAt: z.number(),
+  paused: z.boolean().optional(),
+});
+
+const validPayload = (value: unknown): value is PortfolioMediaPayload =>
+  mediaEntry.safeParse(value).success;
 
 const payloadOf = (entry: PortfolioMediaPayload): PortfolioMediaPayload => ({
   projectId: entry.projectId,

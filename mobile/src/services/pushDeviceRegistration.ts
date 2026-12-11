@@ -54,7 +54,9 @@ const capturePushOwner = (ownerBoundary?: AccountSessionBoundary) =>
     (error: unknown) => ({error}),
   );
 
-const resolvePushOwner = async (capture: ReturnType<typeof capturePushOwner>) => {
+const resolvePushOwner = async (
+  capture: ReturnType<typeof capturePushOwner>,
+) => {
   const captured = await capture;
   if ('error' in captured) throw captured.error;
   assertAccountSessionBoundary(captured.boundary);
@@ -231,7 +233,9 @@ export const registerPushDeviceIfEligible = ({
   });
 };
 
-export const unregisterPushDevice = (ownerBoundary?: AccountSessionBoundary) => {
+export const unregisterPushDevice = (
+  ownerBoundary?: AccountSessionBoundary,
+) => {
   // A stale caller must not invalidate a newer account's active registration.
   if (ownerBoundary) {
     try {
@@ -259,7 +263,9 @@ export const unregisterPushDevice = (ownerBoundary?: AccountSessionBoundary) => 
     }
     assertAccountSessionBoundary(boundary);
     if (generation !== pushRegistrationGeneration) return false;
-    await invalidateLocalPushDeviceRegistration(boundary);
+    await invalidateLocalPushDeviceRegistration(boundary, {
+      retainBinding: !removedFromServer,
+    });
     assertAccountSessionBoundary(boundary);
     return removedFromServer;
   });
@@ -281,7 +287,9 @@ export const clearPushDeviceRegistration = async (
 };
 
 /** Reconcile token rotation or a previously interrupted unregister. Never prompts. */
-export const reconcilePushRegistration = async () => {
+export const reconcilePushRegistration = async ({
+  retryOptOutOnly = false,
+}: {retryOptOutOnly?: boolean} = {}) => {
   const boundary = await captureAccountSessionBoundary();
   // Runs during bootstrap and foreground transitions even for guests.
   const hasSession = Boolean(await currentSessionToken());
@@ -298,11 +306,14 @@ export const reconcilePushRegistration = async () => {
   if (!hasSession) return false;
   const optedIn = await getSmartRemindersEnabled(boundary);
   if (optedIn) {
+    if (retryOptOutOnly) return false;
     return registerPushDeviceIfEligible({
       requestPermission: false,
       ownerBoundary: boundary,
     }).catch(() => false);
   }
+  if (retryOptOutOnly && !(await getStoredPushDeviceToken(boundary)))
+    return false;
   return unregisterPushDevice(boundary).catch(() => false);
 };
 
