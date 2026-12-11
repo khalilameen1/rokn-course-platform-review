@@ -14,7 +14,10 @@ final class RecoveryEvidenceService
 {
     private const RESTORE_FINANCIAL_AUDIT_VERSION = 1;
 
-    public function __construct(private readonly RecoveryCheckpointService $checkpoints) {}
+    public function __construct(
+        private readonly RecoveryCheckpointService $checkpoints,
+        private readonly ProductSchemaReadiness $schema,
+    ) {}
 
     /** @return array<string,mixed> */
     public function readiness(): array
@@ -47,7 +50,9 @@ final class RecoveryEvidenceService
                 && hash_equals($keyId, (string) ($restore['encryption_key_id'] ?? '')),
             'rpo_verified' => $this->checkpointLagWithinTarget($checkpointLag),
             'rto_verified' => $this->restoreDurationWithinTarget($restoreDuration),
-            'schema_current' => isset($restore['pending_migrations']) && (int) $restore['pending_migrations'] === 0,
+            'schema_current' => ($restore['pending_migrations'] ?? null) === 0
+                && is_string($restore['migration_plan_fingerprint'] ?? null)
+                && hash_equals($this->schema->migrationPlanFingerprint(), $restore['migration_plan_fingerprint']),
             'financial_consistent' => ($restore['financial_audit_version'] ?? null) === self::RESTORE_FINANCIAL_AUDIT_VERSION
                 && ($restore['financial_issues'] ?? null) === 0,
             'sampled_objects_present' => isset($restore['missing_objects']) && (int) $restore['missing_objects'] === 0,

@@ -9,6 +9,7 @@ use App\Models\Certificate;
 use App\Services\BunnyDeliveryService;
 use App\Services\BunnyService;
 use App\Services\FinancialProvenanceReadiness;
+use App\Services\ProductSchemaReadiness;
 use App\Services\RecoveryEvidenceService;
 use App\Services\StoredFileReferenceService;
 use Illuminate\Console\Command;
@@ -43,6 +44,7 @@ final class VerifyRestoreDrill extends Command
         BunnyService $bunny,
         BunnyDeliveryService $delivery,
         FinancialProvenanceReadiness $ledger,
+        ProductSchemaReadiness $schemaReadiness,
     ): int {
         $startedAt = microtime(true);
         $dump = (string) $this->option('dump');
@@ -138,6 +140,7 @@ final class VerifyRestoreDrill extends Command
             // current forward schema so a drill can never mutate production.
             config(['database.default' => 'restore_verify']);
             DB::purge('restore_verify');
+            $migrationPlan = $schemaReadiness->releaseMigrationNames();
             if (Artisan::call('migrate', [
                 '--database' => 'restore_verify',
                 '--force' => true,
@@ -156,7 +159,7 @@ final class VerifyRestoreDrill extends Command
             $tables = collect($restored->select('SHOW TABLES'))
                 ->map(fn (object $row): string => (string) array_values((array) $row)[0])
                 ->sort()->values();
-            $pendingMigrations = $this->pendingMigrationCount($restored);
+            $pendingMigrations = count($schemaReadiness->pendingMigrationNames($restored, $migrationPlan));
             $financialIssues = $this->financialIssueCount($restored, $schema, $ledger);
             $orphanRecords = $this->orphanRecordCount($restored, $schema);
             [$sampledObjects, $missingObjects] = $this->sampleStoredObjects(
@@ -187,6 +190,7 @@ final class VerifyRestoreDrill extends Command
                 'migration_count' => $restored->table('migrations')->count(),
                 'schema_fingerprint' => hash('sha256', $tables->implode("\n")),
                 'pending_migrations' => $pendingMigrations,
+                'migration_plan_fingerprint' => $schemaReadiness->migrationPlanFingerprint($migrationPlan),
                 'financial_issues' => $financialIssues,
                 'orphan_records' => $orphanRecords,
                 'sampled_objects' => $sampledObjects,
@@ -290,14 +294,6 @@ final class VerifyRestoreDrill extends Command
             'encryption_key_id' => $keyId,
             'checkpoint_at' => (string) $marker->checkpoint_at,
         ];
-    }
-
-    private function pendingMigrationCount(ConnectionInterface $connection): int
-    {
-        $ran = array_fill_keys($connection->table('migrations')->pluck('migration')->all(), true);
-        $files = glob(database_path('migrations/*.php')) ?: [];
-
-        return count(array_filter($files, static fn (string $file): bool => ! isset($ran[pathinfo($file, PATHINFO_FILENAME)])));
     }
 
     private function financialIssueCount(

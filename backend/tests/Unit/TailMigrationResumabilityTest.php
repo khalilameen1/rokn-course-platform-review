@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
-use App\Console\ReleaseMigrateCommand;
+use App\Services\ProductSchemaReadiness;
 use PHPUnit\Framework\TestCase;
 
 final class TailMigrationResumabilityTest extends TestCase
@@ -138,7 +138,7 @@ final class TailMigrationResumabilityTest extends TestCase
     {
         $directory = $backend.'/database/migrations';
 
-        return ReleaseMigrateCommand::withRecoveryCopies(glob($directory.'/*.php') ?: [], $directory);
+        return ProductSchemaReadiness::withRecoveryCopies(glob($directory.'/*.php') ?: [], $directory);
     }
 
     private function withoutComments(string $code): string

@@ -50,7 +50,7 @@ class ProductionPreflight extends Command
     ): int {
         if ((bool) $this->option('schema-only')) {
             $failures = [
-                ...$this->pendingMigrationFailures(),
+                ...$this->pendingMigrationFailures($schema),
                 ...$schema->failures(),
             ];
             if (! (bool) $this->option('allow-mixed-release')) {
@@ -62,7 +62,7 @@ class ProductionPreflight extends Command
             if (! (bool) $this->option('configuration-only')) {
                 $failures = [
                     ...$failures,
-                    ...$this->pendingMigrationFailures(),
+                    ...$this->pendingMigrationFailures($schema),
                     ...$schema->failures(),
                     ...$this->mobileReleaseFailures(),
                     ...$this->legacyPublicAssetFailures(),
@@ -177,16 +177,10 @@ class ProductionPreflight extends Command
     }
 
     /** @return list<string> */
-    private function pendingMigrationFailures(): array
+    private function pendingMigrationFailures(ProductSchemaReadiness $schema): array
     {
         try {
-            $migrator = app('migrator');
-            $files = $migrator->getMigrationFiles(database_path('migrations'));
-            $ran = array_fill_keys($migrator->getRepository()->getRan(), true);
-            $pending = array_values(array_filter(
-                array_keys($files),
-                static fn (string $migration): bool => ! isset($ran[$migration])
-            ));
+            $pending = $schema->pendingMigrationNames(DB::connection());
 
             return $pending === []
                 ? []

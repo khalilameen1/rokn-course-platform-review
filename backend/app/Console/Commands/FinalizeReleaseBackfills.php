@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Services\ArabicSearchNormalizer;
 use App\Services\CourseCatalogueRevisionService;
+use App\Services\ProductSchemaReadiness;
 use App\Services\SavedFolderConsistencyService;
 use Illuminate\Console\Command;
 use Illuminate\Database\Query\Builder;
@@ -112,13 +113,7 @@ final class FinalizeReleaseBackfills extends Command
 
     private function hasPendingMigrations(): bool
     {
-        $migrator = app('migrator');
-        $files = $migrator->getMigrationFiles(database_path('migrations'));
-        $ran = array_fill_keys($migrator->getRepository()->getRan(), true);
-
-        return collect(array_keys($files))->contains(
-            static fn (string $migration): bool => ! isset($ran[$migration])
-        );
+        return app(ProductSchemaReadiness::class)->pendingMigrationNames(DB::connection()) !== [];
     }
 
     private function finalizeCourseSearch(ArabicSearchNormalizer $normalizer, int $batch): int

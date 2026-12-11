@@ -195,6 +195,7 @@ final class ProductionCapabilityTest extends TestCase
             'checkpoint_at' => $snapshotAt->copy()->subSeconds(30)->toIso8601String(),
             'rto_seconds' => 30,
             'pending_migrations' => 0,
+            'migration_plan_fingerprint' => app(ProductSchemaReadiness::class)->migrationPlanFingerprint(),
             'financial_issues' => 0,
             'missing_objects' => 0,
             'orphan_records' => 0,
@@ -251,6 +252,48 @@ final class ProductionCapabilityTest extends TestCase
         self::assertTrue($failed['checks']['restore_evidence_signed']);
         self::assertFalse($failed['checks']['financial_consistent']);
         self::assertFalse($failed['ready']);
+    }
+
+    public function test_restore_schema_evidence_matches_the_current_release_migration_plan(): void
+    {
+        $evidence = app(RecoveryEvidenceService::class);
+        $before = $evidence->readSigned($this->restoreEvidencePath);
+        self::assertIsArray($before);
+        self::assertTrue($evidence->readiness()['checks']['schema_current']);
+
+        $directory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'rokn-release-plan-'.bin2hex(random_bytes(6));
+        self::assertTrue(mkdir($directory));
+        $migration = '2099_01_01_000001_change_an_existing_table';
+        $file = $directory.DIRECTORY_SEPARATOR.$migration.'.php';
+        try {
+            file_put_contents($file, '<?php // Migration path fixture. The file is never executed.');
+            app('migrator')->path($directory);
+            $old = $evidence->readiness();
+            self::assertTrue($old['checks']['restore_evidence_signed']);
+            self::assertFalse($old['checks']['schema_current']);
+            self::assertFalse($old['ready']);
+
+            $schema = app(ProductSchemaReadiness::class);
+            self::assertSame([$migration], $schema->pendingMigrationNames(DB::connection()));
+            $this->artisan('rokn:preflight', ['--schema-only' => true, '--allow-mixed-release' => true])
+                ->expectsOutputToContain('The release has 1 pending database migration(s)')
+                ->assertFailed();
+            $this->artisan('rokn:release-finalize', ['--old-workers-drained' => true])
+                ->expectsOutput('Run every forward migration before finalizing overlap backfills.')
+                ->assertFailed();
+
+            DB::table('migrations')->insert(['migration' => $migration, 'batch' => 2]);
+            self::assertSame([], $schema->pendingMigrationNames(DB::connection()));
+            self::assertFalse($evidence->readiness()['checks']['schema_current']);
+            $evidence->writeRestoreDrill($this->restoreEvidencePath, array_replace($before, [
+                'migration_plan_fingerprint' => $schema->migrationPlanFingerprint(),
+            ]));
+            self::assertTrue($evidence->readiness()['checks']['schema_current']);
+            self::assertTrue($evidence->readiness()['ready']);
+        } finally {
+            unlink($file);
+            rmdir($directory);
+        }
     }
 
     public function test_recovery_readiness_uses_the_checkpoint_from_the_restored_backup(): void

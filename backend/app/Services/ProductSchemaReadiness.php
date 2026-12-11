@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Support\Facades\Schema;
 
 final class ProductSchemaReadiness
@@ -315,5 +317,59 @@ final class ProductSchemaReadiness
         }
 
         return $failures;
+    }
+
+    /** @return list<string> */
+    public function releaseMigrationPaths(Migrator $migrator): array
+    {
+        $directory = database_path('migrations');
+
+        return self::withRecoveryCopies([...$migrator->paths(), $directory], $directory);
+    }
+
+    /** Laravel uses the basename as the migration ledger key on both fresh and upgraded installs. */
+    public static function withRecoveryCopies(array $paths, string $directory): array
+    {
+        $directory = realpath($directory);
+        if ($directory === false) {
+            return $paths;
+        }
+
+        foreach ($paths as $index => $path) {
+            $resolved = realpath($path);
+            if ($resolved === $directory) {
+                $paths[] = $directory.'/recovery';
+            } elseif ($resolved !== false && dirname($resolved) === $directory) {
+                $recovery = $directory.'/recovery/'.basename($resolved);
+                if (is_file($recovery)) {
+                    $paths[$index] = $recovery;
+                }
+            }
+        }
+
+        return $paths;
+    }
+
+    /** @return list<string> */
+    public function releaseMigrationNames(): array
+    {
+        $migrator = app('migrator');
+
+        return array_keys($migrator->getMigrationFiles($this->releaseMigrationPaths($migrator)));
+    }
+
+    /** @param list<string>|null $plan @return list<string> */
+    public function pendingMigrationNames(ConnectionInterface $connection, ?array $plan = null): array
+    {
+        $table = (string) (config('database.migrations.table') ?? config('database.migrations', 'migrations'));
+        $applied = $connection->table($table)->pluck('migration')->all();
+
+        return array_values(array_diff($plan ?? $this->releaseMigrationNames(), $applied));
+    }
+
+    /** @param list<string>|null $plan */
+    public function migrationPlanFingerprint(?array $plan = null): string
+    {
+        return hash('sha256', implode("\n", $plan ?? $this->releaseMigrationNames()));
     }
 }
