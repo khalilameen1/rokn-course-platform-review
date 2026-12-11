@@ -356,7 +356,7 @@ describe('Lesson completion and pending course upgrades', () => {
         await emitNativeStoreCreditOnce(
           'audit-native-receipt',
           credit,
-          '@rokn/native-store-reconciliation/v1:user-7',
+          boundary.scope,
         );
         await tick();
       });
