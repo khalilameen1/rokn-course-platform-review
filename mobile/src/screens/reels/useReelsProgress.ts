@@ -3,8 +3,6 @@ import {createSingleFlight} from '../../utils/singleFlight';
 import {trackProductEvent} from '../../services/productAnalytics';
 import {
   useCallback,
-  useEffect,
-  useState,
   useRef,
   type Dispatch,
   type MutableRefObject,
@@ -87,31 +85,6 @@ export const useReelsProgress = ({
       activeContextRef.current.feedKey === `reel-${reel.id}`,
     [ownsCourse],
   );
-
-  const [awaitingNext, setAwaitingNext] = useState<{
-    courseId: string;
-    reel: CourseReel;
-    owner: number;
-  } | null>(null);
-  useEffect(() => {
-    if (!awaitingNext) return;
-    if (
-      awaitingNext.owner === renderOwnerGeneration &&
-      ownsActiveReel(awaitingNext.courseId, awaitingNext.reel)
-    ) {
-      const next = feedItems[currentIndex + 1];
-      if (next?.type === 'reel' && !next.reel.isLocked)
-        scrollToIndex(currentIndex + 1);
-    }
-    setAwaitingNext(null);
-  }, [
-    awaitingNext,
-    currentIndex,
-    feedItems,
-    ownsActiveReel,
-    renderOwnerGeneration,
-    scrollToIndex,
-  ]);
 
   const updateReelCompletion = useCallback(
     (courseId: string, reel: CourseReel) => {
@@ -315,13 +288,6 @@ export const useReelsProgress = ({
         if (!ownsActiveReel(course.id, reel)) return;
         if (nextIsAccessibleReel) {
           scrollToIndex(currentIndex + 1);
-        } else if (!previewMode && nextLearningTitle(course, reel)) {
-          // A gated successor enters the pager after the completion state commits.
-          setAwaitingNext({
-            courseId: course.id,
-            reel,
-            owner: renderOwnerGeneration,
-          });
         }
       };
       if (!refs.completionSent.current.has(reel.sectionId)) {

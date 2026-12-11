@@ -79,7 +79,7 @@ async function mount({
   const second = {
     ...makeReel(2),
     ...(next === 'locked-reel'
-      ? {isLocked: true, lockReason: 'previous_section_incomplete'}
+      ? {isLocked: true, lockReason: 'module_project_not_passed'}
       : {}),
   };
   const original: CourseLearningData = {
@@ -109,7 +109,7 @@ async function mount({
                   status: 'draft',
                   isGraduationProject: false,
                   isLocked: true,
-                  lockReason: 'previous_section_incomplete',
+                  lockReason: 'module_project_not_passed',
                 },
               ]
             : [],
@@ -284,8 +284,13 @@ describe('native reel end to the next permitted learning step', () => {
           settle(true);
           await jest.advanceTimersByTimeAsync(300);
         });
-        if (next === 'project') expect(h.refresh).toHaveBeenCalledWith(1);
-        else expect(h.scroll).toHaveBeenCalledWith(1);
+        expect(h.scroll).not.toHaveBeenCalled();
+        if (next === 'project') {
+          expect(h.refresh).toHaveBeenCalledWith(1);
+        } else {
+          expect(h.refresh).not.toHaveBeenCalled();
+          expect(h.index()).toBe(0);
+        }
       } finally {
         await h.unmount();
       }

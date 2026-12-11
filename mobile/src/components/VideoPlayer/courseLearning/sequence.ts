@@ -118,12 +118,6 @@ const stepLockReason = (step: CourseModuleStep): string =>
     ? String(step.reel.lockReason || '')
     : String(step.project.lockReason || '');
 
-const incompleteStepText = (step?: CourseModuleStep): string => {
-  if (step?.type === 'project') return 'اجتز مشروع العبور لفتح ما بعده';
-  if (step?.type === 'reel') return 'أكمل المقطع السابق للمتابعة';
-  return 'أكمل الخطوة السابقة للمتابعة';
-};
-
 const stepIsLocked = (step: CourseModuleStep): boolean =>
   step.type === 'reel' ? step.reel.isLocked : step.project.isLocked === true;
 
@@ -163,16 +157,10 @@ export const learningGateText = (reason?: string): string => {
     case 'lesson_unavailable':
       return 'المقطع غير متاح الآن';
     default:
-      return 'أكمل الخطوة السابقة للمتابعة';
+      return 'هذا المحتوى غير متاح الآن';
   }
 };
 
-/**
- * Gate state drives navigation while the concrete blocking step drives copy.
- * Keeping those separate prevents every non-purchase lock from being labelled
- * as a project, which was especially misleading after an unfinished reel or
- * project.
- */
 export const learningGateTextForStep = (
   module: CourseLearningModule,
   steps: CourseModuleStep[],
@@ -180,13 +168,7 @@ export const learningGateTextForStep = (
 ): string => {
   const step = steps[stepIndex];
   if (!step) return learningGateText();
-  const reason = stepLockReason(step) || String(module.lockReason || '');
-  if (reason && reason !== 'previous_section_incomplete') {
-    return learningGateText(reason);
-  }
-  return reason === 'previous_section_incomplete'
-    ? incompleteStepText(steps[stepIndex - 1])
-    : learningGateText();
+  return learningGateText(stepLockReason(step) || module.lockReason);
 };
 
 export const courseLearningProgress = (

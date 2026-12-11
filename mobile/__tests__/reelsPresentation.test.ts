@@ -206,18 +206,22 @@ describe('reels presentation policy', () => {
     });
   });
 
-  it('marks the reel complete and unlocks only its immediate successor', () => {
-    const course = fixture();
-    course.modules[0].reels[0].isCompleted = false;
-    course.modules[0].reels[1].isLocked = true;
-    course.modules[0].reels[1].lockReason = 'previous_section_incomplete';
+  it.each(['module_project_not_passed', 'previous_section_incomplete'])(
+    'keeps the next reel locked after completion when the map says %s',
+    lockReason => {
+      const course = fixture();
+      course.modules[0].reels[0].isCompleted = false;
+      course.modules[0].reels[1].isLocked = true;
+      course.modules[0].reels[1].lockReason = lockReason;
 
-    const next = markReelCompleted(course, course.modules[0].reels[0]);
+      const next = markReelCompleted(course, course.modules[0].reels[0]);
 
-    expect(next.modules[0].reels[0].isCompleted).toBe(true);
-    expect(next.modules[0].reels[1].isLocked).toBe(false);
-    expect(course.modules[0].reels[0].isCompleted).toBe(false);
-  });
+      expect(next.modules[0].reels[0].isCompleted).toBe(true);
+      expect(next.modules[0].reels[1].isLocked).toBe(true);
+      expect(next.modules[0].reels[1].lockReason).toBe(lockReason);
+      expect(course.modules[0].reels[0].isCompleted).toBe(false);
+    },
+  );
 
   it('places a crossing project before its lesson and waits for its refreshed contract', () => {
     const course = fixture();
@@ -227,7 +231,7 @@ describe('reels presentation policy', () => {
     first.sectionOrder = 1;
     project.sectionOrder = 2;
     project.isLocked = true;
-    project.lockReason = 'previous_section_incomplete';
+    project.lockReason = 'module_project_not_passed';
     second.sectionOrder = 3;
     second.isLocked = true;
 
@@ -287,7 +291,7 @@ describe('reels presentation policy', () => {
         status: 'draft',
         sectionOrder: 1,
         isLocked: true,
-        lockReason: 'previous_section_incomplete',
+        lockReason: 'module_project_not_passed',
         isGraduationProject: false,
       },
     ];

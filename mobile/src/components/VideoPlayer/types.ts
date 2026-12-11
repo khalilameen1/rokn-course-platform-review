@@ -66,7 +66,6 @@ export interface CourseReel {
   /** Server-owned reason; purchase and progression gates are different states. */
   lockReason?:
     | 'course_purchase_required'
-    | 'previous_section_incomplete'
     | 'module_project_not_passed'
     | string;
   isCompleted: boolean;

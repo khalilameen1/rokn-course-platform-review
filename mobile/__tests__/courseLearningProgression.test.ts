@@ -259,7 +259,7 @@ describe('course progression boundaries', () => {
                   type: 'project',
                   title: 'مشروع العبور',
                   is_locked: true,
-                  lock_reason: 'previous_section_incomplete',
+                  lock_reason: 'module_project_not_passed',
                 },
                 {
                   id: 'purchase-project',
@@ -281,7 +281,7 @@ describe('course progression boundaries', () => {
         sectionId: 'progression-project',
         title: 'مشروع العبور',
         isLocked: true,
-        lockReason: 'previous_section_incomplete',
+        lockReason: 'module_project_not_passed',
       }),
     ]);
   });

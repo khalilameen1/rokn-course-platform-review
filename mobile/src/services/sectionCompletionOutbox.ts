@@ -39,7 +39,6 @@ const retryable = (error: unknown) => {
   }
   return [
     'verified_watch_required',
-    'previous_section_incomplete',
     'module_project_not_passed',
     'section_locked',
   ].includes(httpFailureCode(error).trim().toLowerCase());

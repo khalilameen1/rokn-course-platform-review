@@ -52,7 +52,7 @@ describe('course journey contract', () => {
   it('keeps the project locked until the server opens it', () => {
     const module = moduleFixture();
     module.projects![0].isLocked = true;
-    module.projects![0].lockReason = 'previous_section_incomplete';
+    module.projects![0].lockReason = 'module_project_not_passed';
     let steps = orderedModuleSteps(module);
     expect(courseLearningGateState(module, steps, 1)).toBe('locked_project');
 
@@ -78,13 +78,13 @@ describe('course journey contract', () => {
     );
   });
 
-  it('names the real preceding gate instead of calling every lock a project', () => {
+  it('uses the reason provided for the locked step', () => {
     const reelBlocked = moduleFixture();
     reelBlocked.projects![0].isLocked = true;
-    reelBlocked.projects![0].lockReason = 'previous_section_incomplete';
+    reelBlocked.projects![0].lockReason = 'media_not_ready';
     let steps = orderedModuleSteps(reelBlocked);
     expect(learningGateTextForStep(reelBlocked, steps, 1)).toContain(
-      'المقطع السابق',
+      'نجهّز هذا المقطع',
     );
 
     reelBlocked.reels[0].isCompleted = true;
@@ -107,7 +107,7 @@ describe('course journey contract', () => {
   it('uses one explicit gate state for player and map decisions', () => {
     const module = moduleFixture();
     module.projects![0].isLocked = true;
-    module.projects![0].lockReason = 'previous_section_incomplete';
+    module.projects![0].lockReason = 'module_project_not_passed';
     let steps = orderedModuleSteps(module);
 
     expect(courseLearningGateState(module, steps, 0)).toBe('available');
