@@ -13,18 +13,10 @@ final class PlaybackMetricsService
 {
     public function finalizeStaleSessions(?int $staleMinutes = null, int $limit = 2000): int
     {
-        $minutes = max(2, min(120, $staleMinutes ?? (int) config('playback.stale_after_minutes', 10)));
         $limit = max(1, min(10000, $limit));
-        $cutoff = now()->subMinutes($minutes);
+        $cutoff = PlaybackSession::idleCutoff(overrideMinutes: $staleMinutes);
 
-        $stale = static fn ($query) => $query->where(function ($query) use ($cutoff): void {
-            $query->where('last_heartbeat_at', '<=', $cutoff)
-                ->orWhere(function ($query) use ($cutoff): void {
-                    $query->whereNull('last_heartbeat_at')->where('started_at', '<=', $cutoff);
-                });
-        });
-
-        $ids = $stale(PlaybackSession::query()->whereNull('ended_at'))
+        $ids = PlaybackSession::query()->openAtIdleCutoff($cutoff, includeUnreported: true)
             ->orderBy('started_at')
             ->limit($limit)
             ->pluck('id');
@@ -32,7 +24,7 @@ final class PlaybackMetricsService
             return 0;
         }
 
-        return $stale(PlaybackSession::query()->whereIn('id', $ids)->whereNull('ended_at'))
+        return PlaybackSession::query()->whereIn('id', $ids)->openAtIdleCutoff($cutoff, includeUnreported: true)
             ->update([
                 'event_type' => 'stop',
                 'end_reason' => 'stale_timeout',
@@ -216,12 +208,9 @@ final class PlaybackMetricsService
 
     private function activeSessionCount(?int $lessonId): int
     {
-        $cutoff = now()->subMinutes(max(2, (int) config('playback.stale_after_minutes', 10)));
-
         return PlaybackSession::query()
             ->when($lessonId !== null, fn ($query) => $query->where('lesson_id', $lessonId))
-            ->whereNull('ended_at')
-            ->where('last_heartbeat_at', '>', $cutoff)
+            ->openWithRecentHeartbeat(PlaybackSession::idleCutoff())
             ->count();
     }
 

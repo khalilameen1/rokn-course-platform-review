@@ -50,6 +50,28 @@ final class FilamentPlaybackOperationsTest extends TestCase
             ->assertOk()->assertJsonPath('data.active_sessions', 1);
     }
 
+    public function test_dashboard_internal_metrics_and_maintenance_share_the_heartbeat_cutoff(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        config(['playback.stale_after_minutes' => 180]);
+        $cutoff = now()->subMinutes(120);
+        $stale = $this->playbackSession(true);
+        $stale->update(['started_at' => $cutoff->copy()->subMinute(), 'last_heartbeat_at' => $cutoff]);
+        $active = $this->playbackSession(false);
+        $active->update(['started_at' => $cutoff->copy()->subMinute(), 'last_heartbeat_at' => $cutoff->copy()->addSecond()]);
+
+        Livewire::test(PlaybackOperations::class)->assertSee('120 دقائق بلا نشاط');
+        $snapshot = app(PlaybackOperationsService::class)->snapshot();
+        self::assertSame(1, $snapshot['summary']['active']);
+        self::assertSame(1, $snapshot['summary']['stale']);
+
+        $this->actingAs(auth('web')->user(), 'api');
+        $this->getJson('/api/v1/internal/playback/metrics')->assertOk()->assertJsonPath('data.active_sessions', 1);
+        $this->artisan('playback:maintain', ['--limit' => 5])->expectsOutput('closed=1 rolled_up=1')->assertSuccessful();
+        self::assertSame('stale_timeout', $stale->fresh()->end_reason);
+        self::assertNull($active->fresh()->ended_at);
+    }
+
     public function test_fresh_heartbeat_after_confirmation_prevents_termination(): void
     {
         $stale = $this->playbackSession(true);

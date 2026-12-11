@@ -52,6 +52,34 @@ final class PlaybackSession extends Model
         'metrics_rolled_up_at' => 'datetime',
     ];
 
+    public static function staleAfterMinutes(?int $overrideMinutes = null): int
+    {
+        return max(2, min(120, $overrideMinutes ?? (int) config('playback.stale_after_minutes', 10)));
+    }
+
+    public static function idleCutoff(?CarbonInterface $at = null, ?int $overrideMinutes = null): CarbonInterface
+    {
+        return ($at ?? now())->copy()->subMinutes(self::staleAfterMinutes($overrideMinutes));
+    }
+
+    /** @param Builder<self> $query @return Builder<self> */
+    public function scopeOpenWithRecentHeartbeat(Builder $query, CarbonInterface $cutoff): Builder
+    {
+        return $query->whereNull('ended_at')->where('last_heartbeat_at', '>', $cutoff);
+    }
+
+    /** @param Builder<self> $query @return Builder<self> */
+    public function scopeOpenAtIdleCutoff(Builder $query, CarbonInterface $cutoff, bool $includeUnreported = false): Builder
+    {
+        return $query->whereNull('ended_at')->where(function (Builder $idle) use ($cutoff, $includeUnreported): void {
+            $idle->where('last_heartbeat_at', '<=', $cutoff);
+            if ($includeUnreported) {
+                // A preload that never reported still needs to be closed by maintenance.
+                $idle->orWhere(fn (Builder $unused) => $unused->whereNull('last_heartbeat_at')->where('started_at', '<=', $cutoff));
+            }
+        });
+    }
+
     public function expiresAt(): CarbonInterface
     {
         return $this->started_at->copy()->addHours(self::MAX_AGE_HOURS);

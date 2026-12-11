@@ -65,7 +65,7 @@ final class MediaOperationsTest extends TestCase
     {
         config([
             'operations.playback_active_window_seconds' => 90,
-            'operations.playback_stale_after_minutes' => 5,
+            'playback.stale_after_minutes' => 5,
             'operations.playback_metrics_days' => 7,
         ]);
 
@@ -102,6 +102,7 @@ final class MediaOperationsTest extends TestCase
         $snapshot = app(PlaybackOperationsService::class)->snapshot();
 
         self::assertTrue($snapshot['available']);
+        self::assertSame(5, $snapshot['stale_after_minutes']);
         self::assertSame(1, $snapshot['summary']['active']);
         self::assertSame(1, $snapshot['summary']['stale']);
         self::assertSame(1, $snapshot['summary']['completed']);

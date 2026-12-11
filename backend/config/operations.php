@@ -43,7 +43,6 @@ return [
     // The wider stale window avoids terminating a session during a short
     // mobile-network hand-off or while Android briefly backgrounds the app.
     'playback_active_window_seconds' => (int) env('PLAYBACK_ACTIVE_WINDOW_SECONDS', 90),
-    'playback_stale_after_minutes' => (int) env('PLAYBACK_STALE_AFTER_MINUTES', 10),
     'playback_metrics_days' => (int) env('PLAYBACK_METRICS_DAYS', 7),
 
     'media_reconcile_status_key' => env('MEDIA_RECONCILE_STATUS_KEY', 'operations:media-reconcile:status:v1'),

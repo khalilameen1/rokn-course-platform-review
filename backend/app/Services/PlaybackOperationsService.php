@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\PlaybackSession;
-use Illuminate\Database\Query\Builder;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -34,14 +34,14 @@ final class PlaybackOperationsService
 
         try {
             $now = now();
-            $staleCutoff = $now->copy()->subMinutes($this->staleAfterMinutes());
+            $staleCutoff = PlaybackSession::idleCutoff($now);
             $periodStart = $now->copy()->subDays($this->metricsDays());
 
             $summary = [
                 // This uses the same cut-off as playback:maintain so every
                 // session that actually reported is classified as either active or stale.
-                'active' => $this->openSessionsSince($staleCutoff)->count(),
-                'stale' => $this->openSessionsBefore($staleCutoff)->count(),
+                'active' => PlaybackSession::query()->openWithRecentHeartbeat($staleCutoff)->count(),
+                'stale' => PlaybackSession::query()->openAtIdleCutoff($staleCutoff)->count(),
                 'completed' => DB::table('playback_sessions')
                     ->whereNotNull('ended_at')
                     ->where('ended_at', '>=', $periodStart)
@@ -67,10 +67,10 @@ final class PlaybackOperationsService
                 'top_failing_lessons' => $this->topFailingLessons($periodStart),
                 'quality_mix' => $this->qualityMix($periodStart),
                 'latest_errors' => $this->latestErrors(20),
-                'recent_sessions' => $this->recentSessions(max(1, min(100, $recentLimit))),
+                'recent_sessions' => $this->recentSessions(max(1, min(100, $recentLimit)), $staleCutoff),
                 'rollup' => $this->rollupSummary(),
                 'period_days' => $this->metricsDays(),
-                'stale_after_minutes' => $this->staleAfterMinutes(),
+                'stale_after_minutes' => PlaybackSession::staleAfterMinutes(),
                 'generated_at' => $now,
             ];
         } catch (Throwable $exception) {
@@ -99,7 +99,7 @@ final class PlaybackOperationsService
             if ($locked->ended_at) {
                 return 'already_ended';
             }
-            if (! $this->isStale($locked)) {
+            if (! $this->isStale($locked, PlaybackSession::idleCutoff())) {
                 return 'still_active';
             }
 
@@ -113,7 +113,7 @@ final class PlaybackOperationsService
         }, 3);
     }
 
-    public function isStale(object $session, ?Carbon $at = null): bool
+    private function isStale(object $session, CarbonInterface $cutoff): bool
     {
         if (! empty($session->ended_at)) {
             return false;
@@ -126,7 +126,7 @@ final class PlaybackOperationsService
 
         $seenAt = $lastSeen instanceof Carbon ? $lastSeen : Carbon::parse($lastSeen);
 
-        return $seenAt->lte(($at ?: now())->copy()->subMinutes($this->staleAfterMinutes()));
+        return $seenAt->lte($cutoff);
     }
 
     private function schemaIsReady(): bool
@@ -141,16 +141,6 @@ final class PlaybackOperationsService
             'last_error_code', 'last_position_seconds', 'duration_seconds',
             'source_protocol',
         ]);
-    }
-
-    private function openSessionsSince(Carbon $cutoff): Builder
-    {
-        return DB::table('playback_sessions')->whereNull('ended_at')->where('last_heartbeat_at', '>', $cutoff);
-    }
-
-    private function openSessionsBefore(Carbon $cutoff): Builder
-    {
-        return DB::table('playback_sessions')->whereNull('ended_at')->where('last_heartbeat_at', '<=', $cutoff);
     }
 
     /** @return Collection<int, array<string, mixed>> */
@@ -205,7 +195,7 @@ final class PlaybackOperationsService
     }
 
     /** @return Collection<int, array<string, mixed>> */
-    private function recentSessions(int $limit): Collection
+    private function recentSessions(int $limit, CarbonInterface $cutoff): Collection
     {
         $rows = DB::table('playback_sessions')->whereNotNull('last_heartbeat_at')
             ->select([
@@ -217,8 +207,8 @@ final class PlaybackOperationsService
             ->orderByDesc('started_at')
             ->limit($limit)
             ->get()
-            ->map(function (object $row): object {
-                $row->is_stale = $this->isStale($row);
+            ->map(function (object $row) use ($cutoff): object {
+                $row->is_stale = $this->isStale($row, $cutoff);
                 $row->session_reference = substr(hash('sha256', (string) $row->id), 0, 10);
                 // Kept only to address the mutation route; it is never shown.
                 $row->session_key = (string) $row->id;
@@ -378,17 +368,9 @@ final class PlaybackOperationsService
             'recent_sessions' => collect(),
             'rollup' => null,
             'period_days' => $this->metricsDays(),
-            'stale_after_minutes' => $this->staleAfterMinutes(),
+            'stale_after_minutes' => PlaybackSession::staleAfterMinutes(),
             'generated_at' => now(),
         ];
-    }
-
-    private function staleAfterMinutes(): int
-    {
-        return max(2, min(120, (int) config(
-            'playback.stale_after_minutes',
-            config('operations.playback_stale_after_minutes', 10)
-        )));
     }
 
     private function metricsDays(): int

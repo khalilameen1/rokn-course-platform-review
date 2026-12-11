@@ -726,7 +726,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 [Lesson](../backend/app/Models/Lesson.php) → `lessons` · [LessonMediaState](../backend/app/Models/LessonMediaState.php) → `lesson_media_states` · [PlaybackSession](../backend/app/Models/PlaybackSession.php) → `playback_sessions`
 
 **الداش**<br>
-[PlaybackOperations](../backend/app/Filament/Pages/PlaybackOperations.php)
+[PlaybackOperations](../backend/app/Filament/Pages/PlaybackOperations.php) وواجهة المقاييس وأمر الصيانة يرجعوا لنفس مهلة الخمول في [PlaybackSession](../backend/app/Models/PlaybackSession.php). أمر الصيانة ينهي كمان جلسة التحميل المسبق اللي ما أرسلتش نشاطًا حسب وقت إنشائها.
 
 **اختبارات قريبة**<br>
 [PlaybackSessionLifecycleTest.php](../backend/tests/Feature/PlaybackSessionLifecycleTest.php) · [BunnyVideoStatusContractTest.php](../backend/tests/Feature/BunnyVideoStatusContractTest.php) · [reelsPlaybackLifecycle.test.tsx](../mobile/__tests__/reelsPlaybackLifecycle.test.tsx)
