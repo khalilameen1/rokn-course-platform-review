@@ -8,6 +8,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class ReleaseCreateMigrationRecoveryTest extends TestCase
@@ -83,6 +84,116 @@ final class ReleaseCreateMigrationRecoveryTest extends TestCase
         self::assertSame('cascade', $foreignKeys[0]['on_delete']);
         DB::table('users')->where('id', $account['user_id'])->delete();
         self::assertSame(0, DB::table('student_broker_accounts')->count());
+    }
+
+    public static function interruptedBrokerSessionSteps(): array
+    {
+        return [
+            'broker token column exists without its index' => [false],
+            'broker session table exists without its expiry index' => [true],
+        ];
+    }
+
+    #[DataProvider('interruptedBrokerSessionSteps')]
+    public function test_broker_session_migration_finishes_the_interrupted_index(bool $sessionsExist): void
+    {
+        config(['multiple-tokens-auth.table' => 'fixture_api_tokens']);
+        Schema::create('fixture_api_tokens', function (Blueprint $table) use ($sessionsExist): void {
+            $table->id();
+            $session = $table->char('broker_session', 64)->nullable();
+            if ($sessionsExist) {
+                $session->index();
+            }
+        });
+        $token = ['id' => 1, 'broker_session' => 'owner-session'];
+        DB::table('fixture_api_tokens')->insert($token);
+
+        $session = ['session_key' => 'owner-session', 'revoked' => 0, 'expires_at' => '2027-01-01 00:00:00'];
+        if ($sessionsExist) {
+            Schema::create('student_broker_sessions', function (Blueprint $table): void {
+                $table->char('session_key', 64)->primary();
+                $table->boolean('revoked')->default(false);
+                $table->timestamp('expires_at');
+            });
+            DB::table('student_broker_sessions')->insert($session);
+            self::assertFalse(Schema::hasIndex('student_broker_sessions', ['expires_at']));
+        } else {
+            self::assertFalse(Schema::hasIndex('fixture_api_tokens', ['broker_session']));
+        }
+
+        $this->completeMigration('2026_12_08_000005_bind_api_tokens_to_broker_sessions');
+        self::assertSame($token, (array) DB::table('fixture_api_tokens')->sole());
+        self::assertTrue(Schema::hasIndex('fixture_api_tokens', 'fixture_api_tokens_broker_session_index'));
+        self::assertTrue(Schema::hasIndex('student_broker_sessions', 'student_broker_sessions_expires_at_index'));
+        if ($sessionsExist) {
+            self::assertSame($session, (array) DB::table('student_broker_sessions')->sole());
+        }
+        DB::table('fixture_api_tokens')->insert(['broker_session' => $token['broker_session']]);
+        self::assertSame(2, DB::table('fixture_api_tokens')->count());
+    }
+
+    public static function interruptedReportSteps(): array
+    {
+        return [
+            'conversation table exists before its unique key and cascade' => ['conversation'],
+            'reply receipt exists before its cascade' => ['receipt'],
+            'support message has only the first Chatwoot column' => ['message'],
+        ];
+    }
+
+    #[DataProvider('interruptedReportSteps')]
+    public function test_report_migration_finishes_the_interrupted_schema_step(string $step): void
+    {
+        Schema::create('feedback_reports', fn (Blueprint $table) => $table->id());
+        DB::table('feedback_reports')->insert(['id' => 11]);
+        Schema::create('report_conversations', function (Blueprint $table) use ($step): void {
+            $report = $table->foreignId('report_id')->primary();
+            $table->char('account_key', 64);
+            $table->unsignedBigInteger('inbox_id');
+            $table->unsignedBigInteger('conversation_id');
+            if ($step !== 'conversation') {
+                $report->constrained('feedback_reports')->cascadeOnDelete();
+                $table->unique(['account_key', 'conversation_id']);
+            }
+        });
+        $conversation = ['report_id' => 11, 'account_key' => 'fixture', 'inbox_id' => 4, 'conversation_id' => 5];
+        DB::table('report_conversations')->insert($conversation);
+        if ($step !== 'conversation') {
+            Schema::create('report_reply_receipts', function (Blueprint $table) use ($step): void {
+                $report = $table->foreignId('report_id');
+                $table->unsignedBigInteger('message_id');
+                $table->primary(['report_id', 'message_id']);
+                if ($step === 'message') {
+                    $report->constrained('feedback_reports')->cascadeOnDelete();
+                }
+            });
+            DB::table('report_reply_receipts')->insert(['report_id' => 11, 'message_id' => 6]);
+        }
+        Schema::create('support_case_messages', function (Blueprint $table) use ($step): void {
+            $table->id();
+            if ($step === 'message') {
+                $table->timestamp('chatwoot_attempted_at')->nullable();
+            }
+        });
+        $expectedAttempt = $step === 'message' ? '2026-12-01 00:00:00' : null;
+        DB::table('support_case_messages')->insert(
+            ['id' => 9] + ($step === 'message' ? ['chatwoot_attempted_at' => $expectedAttempt] : []),
+        );
+
+        $this->completeMigration('2026_12_08_000006_link_report_conversations');
+        self::assertSame($conversation, (array) DB::table('report_conversations')->sole());
+        self::assertTrue(Schema::hasIndex('report_conversations', ['account_key', 'conversation_id'], 'unique'));
+        self::assertTrue(Schema::hasIndex('report_reply_receipts', ['report_id', 'message_id'], 'primary'));
+        self::assertTrue(Schema::hasColumns('support_case_messages', ['chatwoot_attempted_at', 'chatwoot_message_id']));
+        self::assertSame($expectedAttempt, DB::table('support_case_messages')->where('id', 9)->value('chatwoot_attempted_at'));
+        if ($step === 'conversation') {
+            DB::table('report_reply_receipts')->insert(['report_id' => 11, 'message_id' => 6]);
+        } else {
+            self::assertSame(['report_id' => 11, 'message_id' => 6], (array) DB::table('report_reply_receipts')->sole());
+        }
+        DB::table('feedback_reports')->where('id', 11)->delete();
+        self::assertSame(0, DB::table('report_conversations')->count());
+        self::assertSame(0, DB::table('report_reply_receipts')->count());
     }
 
     private function completeMigration(string $migration): void
