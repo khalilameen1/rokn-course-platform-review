@@ -71,16 +71,10 @@ final readonly class CourseSectionAccessService
             return ['can_access' => false, 'is_locked' => true, 'lock_reason' => null];
         }
 
-        $required = $ordered->take($position)->pluck('sectionable_id');
-        $blocked = $required->isNotEmpty() && $required->diff(
-            $this->revisionReads->passedProjectIds((int) $user->id, $required->filter())
-        )->isNotEmpty();
+        // Only projects before the requested section can deny entrance to it.
+        $gate = $this->crossingProjectGate($ordered->take($position), (int) $user->id);
 
-        return [
-            'can_access' => ! $blocked,
-            'is_locked' => $blocked,
-            'lock_reason' => $blocked ? 'module_project_not_passed' : null,
-        ];
+        return $this->crossingProjectAccess($position, $gate['blocking_position']);
     }
 
     public function sectionLockStatus(
@@ -91,43 +85,16 @@ final readonly class CourseSectionAccessService
     ): Collection {
         $projectsEnabled ??= $this->projectsEnabledForUser($userId, (int) $sections->first()?->course_id);
         $orderedSections = $this->sectionSequence->learning($sections, $projectsEnabled);
+        $gate = $this->crossingProjectGate($orderedSections, $userId);
 
-        $projectIds = $orderedSections
-            ->filter(fn ($section): bool => $section->getSectionType() === 'project')
-            ->pluck('sectionable_id')
-            ->filter();
-        $passedProjectIds = $userId && $projectIds->isNotEmpty()
-            ? $this->revisionReads->passedProjectIds($userId, $projectIds)
-            : collect();
-        $hasUnpassedProjectGate = false;
-
-        return $orderedSections->map(function ($section) use (
-            &$hasUnpassedProjectGate,
-            $completedSectionIds,
-            $passedProjectIds,
-            $userId
-        ): array {
+        return $orderedSections->map(function (CourseSection $section, int $position) use ($completedSectionIds, $gate, $userId): array {
             $isProject = $section->getSectionType() === 'project';
-            $projectPassed = $isProject
-                && $userId
-                && $passedProjectIds->contains($section->sectionable_id);
             // Review status is authoritative for a project. The derived
             // progress row can lag a committed review and must never open or
             // close a crossing gate by itself.
             $isCompleted = $isProject && $userId
-                ? $projectPassed
+                ? $gate['passed_projects']->contains($section->sectionable_id)
                 : $completedSectionIds->contains($section->id);
-            $isLocked = false;
-            $lockReason = null;
-
-            if ($userId && $hasUnpassedProjectGate) {
-                $isLocked = true;
-                $lockReason = 'module_project_not_passed';
-            }
-
-            if ($userId && $isProject && ! $projectPassed) {
-                $hasUnpassedProjectGate = true;
-            }
 
             return [
                 'section_id' => $section->id,
@@ -136,11 +103,39 @@ final readonly class CourseSectionAccessService
                 'order' => $section->order,
                 'module_id' => $section->module_id,
                 'is_completed' => $isCompleted,
-                'is_locked' => $isLocked,
-                'lock_reason' => $lockReason,
-                'can_access' => ! $isLocked,
+                ...$this->crossingProjectAccess($position, $gate['blocking_position']),
             ];
         });
+    }
+
+    /** @return array{blocking_position:int|null,passed_projects:Collection} */
+    private function crossingProjectGate(Collection $orderedSections, ?int $userId): array
+    {
+        $projects = $orderedSections->filter(fn (CourseSection $section): bool => $section->getSectionType() === 'project');
+        $projectIds = $projects->pluck('sectionable_id')->filter();
+        $passed = $userId && $projectIds->isNotEmpty()
+            ? $this->revisionReads->passedProjectIds($userId, $projectIds)
+            : collect();
+        $blockingPosition = $userId
+            ? $projects->search(fn (CourseSection $section): bool => ! $passed->contains($section->sectionable_id))
+            : false;
+
+        return [
+            'blocking_position' => $blockingPosition === false ? null : (int) $blockingPosition,
+            'passed_projects' => $passed,
+        ];
+    }
+
+    /** @return array{can_access:bool,is_locked:bool,lock_reason:?string} */
+    private function crossingProjectAccess(int $position, ?int $blockingPosition): array
+    {
+        $blocked = $blockingPosition !== null && $position > $blockingPosition;
+
+        return [
+            'can_access' => ! $blocked,
+            'is_locked' => $blocked,
+            'lock_reason' => $blocked ? 'module_project_not_passed' : null,
+        ];
     }
 
     public function projectsEnabledForUser(?int $userId, int $courseId): bool
