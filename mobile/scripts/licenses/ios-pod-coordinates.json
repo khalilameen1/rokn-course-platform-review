@@ -1,5 +1,5 @@
 {
-  "lockSha256": "6ec8568934dc25c64e181908b2088f9c1c5c6f3138e1a02df3c06e1fbb0e879b",
+  "lockSha256": "4ae9d2ce89bf0901b8e2878a0a41c1933aa107c4212408f09ca72fa49168a955",
   "pods": {
     "BVLinearGradient": "2.8.3",
     "DoubleConversion": "1.1.6",
@@ -123,7 +123,9 @@
     "libwebp": "1.6.0",
     "openiap": "3.3.1",
     "react-native-image-picker": "8.2.1",
+    "react-native-keyboard-controller": "1.20.7",
     "react-native-netinfo": "11.5.2",
+    "react-native-render-html": "6.3.4",
     "react-native-restart": "0.0.27",
     "react-native-safe-area-context": "5.6.2",
     "react-native-slider": "5.2.2",
